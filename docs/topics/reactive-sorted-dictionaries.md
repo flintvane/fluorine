@@ -1,4 +1,4 @@
-[← Reactive sorted sets](reactive-sorted-sets.md) · [Topics](../index.md) · [Reactive arrays →](reactive-arrays.md)
+[← Reactive sorted sets](reactive-sorted-sets.md) · [Topics](../index.md) · [Reactive multisets →](reactive-multisets.md)
 
 # 15. Reactive sorted dictionaries
 
@@ -170,4 +170,4 @@ There is no separate "key appeared", "key disappeared" or "value changed" event.
 
 *Key and value reads follow register recording (§7.1, cs 12.8–12.11); writing follows cs 12.5; `Apply` follows cs 12.17; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `IReactiveDictionary<TKey, TValue>` follows cs 12.1; construction follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
-[← Reactive sorted sets](reactive-sorted-sets.md) · [Topics](../index.md) · [Reactive arrays →](reactive-arrays.md)
+[← Reactive sorted sets](reactive-sorted-sets.md) · [Topics](../index.md) · [Reactive multisets →](reactive-multisets.md)

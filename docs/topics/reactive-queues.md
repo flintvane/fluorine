@@ -1,6 +1,6 @@
 [← Reactive lists](reactive-lists.md) · [Topics](../index.md) · [Derived values, self-writes and cycles →](derived-values.md)
 
-# 18. Reactive queues
+# 19. Reactive queues
 
 `ReactiveQueue<T>` is a first-in, first-out queue of elements. `Push` adds at the tail. `Pop` and `TryPop` take from the head. Elements are taken, not held as a picture.
 

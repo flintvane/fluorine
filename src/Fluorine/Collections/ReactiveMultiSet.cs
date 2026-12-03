@@ -33,9 +33,7 @@ namespace Fluorine
         readonly IComparer<TValue> _valueOrder;
         readonly IReactiveSetVersion<TValue> _empty;
         readonly IReactiveDictionary<TKey, IReactiveSetVersion<TValue>> _map;
-        readonly object _gate = new object();
         int _count;
-        int _depth;
 
         public ReactiveMultiSet(
             bool keysSorted = false,
@@ -107,7 +105,7 @@ namespace Fluorine
         {
             get
             {
-                lock (_gate)
+                lock (_map)
                 {
                     var count = _count;
                     var _ = _map.Count;
@@ -151,7 +149,7 @@ namespace Fluorine
         public bool Add(TKey key, TValue value)
         {
             RequireKey(key);
-            return Mutate(() =>
+            lock (_map)
             {
                 if (!TryPeek(key, out var group))
                 {
@@ -166,26 +164,26 @@ namespace Fluorine
                 _count++;
                 _map.SetValue(key, next);
                 return true;
-            });
+            }
         }
 
         public bool Remove(TKey key)
         {
             RequireKey(key);
-            return Mutate(() =>
+            lock (_map)
             {
                 if (!TryPeek(key, out var group))
                     return false;
                 _count -= group.Count;
                 _map.Remove(key);
                 return true;
-            });
+            }
         }
 
         public bool Remove(TKey key, TValue value)
         {
             RequireKey(key);
-            return Mutate(() =>
+            lock (_map)
             {
                 if (!TryPeek(key, out var group))
                     return false;
@@ -198,17 +196,16 @@ namespace Fluorine
                 else
                     _map.SetValue(key, next);
                 return true;
-            });
+            }
         }
 
         public void Clear()
         {
-            Mutate(() =>
+            lock (_map)
             {
                 _count = 0;
                 _map.Clear();
-                return true;
-            });
+            }
         }
 
         /// <summary>
@@ -221,7 +218,7 @@ namespace Fluorine
             if (items == null)
                 throw new ArgumentNullException(nameof(items));
             var incoming = Group(items);
-            return Mutate(() =>
+            lock (_map)
             {
                 var current = Copy();
                 var final = NewMap();
@@ -236,7 +233,7 @@ namespace Fluorine
                 foreach (var entry in incoming.Entries)
                     final.Set(entry.Key, entry.Value);
                 return Publish(current, final);
-            });
+            }
         }
 
         /// <summary>
@@ -255,13 +252,13 @@ namespace Fluorine
             foreach (var change in recipe)
                 RequireKey(change.Key);
 
-            return Mutate(() =>
+            lock (_map)
             {
                 var current = Copy();
                 var final = current.Branch();
                 ApplyRecipe(final, recipe);
                 return Publish(current, final);
-            });
+            }
         }
 
         public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
@@ -290,37 +287,7 @@ namespace Fluorine
             return new ReactiveDictionary<TKey, IReactiveSetVersion<TValue>>(seed, _keyEquality);
         }
 
-        T Mutate<T>(Func<T> body)
-        {
-            lock (_gate)
-            {
-                var outer = _depth == 0;
-                _depth++;
-                try
-                {
-                    return body();
-                }
-                finally
-                {
-                    _depth--;
-                    if (outer)
-                        _count = SumPairs();
-                }
-            }
-        }
-
-        int SumPairs()
-        {
-            using (Reaction.Pause())
-            {
-                var total = 0;
-                foreach (var entry in _map.Entries)
-                    total += entry.Value.Count;
-                return total;
-            }
-        }
-
-        bool TryPeek(TKey key, out IReactiveSetVersion<TValue> group)
+        private bool TryPeek(TKey key, out IReactiveSetVersion<TValue> group)
         {
             using (Reaction.Pause())
                 return _map.TryGetValue(key, out group);

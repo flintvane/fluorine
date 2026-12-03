@@ -1,6 +1,6 @@
 [← Reactive queues](reactive-queues.md) · [Topics](../index.md) · [Computed values →](computed.md)
 
-# 19. Derived values, self-writes and cycles
+# 20. Derived values, self-writes and cycles
 
 Reactions may write registers. This is how derived values are made.
 

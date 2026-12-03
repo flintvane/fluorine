@@ -1,6 +1,6 @@
-[← Reactive sorted dictionaries](reactive-sorted-dictionaries.md) · [Topics](../index.md) · [Reactive lists →](reactive-lists.md)
+[← Reactive multisets](reactive-multisets.md) · [Topics](../index.md) · [Reactive lists →](reactive-lists.md)
 
-# 16. Reactive arrays
+# 17. Reactive arrays
 
 `ReactiveArray<T>` is a fixed-length sequence that publishes immutable pictures of its slots. Use the array to read and replace a slot. Use a `Version` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
 
@@ -116,4 +116,4 @@ When the two pictures come from the same array, they share the blocks that did n
 
 *Slot reads follow register recording (§7.1, cs 12.28–12.30). Versions and `Diff` follow cs 12.30 and 12.15. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
-[← Reactive sorted dictionaries](reactive-sorted-dictionaries.md) · [Topics](../index.md) · [Reactive lists →](reactive-lists.md)
+[← Reactive multisets](reactive-multisets.md) · [Topics](../index.md) · [Reactive lists →](reactive-lists.md)

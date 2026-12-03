@@ -1,6 +1,6 @@
 [← Reactive arrays](reactive-arrays.md) · [Topics](../index.md) · [Reactive queues →](reactive-queues.md)
 
-# 17. Reactive lists
+# 18. Reactive lists
 
 `ReactiveList<T>` is a variable-length sequence that publishes immutable pictures of its elements. Use the list to append, insert, delete and replace. Use a `Version` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
 

@@ -54,7 +54,7 @@ Two threads writing the same register at once can cause at most one extra run, o
 
 `ReactiveQueue<T>` does not compare its elements: an equal value is another element ([Reactive queues](reactive-queues.md)).
 
-`ReactiveMultiSet<TKey, TValue>` matches keys the way the dictionary on that side matches keys, and values the way the set on that side matches values. A hash side uses its `IEqualityComparer`. A sorted side uses its `IComparer`, and a comparison of zero is the same element. The picture stored under a key is a set `Version`. The dictionary compares those pictures with `object.Equals`, which for a `Version` is reference equality, so a value the set already holds is left as it was and nothing is published.
+`ReactiveMultiSet<TKey, TValue>` matches keys the way the dictionary on that side matches keys, and values the way the set on that side matches values. A hash side uses its `IEqualityComparer`. A sorted side uses its `IComparer`, and a comparison of zero is the same element. A hash code or comparison result must stay stable while that key or value is present. Compare two pictures with `Diff` ([Reactive multisets](reactive-multisets.md)).
 
 ---
 

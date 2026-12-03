@@ -25,16 +25,17 @@ Format, within each section: `N. [Title](topics/slug.md): description`
 13. [Reactive dictionaries](topics/reactive-dictionaries.md): `ReactiveDictionary<TKey, TValue>` for add, replace and remove; `Entries` is the `Version` you enumerate and `Diff`.
 14. [Reactive sorted sets](topics/reactive-sorted-sets.md): `ReactiveSortedSet<T>` for an ordered set; `Values` enumerates and `Diff` reports changes in comparer order.
 15. [Reactive sorted dictionaries](topics/reactive-sorted-dictionaries.md): `ReactiveSortedDictionary<TKey, TValue>` for an ordered map; `Entries` enumerates and `Diff` reports changes in comparer order.
-16. [Reactive arrays](topics/reactive-arrays.md): `ReactiveArray<T>` for a fixed row of slots; the indexer watches one slot, and `Version` diffs by index.
-17. [Reactive lists](topics/reactive-lists.md): `ReactiveList<T>` for insert, delete and presence; a position watch follows the index, and `Contains` follows whether a value occurs.
-18. [Reactive queues](topics/reactive-queues.md): `ReactiveQueue<T>` for a first-in, first-out queue; `Pop` and `TryPop` follow the head, and `Push` adds at the tail.
-19. [Derived values, self-writes and cycles](topics/derived-values.md): Reactions that write registers, reactions that follow a state, and reactions that create reactions.
-20. [Computed values](topics/computed.md): `Reactor.Computed` writes the result of a function into a register, which triggers only when the result changes.
-21. [Errors and logging](topics/errors-and-logging.md): Exceptions in reactions, `Reactive.UnhandledException`, `ReactiveException` and programming errors.
-22. [Shutting down](topics/shutdown.md): `Scheduler.Shutdown()` and `Reactive.Shutdown()`: drain, dispose, return.
-23. [Async code inside a reaction](topics/async.md): What part of an `async` lambda belongs to the run, and how to write one safely.
-24. [Rules of thumb](topics/rules-of-thumb.md): One reaction per thread, one entry and one exit, and a short checklist.
-25. [The Reactive attribute and the source generator](topics/reactive-attribute.md): `AddReactiveMethods` turns marked methods into reactions; the generator writes registers for partial properties.
+16. [Reactive multisets](topics/reactive-multisets.md): `ReactiveMultiSet<TKey, TValue>` for a dictionary of sets; `Entries` is the picture you `Diff`, and each key holds a group of values.
+17. [Reactive arrays](topics/reactive-arrays.md): `ReactiveArray<T>` for a fixed row of slots; the indexer watches one slot, and `Version` diffs by index.
+18. [Reactive lists](topics/reactive-lists.md): `ReactiveList<T>` for insert, delete and presence; a position watch follows the index, and `Contains` follows whether a value occurs.
+19. [Reactive queues](topics/reactive-queues.md): `ReactiveQueue<T>` for a first-in, first-out queue; `Pop` and `TryPop` follow the head, and `Push` adds at the tail.
+20. [Derived values, self-writes and cycles](topics/derived-values.md): Reactions that write registers, reactions that follow a state, and reactions that create reactions.
+21. [Computed values](topics/computed.md): `Reactor.Computed` writes the result of a function into a register, which triggers only when the result changes.
+22. [Errors and logging](topics/errors-and-logging.md): Exceptions in reactions, `Reactive.UnhandledException`, `ReactiveException` and programming errors.
+23. [Shutting down](topics/shutdown.md): `Scheduler.Shutdown()` and `Reactive.Shutdown()`: drain, dispose, return.
+24. [Async code inside a reaction](topics/async.md): What part of an `async` lambda belongs to the run, and how to write one safely.
+25. [Rules of thumb](topics/rules-of-thumb.md): One reaction per thread, one entry and one exit, and a short checklist.
+26. [The Reactive attribute and the source generator](topics/reactive-attribute.md): `AddReactiveMethods` turns marked methods into reactions; the generator writes registers for partial properties.
 
 ## WPF
 
