@@ -16,7 +16,7 @@ class ObservableReactiveSortedDictionary<TKey, TValue, TItem>(
 
     protected override void Refresh()
     {
-        var current = dictionary.Value;
+        var current = dictionary.Entries;
         var changes = current.Diff(_applied);
         Write(() =>
         {

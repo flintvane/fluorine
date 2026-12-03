@@ -18,7 +18,7 @@ class ObservableReactiveDictionary<TKey, TValue, TItem>(
 
     protected override void Refresh()
     {
-        var current = dictionary.Value;
+        var current = dictionary.Entries;
         Write(() =>
         {
             foreach (var change in current.Diff(_applied))

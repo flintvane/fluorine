@@ -21,9 +21,9 @@ namespace Fluorine
             Assert.Equal(["Ada", "b"], map.Keys.ToArray());
             Assert.Equal([1, 2], map.Values.ToArray());
 
-            var picture = map.Value;
+            var picture = map.Entries;
             Assert.False(map.SetValue("ADA", 1));
-            Assert.Same(picture, map.Value);
+            Assert.Same(picture, map.Entries);
             Assert.Equal("Ada", map.Single(pair => pair.Value == 1).Key);
 
             Assert.True(map.SetValue("ada", 4, out var old));
@@ -49,7 +49,7 @@ namespace Fluorine
             Assert.False(map.SetValue("a", equal, out var same));
             Assert.Same(first, same);
             Assert.Same(first, map["a"]);
-            Assert.Same(map.Value, map.Value);
+            Assert.Same(map.Entries, map.Entries);
 
             var other = new ByValue(2);
             Assert.True(map.SetValue("a", other, out var previous));
@@ -58,9 +58,9 @@ namespace Fluorine
 
             var equatable = new ReactiveSortedDictionary<string, EquatableOnly>();
             equatable.SetValue("a", new EquatableOnly(1));
-            var picture = equatable.Value;
+            var picture = equatable.Entries;
             Assert.True(equatable.SetValue("a", new EquatableOnly(1)));
-            Assert.NotSame(picture, equatable.Value);
+            Assert.NotSame(picture, equatable.Entries);
 
             var ada = new string(['A', 'd', 'a']);
             var again = new string(['a', 'd', 'a']);
@@ -105,8 +105,8 @@ namespace Fluorine
             Assert.Throws<ArgumentNullException>(() => map.TryGetValue(null, out _));
             Assert.Throws<ArgumentNullException>(() => map[null] = "x");
             Assert.Throws<ArgumentNullException>(() => map[null]);
-            Assert.Throws<ArgumentNullException>(() => map.Value.ContainsKey(null));
-            Assert.Throws<ArgumentNullException>(() => map.Value.TryGetValue(null, out _));
+            Assert.Throws<ArgumentNullException>(() => map.Entries.ContainsKey(null));
+            Assert.Throws<ArgumentNullException>(() => map.Entries.TryGetValue(null, out _));
             Assert.Equal(1, map.Count);
         }
 
@@ -133,7 +133,7 @@ namespace Fluorine
         {
             var map = new ReactiveSortedDictionary<string, int>();
             Assert.Throws<KeyNotFoundException>(() => map["missing"].ToString());
-            Assert.Throws<KeyNotFoundException>(() => map.Value["missing"].ToString());
+            Assert.Throws<KeyNotFoundException>(() => map.Entries["missing"].ToString());
             map["missing"] = 3;
             Assert.Equal(3, map["missing"]);
         }
@@ -142,25 +142,25 @@ namespace Fluorine
         public void DiffIsTheNetChangeInComparerOrder()
         {
             var map = new ReactiveSortedDictionary<string, int>();
-            var empty = map.Value;
+            var empty = map.Entries;
             map["b"] = 2;
             map.Add("a", 1);
-            var both = map.Value;
+            var both = map.Entries;
             Assert.Equal(["Added:a=1", "Added:b=2"], Names(both.Diff(empty)).ToArray());
             Assert.Empty(both.Diff(both));
 
             map.SetValue("a", 4);
             map.Remove("b");
             map.Add("c", 3);
-            Assert.Equal(["Updated:a=1->4", "Removed:b=2", "Added:c=3"], Names(map.Value.Diff(both)).ToArray());
-            Assert.Equal(["Added:a=4", "Added:c=3"], Names(map.Value.Diff(null)).ToArray());
+            Assert.Equal(["Updated:a=1->4", "Removed:b=2", "Added:c=3"], Names(map.Entries.Diff(both)).ToArray());
+            Assert.Equal(["Added:a=4", "Added:c=3"], Names(map.Entries.Diff(null)).ToArray());
 
-            var updated = map.Value.Diff(both).Single(change => change.Key == "a");
+            var updated = map.Entries.Diff(both).Single(change => change.Key == "a");
             Assert.Equal(ChangeKind.Updated, updated.Kind);
             Assert.Equal(4, updated.Value);
             Assert.Equal(1, updated.PreviousValue);
             Assert.Equal("a", updated.Key);
-            var added = map.Value.Diff(both).Single(change => change.Key == "c");
+            var added = map.Entries.Diff(both).Single(change => change.Key == "c");
             Assert.Equal(0, added.PreviousValue);
         }
 
@@ -175,7 +175,7 @@ namespace Fluorine
                 second[ (29 - i).ToString("00") ] = 29 - i;
             }
 
-            Assert.Empty(first.Value.Diff(second.Value));
+            Assert.Empty(first.Entries.Diff(second.Entries));
             Assert.Equal(first.Select(pair => pair.Key + "=" + pair.Value), second.Select(pair => pair.Key + "=" + pair.Value));
         }
 
@@ -185,26 +185,26 @@ namespace Fluorine
             var map = new ReactiveSortedDictionary<int, int>();
             for (var i = 0; i < 200; i++)
                 map.Add(i, i);
-            var before = map.Value;
+            var before = map.Entries;
             map.CheckInvariants();
             map.SetValue(50, -1);
-            var updated = Assert.Single(map.Value.Diff(before));
+            var updated = Assert.Single(map.Entries.Diff(before));
             Assert.Equal(ChangeKind.Updated, updated.Kind);
             Assert.Equal(50, updated.Key);
             Assert.Equal(50, updated.PreviousValue);
             Assert.Equal(-1, updated.Value);
-            Assert.True(map.Value.SharedWith(before) >= map.Value.NodeCount - 12);
+            Assert.True(map.Entries.SharedWith(before) >= map.Entries.NodeCount - 12);
 
-            before = map.Value;
+            before = map.Entries;
             Assert.True(map.Remove(32));
-            var removed = Assert.Single(map.Value.Diff(before));
+            var removed = Assert.Single(map.Entries.Diff(before));
             Assert.Equal(ChangeKind.Removed, removed.Kind);
             Assert.Equal(32, removed.Key);
             Assert.Equal(32, removed.Value);
 
-            before = map.Value;
+            before = map.Entries;
             map[1000] = 7;
-            var added = Assert.Single(map.Value.Diff(before));
+            var added = Assert.Single(map.Entries.Diff(before));
             Assert.Equal(ChangeKind.Added, added.Kind);
             Assert.Equal(1000, added.Key);
             Assert.Equal(7, added.Value);
@@ -216,13 +216,13 @@ namespace Fluorine
         public void ClearDropsEveryEntryInOrder()
         {
             var map = new ReactiveSortedDictionary<string, int>([Pair("b", 2), Pair("a", 1)]);
-            var before = map.Value;
+            var before = map.Entries;
             map.Clear();
             Assert.Equal(0, map.Count);
-            Assert.Equal(["Removed:a=1", "Removed:b=2"], Names(map.Value.Diff(before)).ToArray());
-            var empty = map.Value;
+            Assert.Equal(["Removed:a=1", "Removed:b=2"], Names(map.Entries.Diff(before)).ToArray());
+            var empty = map.Entries;
             map.Clear();
-            Assert.Same(empty, map.Value);
+            Assert.Same(empty, map.Entries);
         }
 
         [Fact]
@@ -413,7 +413,7 @@ namespace Fluorine
             {
                 var map = new ReactiveSortedDictionary<int, int>();
                 map.SetValue(1, 1);
-                var picture = map.Value;
+                var picture = map.Entries;
                 var runs = 0;
                 new Reactor(scheduler).Add(() =>
                 {
@@ -478,7 +478,7 @@ namespace Fluorine
                 var applied = new List<string>();
                 new Reactor(scheduler).Add(() =>
                 {
-                    var current = map.Value;
+                    var current = map.Entries;
                     if (!ready.Value)
                         return;
                     foreach (var change in current.Diff(seen))
@@ -551,19 +551,19 @@ namespace Fluorine
                 Assert.Equal(mirror.Values, [.. map.Values]);
                 foreach (var pair in mirror)
                 {
-                    Assert.True(map.Value.TryGetValue(pair.Key, out var stored));
+                    Assert.True(map.Entries.TryGetValue(pair.Key, out var stored));
                     Assert.Equal(pair.Value, stored);
                 }
 
                 map.CheckInvariants();
                 if (i == 1000)
                 {
-                    marked = map.Value;
+                    marked = map.Entries;
                     markedMirror = new Dictionary<int, int>(mirror);
                 }
             }
 
-            AssertDiff(markedMirror, mirror, map.Value.Diff(marked), comparer);
+            AssertDiff(markedMirror, mirror, map.Entries.Diff(marked), comparer);
         }
 
         static bool MirrorAdd(SortedDictionary<int, int> mirror, int key, int value)

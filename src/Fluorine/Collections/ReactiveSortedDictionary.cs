@@ -6,7 +6,7 @@ namespace Fluorine
 {
     /// <summary>
     /// A sorted dictionary published as immutable versions.
-    /// <see cref="Value"/> subscribes to every change.
+    /// <see cref="Entries"/> subscribes to every change.
     /// <see cref="ContainsKey"/> subscribes only to that key's presence.
     /// <see cref="TryGetValue"/> and the indexer getter subscribe to that key's value.
     /// A version shares unchanged blocks with the version it was built from
@@ -64,7 +64,7 @@ namespace Fluorine
 
         public IComparer<TKey> Comparer => _keys;
 
-        public Version Value
+        public Version Entries
         {
             get
             {
@@ -233,12 +233,12 @@ namespace Fluorine
 
         public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
         {
-            return Value.GetEnumerator();
+            return Entries.GetEnumerator();
         }
 
-        public IEnumerable<TKey> Keys => Value.Keys;
+        public IEnumerable<TKey> Keys => Entries.Keys;
 
-        public IEnumerable<TValue> Values => Value.Values;
+        public IEnumerable<TValue> Values => Entries.Values;
 
         IEnumerator IEnumerable.GetEnumerator()
         {

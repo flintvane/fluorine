@@ -800,7 +800,7 @@ namespace Fluorine
                                     }
                                 }
                                 var unusedCount = dc.Count;
-                                var unusedValue = dc.Value;
+                                var unusedValue = dc.Entries;
                                 var unusedContains = dc.ContainsKey(key);
                                 string unused;
                                 dc.TryGetValue(key, out unused);
@@ -893,7 +893,7 @@ namespace Fluorine
                     }
                     else
                     {
-                        var v = dc.Value;
+                        var v = dc.Entries;
                         int count = v.Count;
                         for (int i = 0; i < 10; i++)
                         {
@@ -998,12 +998,12 @@ namespace Fluorine
             var c = new ReactiveDictionary<K, string>();
             for (int i = 0; i < 100; i++)
                 c.Add(new K(i), "v" + i);
-            var v0 = c.Value;
+            var v0 = c.Entries;
             var wr = new WeakReference(v0);
             c.Add(new K(100), "x");
             c.Remove(new K(0));
             c[new K(1)] = "z";
-            v1 = c.Value;
+            v1 = c.Entries;
             return wr;
         }
 

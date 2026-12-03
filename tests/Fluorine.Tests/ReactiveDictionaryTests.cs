@@ -17,11 +17,11 @@ namespace Fluorine
             Assert.Equal(1, map["ADA"]);
             Assert.True(map.ContainsKey("Ada"));
             Assert.Equal(1, map.Count);
-            Assert.Same(map.Value, map.Value);
+            Assert.Same(map.Entries, map.Entries);
 
-            var picture = map.Value;
+            var picture = map.Entries;
             Assert.False(map.SetValue("ADA", 1));
-            Assert.Same(picture, map.Value);
+            Assert.Same(picture, map.Entries);
             Assert.Equal("Ada", map.Single().Key);
 
             Assert.True(map.SetValue("ada", 4, out var old));
@@ -46,7 +46,7 @@ namespace Fluorine
             Assert.False(map.SetValue("a", equal, out var same));
             Assert.Same(first, same);
             Assert.Same(first, map["a"]);
-            Assert.Same(map.Value, map.Value);
+            Assert.Same(map.Entries, map.Entries);
 
             var other = new ByValue(2);
             Assert.True(map.SetValue("a", other, out var previous));
@@ -55,9 +55,9 @@ namespace Fluorine
 
             var equatable = new ReactiveDictionary<string, EquatableOnly>();
             equatable.SetValue("a", new EquatableOnly(1));
-            var picture = equatable.Value;
+            var picture = equatable.Entries;
             Assert.True(equatable.SetValue("a", new EquatableOnly(1)));
-            Assert.NotSame(picture, equatable.Value);
+            Assert.NotSame(picture, equatable.Entries);
         }
 
         [Fact(DisplayName = "cs12.5-03 SetValue(out old) with null values")]
@@ -81,8 +81,8 @@ namespace Fluorine
             Assert.Throws<ArgumentNullException>(() => map.TryGetValue(null, out _));
             Assert.Throws<ArgumentNullException>(() => map[null] = "x");
             Assert.Throws<ArgumentNullException>(() => map[null]);
-            Assert.Throws<ArgumentNullException>(() => map.Value.ContainsKey(null));
-            Assert.Throws<ArgumentNullException>(() => map.Value.TryGetValue(null, out _));
+            Assert.Throws<ArgumentNullException>(() => map.Entries.ContainsKey(null));
+            Assert.Throws<ArgumentNullException>(() => map.Entries.TryGetValue(null, out _));
             Assert.Equal(1, map.Count);
         }
 
@@ -91,7 +91,7 @@ namespace Fluorine
         {
             var map = new ReactiveDictionary<string, int>();
             Assert.Throws<KeyNotFoundException>(() => map["missing"].ToString());
-            Assert.Throws<KeyNotFoundException>(() => map.Value["missing"].ToString());
+            Assert.Throws<KeyNotFoundException>(() => map.Entries["missing"].ToString());
             map["missing"] = 3;
             Assert.Equal(3, map["missing"]);
         }
@@ -115,13 +115,13 @@ namespace Fluorine
         public void ClearDropsEveryEntry()
         {
             var map = new ReactiveDictionary<string, int>([Pair("a", 1), Pair("b", 2)]);
-            var before = map.Value;
+            var before = map.Entries;
             map.Clear();
             Assert.Equal(0, map.Count);
-            Assert.Equal(["Removed:a=1", "Removed:b=2"], Names(map.Value.Diff(before)).OrderBy(x => x).ToArray());
-            var empty = map.Value;
+            Assert.Equal(["Removed:a=1", "Removed:b=2"], Names(map.Entries.Diff(before)).OrderBy(x => x).ToArray());
+            var empty = map.Entries;
             map.Clear();
-            Assert.Same(empty, map.Value);
+            Assert.Same(empty, map.Entries);
         }
 
         [Fact]
@@ -130,8 +130,8 @@ namespace Fluorine
             var first = new ReactiveDictionary<string, int>([Pair("b", 2), Pair("a", 1)]);
             var second = new ReactiveDictionary<string, int> { { "a", 1 } };
             second["b"] = 2;
-            Assert.Empty(first.Value.Diff(second.Value));
-            Assert.False(first.Value==second.Value);
+            Assert.Empty(first.Entries.Diff(second.Entries));
+            Assert.False(first.Entries==second.Entries);
         }
 
         [Fact]
@@ -140,23 +140,23 @@ namespace Fluorine
             var map = new ReactiveDictionary<int, int>();
             for (var i = 0; i < 1000; i++)
                 map.Add(i, i);
-            var before = map.Value;
+            var before = map.Entries;
             map.SetValue(500, -1);
-            var updated = Assert.Single(map.Value.Diff(before));
+            var updated = Assert.Single(map.Entries.Diff(before));
             Assert.Equal(ChangeKind.Updated, updated.Kind);
             Assert.Equal(500, updated.Key);
             Assert.Equal(500, updated.PreviousValue);
             Assert.Equal(-1, updated.Value);
 
-            before = map.Value;
+            before = map.Entries;
             Assert.True(map.Remove(32));
-            var removed = Assert.Single(map.Value.Diff(before));
+            var removed = Assert.Single(map.Entries.Diff(before));
             Assert.Equal(ChangeKind.Removed, removed.Kind);
             Assert.Equal(32, removed.Value);
 
-            before = map.Value;
+            before = map.Entries;
             map[1000] = 7;
-            var added = Assert.Single(map.Value.Diff(before));
+            var added = Assert.Single(map.Entries.Diff(before));
             Assert.Equal(ChangeKind.Added, added.Kind);
             Assert.Equal(1000, added.Key);
             Assert.Equal(7, added.Value);
@@ -227,7 +227,7 @@ namespace Fluorine
                 var count = 0;
                 new Reactor(scheduler).Add(() =>
                 {
-                    count = map.Value.Count + map.Count;
+                    count = map.Entries.Count + map.Count;
                     foreach (var _ in map)
                         count++;
                     runs++;
@@ -431,7 +431,7 @@ namespace Fluorine
             {
                 var map = new ReactiveDictionary<int, int>();
                 map.SetValue(1, 1);
-                var picture = map.Value;
+                var picture = map.Entries;
                 var runs = 0;
                 new Reactor(scheduler).Add(() =>
                 {
@@ -531,7 +531,7 @@ namespace Fluorine
                 var applied = new List<string>();
                 new Reactor(scheduler).Add(() =>
                 {
-                    var current = map.Value;
+                    var current = map.Entries;
                     if (!ready.Value)
                         return;
                     foreach (var change in current.Diff(seen))
@@ -590,7 +590,7 @@ namespace Fluorine
 
             var dc = new ReactiveDictionary<K, string>();
             int dn = 0;
-            new Reactor(s).Add(() => { var unused = dc.Value; dn++; });
+            new Reactor(s).Add(() => { var unused = dc.Entries; dn++; });
             Harness.Barrier(s);
             var dictThread = new Thread(() => dc.Add(k1, "a"))
             {
@@ -614,7 +614,7 @@ namespace Fluorine
             Assert.False(sv.Contains(k2));
 
             var dc = new ReactiveDictionary<K, string> { { k1, "a" } };
-            var dv = dc.Value;
+            var dv = dc.Entries;
             dc[k1] = "b";
             dc.Add(k2, "c");
             dc.Remove(k1);
@@ -655,7 +655,7 @@ namespace Fluorine
                 [k1] = null
             };
             int n = 0;
-            new Reactor(s).Add(() => { var unused = dc.Value; n++; });
+            new Reactor(s).Add(() => { var unused = dc.Entries; n++; });
             Harness.Barrier(s);
             Assert.False(dc.SetValue(k1, null));
             Harness.Barrier(s);
@@ -677,14 +677,13 @@ namespace Fluorine
             var b2 = new AccBoom(x);
             dc[k1] = b1;
             int nValue = 0, nCount = 0, nContains = 0, nTry = 0;
-            new Reactor(s).Add(() => { var unused = dc.Value; nValue++; });
+            new Reactor(s).Add(() => { var unused = dc.Entries; nValue++; });
             new Reactor(s).Add(() => { var unused = dc.Count; nCount++; });
             new Reactor(s).Add(() => { var unused = dc.ContainsKey(k1); nContains++; });
             new Reactor(s).Add(() => { AccBoom v; dc.TryGetValue(k1, out v); nTry++; });
             Harness.Barrier(s);
             AssertThrowsUnwrapped(x, () => dc.SetValue(k1, b2));
-            AccBoom old;
-            AssertThrowsUnwrapped(x, () => dc.SetValue(k1, b2, out old));
+            AssertThrowsUnwrapped(x, () => dc.SetValue(k1, b2, out _));
             AssertThrowsUnwrapped(x, () => dc[k1] = b2);
             Harness.Barrier(s);
             Assert.Same(b1, dc[k1]);
@@ -721,7 +720,7 @@ namespace Fluorine
             AssertArgNull(() => dc.Remove(null));
             AssertArgNull(() => dc.ContainsKey(null));
             AssertArgNull(() => dc.TryGetValue(null, out _));
-            var version = dc.Value;
+            var version = dc.Entries;
             AssertArgNull(() => version.ContainsKey(null));
             AssertArgNull(() => version.TryGetValue(null, out _));
             AssertArgNull(() => { var unused = version[null]; });
@@ -736,8 +735,7 @@ namespace Fluorine
             int n = 0;
             new Reactor(s).Add(() =>
             {
-                string unused;
-                dc.SetValue(k1, "a", out unused);
+                dc.SetValue(k1, "a", out _);
                 n++;
             });
             Harness.Barrier(s);
@@ -769,17 +767,17 @@ namespace Fluorine
             Assert.Equal(1, sv);
             Assert.Equal(1, scount);
             Assert.Equal(1, scontains);
-            Assert.Equal(0, sc.Values.Diff(sv0).Length);
+            Assert.Empty(sc.Values.Diff(sv0));
 
             var dc = new ReactiveDictionary<K, string> { { k1, "a" } };
             int dv = 0, dcount = 0, dcontains = 0, dtry = 0, dindex = 0;
-            new Reactor(s).Add(() => { var unused = dc.Value; dv++; });
+            new Reactor(s).Add(() => { var unused = dc.Entries; dv++; });
             new Reactor(s).Add(() => { var unused = dc.Count; dcount++; });
             new Reactor(s).Add(() => { var unused = dc.ContainsKey(k1); dcontains++; });
             new Reactor(s).Add(() => { string unused; dc.TryGetValue(k1, out unused); dtry++; });
             new Reactor(s).Add(() => { var unused = dc[k1]; dindex++; });
             Harness.Barrier(s);
-            var dv0 = dc.Value;
+            var dv0 = dc.Entries;
             Assert.False(dc.Add(k1p, "z"));
             Assert.False(dc.SetValue(k1, "a"));
             string old;
@@ -792,7 +790,7 @@ namespace Fluorine
             Assert.Equal(1, dcontains);
             Assert.Equal(1, dtry);
             Assert.Equal(1, dindex);
-            Assert.Equal(0, dc.Value.Diff(dv0).Length);
+            Assert.Empty(dc.Entries.Diff(dv0));
             Assert.Equal("a", dc[k1]);
 
             var emptySet = new ReactiveSet<K>();
@@ -805,7 +803,7 @@ namespace Fluorine
 
             var emptyDict = new ReactiveDictionary<K, string>();
             int emptyDictN = 0;
-            new Reactor(s).Add(() => { var unused = emptyDict.Value; emptyDictN++; });
+            new Reactor(s).Add(() => { var unused = emptyDict.Entries; emptyDictN++; });
             Harness.Barrier(s);
             emptyDict.Clear();
             Harness.Barrier(s);
@@ -819,8 +817,8 @@ namespace Fluorine
             var dc = new ReactiveDictionary<K, string> { { k1, "a" } };
             dc.SetValue(k1p, "b");
             dc[k1p] = "c";
-            var ch = dc.Value.Diff(null);
-            Assert.Equal(1, ch.Length);
+            var ch = dc.Entries.Diff(null);
+            Assert.Single(ch);
             Assert.Equal(ChangeKind.Added, ch[0].Kind);
             Assert.Same(k1, ch[0].Key);
             Assert.Equal("c", ch[0].Value);
@@ -855,7 +853,7 @@ namespace Fluorine
                 {
                     while (Volatile.Read(ref stop) == 0)
                     {
-                        AssertFoundUntorn(dc.Value.TryGetValue(k1, out var fromVersion), fromVersion, ref mismatch);
+                        AssertFoundUntorn(dc.Entries.TryGetValue(k1, out var fromVersion), fromVersion, ref mismatch);
                         AssertFoundUntorn(dc.TryGetValue(k1, out var fromDict), fromDict, ref mismatch);
                         if (dc.Count != 1)
                             Interlocked.Increment(ref mismatch);
@@ -1060,7 +1058,7 @@ namespace Fluorine
 
             var dc = new ReactiveDictionary<K, string>();
             int dn = 0;
-            new Reactor(s).Add(() => { var unused = dc.Value; dn++; });
+            new Reactor(s).Add(() => { var unused = dc.Entries; dn++; });
             Harness.Barrier(s);
             AssertRose(ref dn, () => dc.Add(k1, "a"), s);
             AssertRose(ref dn, () => dc.SetValue(k1, "b"), s);
@@ -1126,8 +1124,8 @@ namespace Fluorine
             Assert.Equal(1, sn);
 
             var dc = new ReactiveDictionary<K, string> { { k1, "a" } };
-            var dv = dc.Value;
-            var dw = dc.Value;
+            var dv = dc.Entries;
+            var dw = dc.Entries;
             int dn = 0;
             new Reactor(s).Add(() =>
             {
@@ -1158,7 +1156,7 @@ namespace Fluorine
         {
             using var log = new Log();
             var dc = new ReactiveDictionary<K, string> { { k2, "b" } };
-            var v = dc.Value;
+            var v = dc.Entries;
             var thrown = Record.Exception(() => { var unused = v[k1]; });
             Assert.IsType<KeyNotFoundException>(thrown);
             Assert.IsNotType<ReactiveException>(thrown);
@@ -1194,11 +1192,11 @@ namespace Fluorine
                 { k1, "a" },
                 { k2, "b" }
             };
-            var v1 = dc.Value;
+            var v1 = dc.Entries;
             dc.SetValue(k1, "c");
             dc.Remove(k2);
             dc.Add(k3, "d");
-            var v2 = dc.Value;
+            var v2 = dc.Entries;
             AssertDictTags(v2.Diff(v1), "Updated:1:c:a", "Removed:2:b:", "Added:3:d:");
 
             var di = new ReactiveDictionary<K, int>
@@ -1206,11 +1204,11 @@ namespace Fluorine
                 { k1, 1 },
                 { k2, 2 }
             };
-            var w1 = di.Value;
+            var w1 = di.Entries;
             di.SetValue(k1, 3);
             di.Remove(k2);
             di.Add(k3, 4);
-            var w2 = di.Value;
+            var w2 = di.Entries;
             var changes = w2.Diff(w1);
             Assert.Equal(3, changes.Length);
             foreach (var change in changes)
@@ -1251,12 +1249,12 @@ namespace Fluorine
             Assert.Empty(sv1.Diff(sv1));
 
             var dc = new ReactiveDictionary<K, string> { { k1, "a" } };
-            var dv0 = dc.Value;
+            var dv0 = dc.Entries;
             dc.SetValue(k1, "b");
             dc.SetValue(k1, "a");
             dc.Add(k2, "x");
             dc.Remove(k2);
-            var dv1 = dc.Value;
+            var dv1 = dc.Entries;
             Assert.Empty(dv1.Diff(dv0));
             Assert.Empty(dv1.Diff(dv1));
         }
@@ -1273,18 +1271,18 @@ namespace Fluorine
             foreach (var change in setFromNull)
                 Assert.Equal(ChangeKind.Added, change.Kind);
             AssertSetTags(setFromNull, "Added:1:null", "Added:2:null");
-            Assert.Equal(0, new ReactiveSet<K>().Values.Diff(null).Length);
+            Assert.Empty(new ReactiveSet<K>().Values.Diff(null));
 
             var dc = new ReactiveDictionary<K, string>
             {
                 { k1, "a" },
                 { k2, "b" }
             };
-            var dictFromNull = dc.Value.Diff(null);
+            var dictFromNull = dc.Entries.Diff(null);
             foreach (var change in dictFromNull)
                 Assert.Equal(ChangeKind.Added, change.Kind);
             AssertDictTags(dictFromNull, "Added:1:a:", "Added:2:b:");
-            Assert.Empty(new ReactiveDictionary<K, string>().Value.Diff(null));
+            Assert.Empty(new ReactiveDictionary<K, string>().Entries.Diff(null));
         }
 
         [Fact(DisplayName = "cs12.13-05 Diff changes neither version")]
@@ -1295,11 +1293,11 @@ namespace Fluorine
                 { k1, "a" },
                 { k2, "b" }
             };
-            var dv1 = dc.Value;
+            var dv1 = dc.Entries;
             dc.SetValue(k1, "c");
             dc.Remove(k2);
             dc.Add(k3, "d");
-            var dv2 = dc.Value;
+            var dv2 = dc.Entries;
             var first = Tags(dv2.Diff(dv1), DictTag);
             var second = Tags(dv2.Diff(dv1), DictTag);
             AssertMultiset(first, second);
@@ -1384,10 +1382,10 @@ namespace Fluorine
             ], cmp);
             Assert.NotNull(dictEmpty);
             Assert.NotNull(dictCmp);
-            Assert.Equal(2, dictItems.Value.Count);
+            Assert.Equal(2, dictItems.Entries.Count);
             Assert.Equal("1", dictItems["Ada"]);
             Assert.Equal("2", dictItems["Grace"]);
-            Assert.Equal(2, dictBoth.Value.Count);
+            Assert.Equal(2, dictBoth.Entries.Count);
             Assert.True(dictBoth.ContainsKey("ADA"));
             Assert.Equal("1", dictBoth["ada"]);
             dictCmp.Add("Ada", "1");
@@ -1464,12 +1462,12 @@ namespace Fluorine
                 AssertSame(mirror, map);
                 if (i == steps / 2)
                 {
-                    marked = map.Value;
+                    marked = map.Entries;
                     markedMirror = new Dictionary<int, int>(mirror, comparer);
                 }
             }
 
-            AssertDiff(markedMirror, mirror, map.Value.Diff(marked));
+            AssertDiff(markedMirror, mirror, map.Entries.Diff(marked));
         }
 
         static bool MirrorAdd(Dictionary<int, int> mirror, int key, int value)
