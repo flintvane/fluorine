@@ -15,6 +15,7 @@ namespace Fluorine
         bool Remove(T item);
         void Clear();
         bool Set(IEnumerable<T> items);
+        bool Apply(IEnumerable<SetChange<T>> changes);
     }
 
     /// <summary>

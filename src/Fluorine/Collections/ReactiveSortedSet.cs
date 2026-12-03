@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 
@@ -265,6 +265,94 @@ namespace Fluorine
             }
         }
 
+        /// <summary>
+        /// Executes <paramref name="changes"/> as a recipe on this set: every
+        /// <see cref="ChangeKind.Removed"/> first, then every <see cref="ChangeKind.Added"/>,
+        /// then every <see cref="ChangeKind.Updated"/>. Publishes one new <see cref="Version"/>
+        /// when the contents change, and records no read. Returns true when the contents changed.
+        /// A step that does not fit the current contents throws <see cref="ReactiveException"/>
+        /// and leaves the set unchanged.
+        /// </summary>
+        public bool Apply(IEnumerable<SetChange<T>> changes)
+        {
+            if (changes == null)
+                throw new ArgumentNullException(nameof(changes));
+
+            var recipe = new List<SetChange<T>>(changes);
+            while (true)
+            {
+                Version current;
+                lock (this)
+                    current = _version;
+
+                var next = current;
+                foreach (var change in recipe)
+                {
+                    if (change.Kind == ChangeKind.Removed)
+                    {
+                        if (!next.Contains(change.Item))
+                            throw new ReactiveException("Apply cannot remove an element that is not in the set.");
+                        next = next.Removed(change.Item);
+                    }
+                }
+
+                foreach (var change in recipe)
+                {
+                    if (change.Kind == ChangeKind.Added)
+                    {
+                        if (next.Contains(change.Item))
+                            throw new ReactiveException("Apply cannot add an element that is already in the set.");
+                        next = next.Added(change.Item);
+                    }
+                }
+
+                foreach (var change in recipe)
+                {
+                    if (change.Kind == ChangeKind.Updated)
+                    {
+                        if (!next.Contains(change.Item))
+                            throw new ReactiveException("Apply cannot update an element that is not in the set.");
+                        next = next.Replaced(change.Item);
+                    }
+                }
+
+
+                var net = next.Diff(current);
+                if (net.Length == 0)
+                {
+                    if (Still(current))
+                        return false;
+                    continue;
+                }
+
+                if (next.Count == 0)
+                    next = _empty;
+
+                List<Membership> memberships;
+                lock (this)
+                {
+                    if (!ReferenceEquals(_version, current))
+                        continue;
+                    memberships = new List<Membership>();
+                    foreach (var change in net)
+                    {
+                        if (change.Kind == ChangeKind.Updated)
+                            continue;
+                        TryGetMembership(change.Item, out var membership);
+                        if (membership != null)
+                            memberships.Add(membership);
+                    }
+
+                    _version = next;
+                }
+
+                TriggerReactions();
+                foreach (var membership in memberships)
+                    membership.TriggerReactions();
+                return true;
+            }
+        }
+
         public IEnumerator<T> GetEnumerator() => Values.GetEnumerator();
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -439,6 +527,15 @@ namespace Fluorine
                 if (!added)
                     return this;
                 return new Version(root, _comparer, _owner);
+            }
+
+            internal Version Replaced(T item)
+            {
+                if (!BlockTree<T>.TryGet(_root, item, _comparer, out var stored))
+                    return Added(item);
+                if (SameInstance(stored, item))
+                    return this;
+                return Removed(item).Added(item);
             }
 
             internal Version Removed(T item)

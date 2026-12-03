@@ -204,6 +204,99 @@ namespace Fluorine
             }
         }
 
+        /// <summary>
+        /// Executes <paramref name="changes"/> as a recipe on this dictionary: every
+        /// <see cref="ChangeKind.Removed"/> first, then every <see cref="ChangeKind.Added"/>,
+        /// then every <see cref="ChangeKind.Updated"/>. Publishes one new <see cref="Version"/>
+        /// when the contents change, and records no read. Returns true when the contents changed.
+        /// A step that does not fit the current contents throws <see cref="ReactiveException"/>
+        /// and leaves the dictionary unchanged.
+        /// </summary>
+        public bool Apply(IEnumerable<DictChange<TKey, TValue>> changes)
+        {
+            if (changes == null)
+                throw new ArgumentNullException(nameof(changes));
+
+            var recipe = new List<DictChange<TKey, TValue>>(changes);
+            foreach (var change in recipe)
+                RequireKey(change.Key);
+
+            while (true)
+            {
+                Version current;
+                lock (this)
+                    current = _version;
+
+                var next = current;
+                foreach (var change in recipe)
+                {
+                    if (change.Kind == ChangeKind.Removed)
+                    {
+                        if (!next.ContainsKey(change.Key))
+                            throw new ReactiveException("Apply cannot remove a key that is not in the dictionary.");
+                        next = next.Removed(change.Key, out _, out _);
+                    }
+                }
+
+                foreach (var change in recipe)
+                {
+                    if (change.Kind == ChangeKind.Added)
+                    {
+                        if (next.ContainsKey(change.Key))
+                            throw new ReactiveException("Apply cannot add a key that is already in the dictionary.");
+                        next = next.Added(change.Key, change.Value);
+                    }
+                }
+
+                foreach (var change in recipe)
+                {
+                    if (change.Kind == ChangeKind.Updated)
+                    {
+                        if (!next.ContainsKey(change.Key))
+                            throw new ReactiveException("Apply cannot update a key that is not in the dictionary.");
+                        next = next.Set(change.Key, change.Value, out _, out _, out _);
+                    }
+                }
+
+
+                var net = next.Diff(current);
+                if (net.Length == 0)
+                {
+                    if (Still(current))
+                        return false;
+                    continue;
+                }
+
+                if (next.Count == 0)
+                    next = _empty;
+
+                var presences = new List<Presence>();
+                var valueWatches = new List<ValueWatch>();
+                lock (this)
+                {
+                    if (!ReferenceEquals(_version, current))
+                        continue;
+                    foreach (var change in net)
+                    {
+                        TryGetWatches(change.Key, out var presence, out var valueWatch);
+                        if (presence != null && change.Kind != ChangeKind.Updated)
+                            presences.Add(presence);
+                        if (valueWatch != null)
+                            valueWatches.Add(valueWatch);
+                    }
+
+                    _version = next;
+                }
+
+                TriggerReactions();
+                foreach (var presence in presences)
+                    presence.TriggerReactions();
+                foreach (var valueWatch in valueWatches)
+                    valueWatch.TriggerReactions();
+                return true;
+            }
+        }
+
         public void Clear()
         {
             Version previous;

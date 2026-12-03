@@ -61,6 +61,8 @@ var score = names["Ada"];
 
 `Add`, `SetValue`, the indexer setter, `Remove` and `Clear` can be called from any thread. A write that leaves the picture unchanged triggers nothing. Replacing a value keeps the key instance that was already stored.
 
+`Apply` is the same operation as on a `ReactiveDictionary<TKey, TValue>`: it runs a sequence of changes, such as a `Diff`, as a recipe, and each step uses this dictionary's key comparer. A step that does not fit the target throws `ReactiveException` and leaves the dictionary unchanged ([Apply](reactive-dictionaries.md#apply)).
+
 Enumerating the dictionary, or `Entries.Keys` and `Entries.Values`, yields items from low to high under the key comparer. `Entries.Keys` and `Entries.Values` on the dictionary record a read of the whole dictionary, because they read `Entries` first. The same properties on a `Version` you already hold do not.
 
 ## Three kinds of dependency
@@ -99,7 +101,7 @@ reactor.Add(() =>
 });
 ```
 
-`Entries` records a read on the dictionary itself, then returns the current `Version`. The reaction runs again after any real change: an `Add` or `Remove` that returns true, a `SetValue` that returns true, an indexer set that changes the picture, or a `Clear` that had something to drop.
+`Entries` records a read on the dictionary itself, then returns the current `Version`. The reaction runs again after any real change: an `Add` or `Remove` that returns true, a `SetValue` that returns true, an indexer set that changes the picture, a `Clear` that had something to drop, or an `Apply` that returns true.
 
 `Count` records the same kind of read. So does enumerating the dictionary (`foreach (var pair in scores)`), because that enumerator is `Entries`'s enumerator.
 
@@ -166,6 +168,6 @@ There is no separate "key appeared", "key disappeared" or "value changed" event.
 
 ---
 
-*Key and value reads follow register recording (§7.1, cs 12.8–12.11); writing follows cs 12.5; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `IReactiveDictionary<TKey, TValue>` follows cs 12.1; construction follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Key and value reads follow register recording (§7.1, cs 12.8–12.11); writing follows cs 12.5; `Apply` follows cs 12.17; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `IReactiveDictionary<TKey, TValue>` follows cs 12.1; construction follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Reactive sorted sets](reactive-sorted-sets.md) · [Topics](../index.md) · [Reactive arrays →](reactive-arrays.md)

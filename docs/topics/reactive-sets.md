@@ -75,7 +75,7 @@ reactor.Add(() =>
 });
 ```
 
-`Values` records a read on the set itself, then returns the current `Version`. The reaction runs again after any membership change: an `Add` or `Remove` that returns `true`, or a `Clear` that had something to drop.
+`Values` records a read on the set itself, then returns the current `Version`. The reaction runs again after any membership change: an `Add` or `Remove` that returns `true`, a `Clear` that had something to drop, or an `Apply` that returns true.
 
 `Count` records the same kind of read. So does enumerating the set (`foreach (var tag in tags)`), because that enumerator is `Values`'s enumerator.
 
@@ -131,9 +131,29 @@ public readonly struct SetChange<T>
 
 When the two pictures come from the same set, they share the branches that did not change. `Diff` returns immediately when the structure is identical, and otherwise walks only the branches that differ.
 
+## Apply
+
+`Apply` takes a sequence of `SetChange<T>` values, such as a `Diff`, and runs them as a recipe on this set. `Added` runs `Add`, `Removed` runs `Remove`, and `Updated` stores the given `Item` in place of the stored instance. Each step uses this set's comparer, whatever set the changes came from. The `Removed` steps run first, then the `Added` steps, then the `Updated` steps. A `Removed` or `Updated` of an absent element, or an `Added` of a present element, throws `ReactiveException` and leaves the set unchanged.
+
+`Apply` publishes one new picture when the contents change, and returns true in that case. It records no read. Whole-set readers run once; a `Contains` reaction runs only for an element that was added or removed. A null sequence throws `ArgumentNullException`.
+
+```csharp
+var live = new ReactiveSet<string>();
+var mirror = new ReactiveSortedSet<string>(StringComparer.OrdinalIgnoreCase);
+ReactiveSet<string>.Version seen = live.Values;
+
+live.Add("Ada");
+live.Add("Byron");
+var current = live.Values;
+mirror.Apply(current.Diff(seen));
+seen = current;
+```
+
+`Apply` can be called from any thread.
+
 ## `IReactiveSet<T>`
 
-`ReactiveSet<T>` and `ReactiveSortedSet<T>` both implement `IReactiveSet<T>`. A method that takes that interface works with either set: it can call `Add`, `Remove`, `Clear`, `Set` and `Contains`, read `Count`, and read `Values`.
+`ReactiveSet<T>` and `ReactiveSortedSet<T>` both implement `IReactiveSet<T>`. A method that takes that interface works with either set: it can call `Add`, `Remove`, `Clear`, `Set`, `Apply` and `Contains`, read `Count`, and read `Values`.
 
 `Values` returns an `IReactiveSetVersion<T>`, the current picture. You can enumerate it, ask `Count` and `Contains`, and `Diff` it against an earlier picture. `previous` is a picture of the same collection; a null `previous` counts as empty; a picture of another collection throws `ReactiveException`. Each set's `Values` is its own `Version`.
 
@@ -156,6 +176,6 @@ To show a set in a WPF `ItemsControl` or `ListBox`, use `ObservableCollectionCon
 
 ---
 
-*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; versions and `Diff` follow cs 12.12–12.15; `IReactiveSet<T>` follows cs 12.1; construction follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; `Apply` follows cs 12.16; versions and `Diff` follow cs 12.12–12.15; `IReactiveSet<T>` follows cs 12.1; construction follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Signal registers and shadow registers](signal-registers.md) · [Topics](../index.md) · [Reactive dictionaries →](reactive-dictionaries.md)

@@ -95,7 +95,7 @@ reactor.Add(() =>
 });
 ```
 
-`Entries` records a read on the dictionary itself, then returns the current `Version`. The reaction runs again after any real change: an `Add` or `Remove` that returns true, a `SetValue` that returns true, an indexer set that changes the picture, or a `Clear` that had something to drop.
+`Entries` records a read on the dictionary itself, then returns the current `Version`. The reaction runs again after any real change: an `Add` or `Remove` that returns true, a `SetValue` that returns true, an indexer set that changes the picture, a `Clear` that had something to drop, or an `Apply` that returns true.
 
 `Count` records the same kind of read. So does enumerating the dictionary (`foreach (var pair in scores)`), because that enumerator is `Entries`'s enumerator. `Entries.Keys` and `Entries.Values` are the keys and values of that same picture; reading them on the dictionary also records a whole-dictionary read.
 
@@ -162,9 +162,29 @@ When the two pictures come from the same dictionary, they share the branches tha
 
 There is no separate "key appeared", "key disappeared" or "value changed" event. Those are `ContainsKey` or `TryGetValue` changing, or `ChangeKind.Added`, `ChangeKind.Removed` and `ChangeKind.Updated` from `Diff`.
 
+## Apply
+
+`Apply` takes a sequence of `DictChange<TKey, TValue>` values, such as a `Diff`, and runs them as a recipe on this dictionary, in the same way as on a set. `Added` runs `Add`, `Removed` runs `Remove`, and `Updated` stores the given `Value`. Each step uses this dictionary's comparer, whatever dictionary the changes came from. The `Removed` steps run first, then the `Added` steps, then the `Updated` steps. A `Removed` or `Updated` of an absent key, or an `Added` of a present key, throws `ReactiveException` and leaves the dictionary unchanged.
+
+`Apply` publishes one new picture when the contents change, and returns true in that case. It records no read. Whole-dictionary readers run once; a `ContainsKey` reaction runs for a key that was added or removed, and a `TryGetValue` or indexer reaction runs for a key that was added, removed or changed. A null sequence or a null key throws `ArgumentNullException`.
+
+```csharp
+var live = new ReactiveDictionary<string, int>();
+var mirror = new ReactiveSortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+ReactiveDictionary<string, int>.Version seen = live.Entries;
+
+live.SetValue("Ada", 1);
+live.SetValue("Byron", 2);
+var current = live.Entries;
+mirror.Apply(current.Diff(seen));
+seen = current;
+```
+
+`Apply` can be called from any thread.
+
 ## `IReactiveDictionary<TKey, TValue>`
 
-`ReactiveDictionary<TKey, TValue>` and `ReactiveSortedDictionary<TKey, TValue>` both implement `IReactiveDictionary<TKey, TValue>`. A method that takes that interface works with either dictionary: it can call `Add`, `SetValue`, `Remove` and `Clear`, use `ContainsKey`, `TryGetValue` and the indexer, and read `Count`, `Keys`, `Values` and `Entries`.
+`ReactiveDictionary<TKey, TValue>` and `ReactiveSortedDictionary<TKey, TValue>` both implement `IReactiveDictionary<TKey, TValue>`. A method that takes that interface works with either dictionary: it can call `Add`, `SetValue`, `Remove`, `Clear` and `Apply`, use `ContainsKey`, `TryGetValue` and the indexer, and read `Count`, `Keys`, `Values` and `Entries`.
 
 `Entries` returns an `IReactiveDictionaryVersion<TKey, TValue>`, the current picture. You can enumerate it, ask `Count`, `ContainsKey`, `TryGetValue`, `Keys` and `Values`, use the indexer, and `Diff` it against an earlier picture. `previous` is a picture of the same collection; a null `previous` counts as empty; a picture of another collection throws `ReactiveException`. Each dictionary's `Entries` is its own `Version`.
 
@@ -186,6 +206,6 @@ A `ReactiveDictionary<string, int>` and a `ReactiveSortedDictionary<string, int>
 
 ---
 
-*Key and value reads follow register recording (§7.1, cs 12.8–12.11); writing follows cs 12.5; versions and `Diff` follow cs 12.12–12.15; `IReactiveDictionary<TKey, TValue>` follows cs 12.1; construction follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Key and value reads follow register recording (§7.1, cs 12.8–12.11); writing follows cs 12.5; `Apply` follows cs 12.17; versions and `Diff` follow cs 12.12–12.15; `IReactiveDictionary<TKey, TValue>` follows cs 12.1; construction follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Reactive sets](reactive-sets.md) · [Topics](../index.md) · [Reactive sorted sets →](reactive-sorted-sets.md)

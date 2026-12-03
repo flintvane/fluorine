@@ -43,6 +43,7 @@ ReactiveException signals an issue with the usage of the Fluorine library. It is
 | A null or empty thread name | `ThreadScheduler.CreateNew`, `DispatcherScheduler.CreateNew` | cs 4.2, 5.2 |
 | Attaching WinForms on a thread without a WinForms context | `WinFormsScheduler.AttachToCurrent()` | cs 6.1 |
 | Diffing a collection picture against a picture of another collection | `Version.Diff(previous)` of a set or dictionary | cs 12.13 |
+| Apply step that does not fit the target | `Apply` of a set or dictionary | cs 12.16, 12.17 |
 
 Every other exception, from the .NET libraries or from your own code, including an overridden `Schedule`, keeps its own type. It reaches its caller, or `Reactive.UnhandledException`, as it is (cs 7.2).
 

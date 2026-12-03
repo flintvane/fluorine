@@ -47,6 +47,8 @@ names.Clear();             // drops every member; a second Clear does nothing
 
 `Set` is the same operation as on a `ReactiveSet<T>`: it makes the contents equal to the given elements, keeps stored instances, and records no read ([Reactive sets](reactive-sets.md)).
 
+`Apply` is the same operation as on a `ReactiveSet<T>`: it runs a sequence of changes, such as a `Diff`, as a recipe, and each step uses this set's comparer. A step that does not fit the target throws `ReactiveException` and leaves the set unchanged ([Apply](reactive-sets.md#apply)).
+
 Enumerating the set yields members from low to high under the comparer. With `Comparer<int>.Default`, `1` comes before `2`. With `StringComparer.OrdinalIgnoreCase`, `"Ada"` comes before `"Byron"`.
 
 ## Two kinds of dependency
@@ -73,7 +75,7 @@ reactor.Add(() =>
 });
 ```
 
-`Values` records a read on the set itself, then returns the current `Version`. The reaction runs again after any membership change: an `Add` or `Remove` that returns `true`, or a `Clear` that had something to drop.
+`Values` records a read on the set itself, then returns the current `Version`. The reaction runs again after any membership change: an `Add` or `Remove` that returns `true`, a `Clear` that had something to drop, or an `Apply` that returns true.
 
 `Count` records the same kind of read. So does enumerating the set (`foreach (var name in names)`), because that enumerator is `Values`'s enumerator.
 
@@ -129,6 +131,6 @@ public readonly struct SetChange<T>
 
 ---
 
-*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `IReactiveSet<T>` follows cs 12.1; construction follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; `Apply` follows cs 12.16; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `IReactiveSet<T>` follows cs 12.1; construction follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Reactive dictionaries](reactive-dictionaries.md) · [Topics](../index.md) · [Reactive sorted dictionaries →](reactive-sorted-dictionaries.md)

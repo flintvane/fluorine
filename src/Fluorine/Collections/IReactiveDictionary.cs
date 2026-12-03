@@ -20,6 +20,7 @@ namespace Fluorine
         bool SetValue(TKey key, TValue value, out TValue oldValue);
         bool Remove(TKey key);
         void Clear();
+        bool Apply(IEnumerable<DictChange<TKey, TValue>> changes);
     }
 
     /// <summary>

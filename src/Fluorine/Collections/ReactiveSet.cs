@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 
@@ -259,6 +259,97 @@ namespace Fluorine
             }
         }
         
+        /// <summary>
+        /// Executes <paramref name="changes"/> as a recipe on this set: every
+        /// <see cref="ChangeKind.Removed"/> first, then every <see cref="ChangeKind.Added"/>,
+        /// then every <see cref="ChangeKind.Updated"/>. Publishes one new <see cref="Version"/>
+        /// when the contents change, and records no read. Returns true when the contents changed.
+        /// A step that does not fit the current contents throws <see cref="ReactiveException"/>
+        /// and leaves the set unchanged.
+        /// </summary>
+        public bool Apply(IEnumerable<SetChange<T>> changes)
+        {
+            if (changes == null)
+                throw new ArgumentNullException(nameof(changes));
+
+            var recipe = new List<SetChange<T>>(changes);
+            while (true)
+            {
+                Version current;
+                lock (this)
+                    current = _version;
+
+                var next = current;
+                foreach (var change in recipe)
+                {
+                    if (change.Kind == ChangeKind.Removed)
+                    {
+                        if (!next.Contains(change.Item))
+                            throw new ReactiveException("Apply cannot remove an element that is not in the set.");
+                        next = next.Removed(change.Item);
+                    }
+                }
+
+                foreach (var change in recipe)
+                {
+                    if (change.Kind == ChangeKind.Added)
+                    {
+                        if (next.Contains(change.Item))
+                            throw new ReactiveException("Apply cannot add an element that is already in the set.");
+                        next = next.Added(change.Item);
+                    }
+                }
+
+                foreach (var change in recipe)
+                {
+                    if (change.Kind == ChangeKind.Updated)
+                    {
+                        if (!next.Contains(change.Item))
+                            throw new ReactiveException("Apply cannot update an element that is not in the set.");
+                        next = next.Replaced(change.Item);
+                    }
+                }
+
+
+                var net = next.Diff(current);
+                if (net.Length == 0)
+                {
+                    lock (this)
+                    {
+                        if (ReferenceEquals(_version, current))
+                            return false;
+                    }
+                    continue;
+                }
+
+                if (next.Count == 0)
+                    next = _empty;
+
+                List<Membership> memberships;
+                lock (this)
+                {
+                    if (!ReferenceEquals(_version, current))
+                        continue;
+                    memberships = new List<Membership>();
+                    foreach (var change in net)
+                    {
+                        if (change.Kind == ChangeKind.Updated)
+                            continue;
+                        TryGetMembership(change.Item, out var membership);
+                        if (membership != null)
+                            memberships.Add(membership);
+                    }
+
+                    _version = next;
+                }
+
+                TriggerReactions();
+                foreach (var membership in memberships)
+                    membership.TriggerReactions();
+                return true;
+            }
+        }
+
         public IEnumerator<T> GetEnumerator() => Values.GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
@@ -410,6 +501,18 @@ namespace Fluorine
                 return new Version(root, Count + 1, _comparer, _owner);
             }
 
+            internal Version Replaced(T item)
+            {
+                if (_root == null)
+                    return Added(item);
+                var hash = _comparer.GetHashCode(item);
+                if (!_root.TryGet(hash, item, 0, _comparer, out var stored))
+                    return Added(item);
+                if (SameInstance(stored, item))
+                    return this;
+                return Removed(item).Added(item);
+            }
+
             internal Version Removed(T item)
             {
                 if (_root == null)
@@ -488,6 +591,7 @@ namespace Fluorine
         abstract class Node: IEnumerable<T>
         {
             public abstract bool Contains(int hash, T item, int shift, IEqualityComparer<T> comparer);
+            public abstract bool TryGet(int hash, T item, int shift, IEqualityComparer<T> comparer, out T stored);
             public abstract Node Add(int hash, T item, int shift, IEqualityComparer<T> comparer, out bool added);
             public abstract Node Remove(int hash, T item, int shift, IEqualityComparer<T> comparer, out bool removed);
 
@@ -601,6 +705,18 @@ namespace Fluorine
             public override bool Contains(int hash, T item, int shift, IEqualityComparer<T> comparer) 
                 => Hash == hash && comparer.Equals(Item, item);
 
+            public override bool TryGet(int hash, T item, int shift, IEqualityComparer<T> comparer, out T stored)
+            {
+                if (Hash == hash && comparer.Equals(Item, item))
+                {
+                    stored = Item;
+                    return true;
+                }
+
+                stored = default;
+                return false;
+            }
+
             public override Node Add(int hash, T item, int shift, IEqualityComparer<T> comparer, out bool added)
             {
                 if (Hash == hash && comparer.Equals(Item, item))
@@ -643,6 +759,24 @@ namespace Fluorine
                         return true;
                 }
 
+                return false;
+            }
+
+            public override bool TryGet(int hash, T item, int shift, IEqualityComparer<T> comparer, out T stored)
+            {
+                if (Hash == hash)
+                {
+                    for (var i = 0; i < Items.Length; i++)
+                    {
+                        if (comparer.Equals(Items[i], item))
+                        {
+                            stored = Items[i];
+                            return true;
+                        }
+                    }
+                }
+
+                stored = default;
                 return false;
             }
 
@@ -722,6 +856,18 @@ namespace Fluorine
                 if ((Bitmap & bit) == 0)
                     return false;
                 return Children[Slot(bit)].Contains(hash, item, shift + 5, comparer);
+            }
+
+            public override bool TryGet(int hash, T item, int shift, IEqualityComparer<T> comparer, out T stored)
+            {
+                var bit = Bit(hash, shift);
+                if ((Bitmap & bit) == 0)
+                {
+                    stored = default;
+                    return false;
+                }
+
+                return Children[Slot(bit)].TryGet(hash, item, shift + 5, comparer, out stored);
             }
 
             public override Node Add(int hash, T item, int shift, IEqualityComparer<T> comparer, out bool added)
