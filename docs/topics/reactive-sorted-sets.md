@@ -10,10 +10,10 @@ A common way to expose both is a field for the set and a property for the curren
 
 ```csharp
 public ReactiveSortedSet<string> Names = new ReactiveSortedSet<string>();
-public ReactiveSortedSet<string>.Version NameValues => Names.Value;
+public ReactiveSortedSet<string>.Version NameValues => Names.Values;
 ```
 
-`Names` is where you call `Add`, `Remove`, `Clear` and `Contains`. `NameValues` (or any other read of `Value`) is the picture you enumerate or pass to `Diff`.
+`Names` is where you call `Add`, `Remove`, `Clear` and `Contains`. `NameValues` (or any other read of `Values`) is the picture you enumerate or pass to `Diff`.
 
 `ReactiveSortedSet<T>` derives from `Register` and implements `IEnumerable<T>`. Creating one does not need a scheduler.
 
@@ -64,18 +64,18 @@ Inside a reaction, `Contains` subscribes only to that element's presence. The re
 
 Outside a reaction, or inside `Reaction.Pause`, `Contains` just reports the current picture and records no dependency ([Pausing](pausing.md)).
 
-### The whole set: `Value`, `Count` and enumeration
+### The whole set: `Values`, `Count` and enumeration
 
 ```csharp
 reactor.Add(() =>
 {
-    countLabel.Text = names.Value.Count.ToString();
+    countLabel.Text = names.Values.Count.ToString();
 });
 ```
 
-`Value` records a read on the set itself, then returns the current `Version`. The reaction runs again after any membership change: an `Add` or `Remove` that returns `true`, or a `Clear` that had something to drop.
+`Values` records a read on the set itself, then returns the current `Version`. The reaction runs again after any membership change: an `Add` or `Remove` that returns `true`, or a `Clear` that had something to drop.
 
-`Count` records the same kind of read. So does enumerating the set (`foreach (var name in names)`), because that enumerator is `Value`'s enumerator.
+`Count` records the same kind of read. So does enumerating the set (`foreach (var name in names)`), because that enumerator is `Values`'s enumerator.
 
 `Version` itself is a snapshot. `version.Contains`, `version.Count` and `foreach` over a version you already hold do not subscribe further. A held picture stays as it was when later writes publish a new one.
 
@@ -101,7 +101,7 @@ ReactiveSortedSet<string>.Version seen = null;
 
 reactor.Add(() =>
 {
-    var current = names.Value;
+    var current = names.Values;
     foreach (var change in current.Diff(seen))
         applied.Add(change.Kind + ":" + change.Item);
     seen = current;

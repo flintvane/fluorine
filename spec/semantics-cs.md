@@ -181,7 +181,7 @@ first change after a handler attaches (11.4).
 
 Enumeration order of `ReactiveSet<T>` and `ReactiveDictionary<TKey, TValue>` is not specified. Sorted collections enumerate in comparer order (12.25).
 
-12.1 `ReactiveSet<T>` and `ReactiveDictionary<TKey, TValue>` derive from `Register`. `Value` returns a `Version`, an immutable picture of the current contents. Reading and writing a collection can be done from any thread, and creating one needs no scheduler (1.13).
+12.1 `ReactiveSet<T>` and `ReactiveDictionary<TKey, TValue>` derive from `Register`. A set's `Values` and a dictionary's `Entries` return a `Version`, an immutable picture of the current contents. Reading and writing a collection can be done from any thread, and creating one needs no scheduler (1.13).
 12.2 Set elements and dictionary keys are matched with the comparer of the collection (`Comparer`), using its `Equals` and `GetHashCode`. A hash code must stay stable while its element or key is present. Dictionary values are compared as register values (1.16, 1.17).
 12.3 A set accepts null as an element. A dictionary accepts null as a value; a null key throws `ArgumentNullException`, on the dictionary and on a `Version`.
 
@@ -194,7 +194,7 @@ Enumeration order of `ReactiveSet<T>` and `ReactiveDictionary<TKey, TValue>` is 
 **Reading and dependencies**
 12.8 `Contains(item)` and `ContainsKey(key)` record a read on the presence of that one element or key, also when it is absent. Adding or removing it, including through `Clear`, triggers the reaction. Other elements or keys, and replacing a value, do not.
 12.9 `TryGetValue(key, out value)` and the dictionary indexer getter record a read on the value of that key. Adding or removing the key, or changing its value, triggers the reaction. Other keys do not. The indexer getter throws `KeyNotFoundException` for an absent key after recording the read.
-12.10 `Value` and `Count` record a read on the whole collection. Every write that changes the contents triggers the reaction.
+12.10 A set's `Values`, a dictionary's `Entries`, and `Count` record a read on the whole collection. Every write that changes the contents triggers the reaction.
 12.11 Reads on a `Version` record nothing.
 
 **Versions**

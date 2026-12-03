@@ -8,10 +8,10 @@ A common way to expose both is a field for the dictionary and a property for the
 
 ```csharp
 public ReactiveDictionary<string, int> Scores = new ReactiveDictionary<string, int>();
-public ReactiveDictionary<string, int>.Version ScoreValues => Scores.Value;
+public ReactiveDictionary<string, int>.Version ScoreEntries => Scores.Entries;
 ```
 
-`Scores` is where you call `Add`, `SetValue`, `Remove`, `Clear`, `ContainsKey` and `TryGetValue`. `ScoreValues` (or any other read of `Value`) is the picture you enumerate or pass to `Diff`.
+`Scores` is where you call `Add`, `SetValue`, `Remove`, `Clear`, `ContainsKey` and `TryGetValue`. `ScoreEntries` (or any other read of `Entries`) is the picture you enumerate or pass to `Diff`.
 
 `ReactiveDictionary<TKey, TValue>` derives from `Register` and implements `IEnumerable<KeyValuePair<TKey, TValue>>`. Creating one does not need a scheduler.
 
@@ -86,18 +86,18 @@ Inside a reaction, `TryGetValue` subscribes to that key's value. The indexer get
 
 A getter that throws still leaves the dependency in place. The exception is logged like any other exception from a reaction ([Errors and logging](errors-and-logging.md)), and the next change of that key's value runs the reaction again.
 
-### The whole dictionary: `Value`, `Count` and enumeration
+### The whole dictionary: `Entries`, `Count` and enumeration
 
 ```csharp
 reactor.Add(() =>
 {
-    countLabel.Text = scores.Value.Count.ToString();
+    countLabel.Text = scores.Entries.Count.ToString();
 });
 ```
 
-`Value` records a read on the dictionary itself, then returns the current `Version`. The reaction runs again after any real change: an `Add` or `Remove` that returns true, a `SetValue` that returns true, an indexer set that changes the picture, or a `Clear` that had something to drop.
+`Entries` records a read on the dictionary itself, then returns the current `Version`. The reaction runs again after any real change: an `Add` or `Remove` that returns true, a `SetValue` that returns true, an indexer set that changes the picture, or a `Clear` that had something to drop.
 
-`Count` records the same kind of read. So does enumerating the dictionary (`foreach (var pair in scores)`), because that enumerator is `Value`'s enumerator.
+`Count` records the same kind of read. So does enumerating the dictionary (`foreach (var pair in scores)`), because that enumerator is `Entries`'s enumerator. `Entries.Keys` and `Entries.Values` are the keys and values of that same picture; reading them on the dictionary also records a whole-dictionary read.
 
 `Version` itself is a snapshot. `version.ContainsKey`, `version.TryGetValue`, the version indexer, `version.Count` and `foreach` over a version you already hold do not subscribe further.
 
@@ -114,6 +114,8 @@ public sealed class Version : IEnumerable<KeyValuePair<TKey, TValue>>
     public bool ContainsKey(TKey key);
     public bool TryGetValue(TKey key, out TValue value);
     public TValue this[TKey key] { get; }
+    public IEnumerable<TKey> Keys { get; }
+    public IEnumerable<TValue> Values { get; }
     public DictChange<TKey, TValue>[] Diff(Version previous);
 }
 ```
@@ -127,7 +129,7 @@ ReactiveDictionary<string, int>.Version seen = null;
 
 reactor.Add(() =>
 {
-    var current = scores.Value;
+    var current = scores.Entries;
     foreach (var change in current.Diff(seen))
         applied.Add(change.Kind + ":" + change.Key);
     seen = current;

@@ -8,10 +8,10 @@ A common way to expose both is a field for the set and a property for the curren
 
 ```csharp
 public ReactiveSet<string> Tags = new ReactiveSet<string>();
-public ReactiveSet<string>.Version TagValues => Tags.Value;
+public ReactiveSet<string>.Version TagValues => Tags.Values;
 ```
 
-`Tags` is where you call `Add`, `Remove`, `Clear` and `Contains`. `TagValues` (or any other read of `Value`) is the picture you enumerate or pass to `Diff`.
+`Tags` is where you call `Add`, `Remove`, `Clear` and `Contains`. `TagValues` (or any other read of `Values`) is the picture you enumerate or pass to `Diff`.
 
 `ReactiveSet<T>` derives from `Register` and implements `IEnumerable<T>`. Creating one does not need a scheduler.
 
@@ -66,18 +66,18 @@ Inside a reaction, `Contains` subscribes only to that element's presence. The re
 
 Outside a reaction, or inside `Reaction.Pause`, `Contains` just reports the current picture and records no dependency ([Pausing](pausing.md)).
 
-### The whole set: `Value`, `Count` and enumeration
+### The whole set: `Values`, `Count` and enumeration
 
 ```csharp
 reactor.Add(() =>
 {
-    countLabel.Text = tags.Value.Count.ToString();
+    countLabel.Text = tags.Values.Count.ToString();
 });
 ```
 
-`Value` records a read on the set itself, then returns the current `Version`. The reaction runs again after any membership change: an `Add` or `Remove` that returns `true`, or a `Clear` that had something to drop.
+`Values` records a read on the set itself, then returns the current `Version`. The reaction runs again after any membership change: an `Add` or `Remove` that returns `true`, or a `Clear` that had something to drop.
 
-`Count` records the same kind of read. So does enumerating the set (`foreach (var tag in tags)`), because that enumerator is `Value`'s enumerator.
+`Count` records the same kind of read. So does enumerating the set (`foreach (var tag in tags)`), because that enumerator is `Values`'s enumerator.
 
 `Version` itself is a snapshot. `version.Contains`, `version.Count` and `foreach` over a version you already hold do not subscribe further.
 
@@ -103,7 +103,7 @@ ReactiveSet<int>.Version seen = null;
 
 reactor.Add(() =>
 {
-    var current = numbers.Value;
+    var current = numbers.Values;
     foreach (var change in current.Diff(seen))
         applied.Add(change.Kind + ":" + change.Item);
     seen = current;
