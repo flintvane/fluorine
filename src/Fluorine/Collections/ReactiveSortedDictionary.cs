@@ -23,6 +23,7 @@ namespace Fluorine
         static readonly bool KeyCanBeNull = default(TKey) == null;
 
         readonly IComparer<TKey> _keys;
+        private readonly object _syncRoot;
         readonly KeyOrder _order;
         readonly SortedDictionary<TKey, Slot> _slots;
         readonly Version _empty;
@@ -36,11 +37,21 @@ namespace Fluorine
         public ReactiveSortedDictionary(IComparer<TKey> comparer)
         {
             _keys = comparer ?? Comparer<TKey>.Default;
+            _syncRoot = this;
             _order = new KeyOrder(_keys);
             _empty = Version.CreateEmpty(_order, this);
             _version = _empty;
             _slots = new SortedDictionary<TKey, Slot>(_keys);
         }
+
+        // A collection that holds this dictionary shares its lock and listener list with it.
+        internal ReactiveSortedDictionary(IComparer<TKey> comparer, object syncRoot)
+            : this(comparer)
+        {
+            _syncRoot = syncRoot;
+        }
+
+        protected override object SyncRoot => _syncRoot;
 
         public ReactiveSortedDictionary(IEnumerable<KeyValuePair<TKey, TValue>> items)
             : this(items, null)
@@ -71,7 +82,7 @@ namespace Fluorine
             get
             {
                 RecordRead();
-                lock (this)
+                lock (SyncRoot)
                     return _version;
             }
         }
@@ -81,7 +92,7 @@ namespace Fluorine
             get
             {
                 RecordRead();
-                lock (this)
+                lock (SyncRoot)
                     return _version.Count;
             }
         }
@@ -103,13 +114,13 @@ namespace Fluorine
             Version version;
             if (!Reaction.IsRecording)
             {
-                lock (this)
+                lock (SyncRoot)
                     version = _version;
                 return version.ContainsKey(key);
             }
 
             // Subscribe before reading, and keep that pair atomic with publication.
-            lock (this)
+            lock (SyncRoot)
             {
                 GetOrCreatePresence(key).RecordRead();
                 version = _version;
@@ -124,12 +135,12 @@ namespace Fluorine
             Version version;
             if (!Reaction.IsRecording)
             {
-                lock (this)
+                lock (SyncRoot)
                     version = _version;
                 return version.TryGetValue(key, out value);
             }
 
-            lock (this)
+            lock (SyncRoot)
             {
                 GetOrCreateValue(key).RecordRead();
                 version = _version;
@@ -144,7 +155,7 @@ namespace Fluorine
             while (true)
             {
                 Version current;
-                lock (this)
+                lock (SyncRoot)
                     current = _version;
                 var next = current.Added(key, value);
                 if (ReferenceEquals(next, current))
@@ -170,7 +181,7 @@ namespace Fluorine
             while (true)
             {
                 Version current;
-                lock (this)
+                lock (SyncRoot)
                     current = _version;
                 var next = current.Set(key, value, out oldValue, out var changed, out var inserted);
                 if (!changed)
@@ -191,7 +202,7 @@ namespace Fluorine
             while (true)
             {
                 Version current;
-                lock (this)
+                lock (SyncRoot)
                     current = _version;
                 var next = current.Removed(key);
                 if (ReferenceEquals(next, current))
@@ -228,7 +239,7 @@ namespace Fluorine
             while (true)
             {
                 Version current;
-                lock (this)
+                lock (SyncRoot)
                     current = _version;
 
                 var next = current;
@@ -276,7 +287,7 @@ namespace Fluorine
 
                 var presences = new List<Presence>();
                 var valueWatches = new List<ValueWatch>();
-                lock (this)
+                lock (SyncRoot)
                 {
                     if (!ReferenceEquals(_version, current))
                         continue;
@@ -304,7 +315,7 @@ namespace Fluorine
         public void Clear()
         {
             Version previous;
-            lock (this)
+            lock (SyncRoot)
             {
                 previous = _version;
                 if (previous.Count == 0)
@@ -317,7 +328,7 @@ namespace Fluorine
             {
                 Presence presence;
                 ValueWatch valueWatch;
-                lock (this)
+                lock (SyncRoot)
                     TryGetWatches(item.Key, out presence, out valueWatch);
                 if (presence != null)
                     presence.TriggerReactions();
@@ -344,7 +355,7 @@ namespace Fluorine
         {
             get
             {
-                lock (this)
+                lock (SyncRoot)
                     return CountWatches(true);
             }
         }
@@ -353,7 +364,7 @@ namespace Fluorine
         {
             get
             {
-                lock (this)
+                lock (SyncRoot)
                     return CountWatches(false);
             }
         }
@@ -361,7 +372,7 @@ namespace Fluorine
         internal void CheckInvariants()
         {
             Version version;
-            lock (this)
+            lock (SyncRoot)
                 version = _version;
             version.Check();
         }
@@ -374,7 +385,7 @@ namespace Fluorine
 
         bool Still(Version current)
         {
-            lock (this)
+            lock (SyncRoot)
                 return ReferenceEquals(_version, current);
         }
 
@@ -382,7 +393,7 @@ namespace Fluorine
         {
             Presence presence;
             ValueWatch valueWatch;
-            lock (this)
+            lock (SyncRoot)
             {
                 if (!ReferenceEquals(_version, current))
                     return false;
@@ -480,7 +491,7 @@ namespace Fluorine
 
             public TKey Key { get; } = key;
 
-            protected override object SyncRoot => owner;
+            protected override object SyncRoot => owner.SyncRoot;
 
             internal override bool AddListener(Reaction reaction)
             {
@@ -517,7 +528,7 @@ namespace Fluorine
 
             public TKey Key { get; } = key;
 
-            protected override object SyncRoot => owner;
+            protected override object SyncRoot => owner.SyncRoot;
 
             internal override bool AddListener(Reaction reaction)
             {

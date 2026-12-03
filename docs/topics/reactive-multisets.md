@@ -13,6 +13,8 @@ public IReactiveMultiSetVersion<string, string> TagEntries => Tags.Entries;
 
 Creating one does not need a scheduler.
 
+Like the other collections, the multiset is a register. It has a settable `Name` for logs and debugging, and a whole-multiset read is a read on the multiset itself.
+
 ## Creating a multiset
 
 ```csharp
@@ -186,6 +188,6 @@ The `Diff` is between two pictures of the same multiset.
 
 ---
 
-*A pair is present or absent, and a key leaves with its last value (cs 12.38). Matching of keys and of values follows cs 12.39. `ContainsKey` follows cs 12.44 and 12.8; `TryGetValues` and `Contains` record a read on the key's whole group (cs 12.44). Whole-multiset reads and `Entries` follow cs 12.44 and 12.10; writing, including `Set` and `Apply`, follows cs 12.43; pictures and `Diff` follow cs 12.41–12.42 and 12.45. Queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*The multiset derives from `Register` and has its `Name` (cs 12.1, 1.9). A pair is present or absent, and a key leaves with its last value (cs 12.38). Matching of keys and of values follows cs 12.39. `ContainsKey` follows cs 12.44 and 12.8; `TryGetValues` and `Contains` record a read on the key's whole group (cs 12.44). Whole-multiset reads and `Entries` follow cs 12.44 and 12.10; writing, including `Set` and `Apply`, follows cs 12.43; pictures and `Diff` follow cs 12.41–12.42 and 12.45. Queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Reactive sorted dictionaries](reactive-sorted-dictionaries.md) · [Topics](../index.md) · [Reactive arrays →](reactive-arrays.md)

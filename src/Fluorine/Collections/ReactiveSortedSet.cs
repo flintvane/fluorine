@@ -58,7 +58,7 @@ namespace Fluorine
             get
             {
                 RecordRead();
-                lock (this)
+                lock (SyncRoot)
                     return _version;
             }
         }
@@ -68,7 +68,7 @@ namespace Fluorine
             get
             {
                 RecordRead();
-                lock (this)
+                lock (SyncRoot)
                     return _version.Count;
             }
         }
@@ -78,13 +78,13 @@ namespace Fluorine
             Version version;
             if (!Reaction.IsRecording)
             {
-                lock (this)
+                lock (SyncRoot)
                     version = _version;
                 return version.Contains(item);
             }
 
             // Subscribe before reading, and keep that pair atomic with publication.
-            lock (this)
+            lock (SyncRoot)
             {
                 if (!TryGetMembership(item, out var membership))
                 {
@@ -104,7 +104,7 @@ namespace Fluorine
             while (true)
             {
                 Version current;
-                lock (this)
+                lock (SyncRoot)
                     current = _version;
                 var next = current.Added(item);
                 if (ReferenceEquals(next, current))
@@ -115,7 +115,7 @@ namespace Fluorine
                 }
 
                 Membership membership;
-                lock (this)
+                lock (SyncRoot)
                 {
                     if (!ReferenceEquals(_version, current))
                         continue;
@@ -135,7 +135,7 @@ namespace Fluorine
             while (true)
             {
                 Version current;
-                lock (this)
+                lock (SyncRoot)
                     current = _version;
                 var next = current.Removed(item);
                 if (ReferenceEquals(next, current))
@@ -149,7 +149,7 @@ namespace Fluorine
                     next = _empty;
 
                 Membership membership;
-                lock (this)
+                lock (SyncRoot)
                 {
                     if (!ReferenceEquals(_version, current))
                         continue;
@@ -167,7 +167,7 @@ namespace Fluorine
         public void Clear()
         {
             Version previous;
-            lock (this)
+            lock (SyncRoot)
             {
                 previous = _version;
                 if (previous.Count == 0)
@@ -179,7 +179,7 @@ namespace Fluorine
             foreach (var item in previous)
             {
                 Membership membership;
-                lock (this)
+                lock (SyncRoot)
                     TryGetMembership(item, out membership);
                 if (membership != null)
                     membership.TriggerReactions();
@@ -201,7 +201,7 @@ namespace Fluorine
             while (true)
             {
                 Version current;
-                lock (this)
+                lock (SyncRoot)
                     current = _version;
 
                 var next = current;
@@ -236,7 +236,7 @@ namespace Fluorine
                     next = _empty;
 
                 List<Membership> memberships;
-                lock (this)
+                lock (SyncRoot)
                 {
                     if (!ReferenceEquals(_version, current))
                         continue;
@@ -282,7 +282,7 @@ namespace Fluorine
             while (true)
             {
                 Version current;
-                lock (this)
+                lock (SyncRoot)
                     current = _version;
 
                 var next = current;
@@ -329,7 +329,7 @@ namespace Fluorine
                     next = _empty;
 
                 List<Membership> memberships;
-                lock (this)
+                lock (SyncRoot)
                 {
                     if (!ReferenceEquals(_version, current))
                         continue;
@@ -361,7 +361,7 @@ namespace Fluorine
         {
             get
             {
-                lock (this)
+                lock (SyncRoot)
                     return _memberships.Count + (_nullMembership == null ? 0 : 1);
             }
         }
@@ -369,14 +369,14 @@ namespace Fluorine
         internal void CheckInvariants()
         {
             Version version;
-            lock (this)
+            lock (SyncRoot)
                 version = _version;
             version.Check();
         }
 
         bool Still(Version current)
         {
-            lock (this)
+            lock (SyncRoot)
                 return ReferenceEquals(_version, current);
         }
 
@@ -421,7 +421,7 @@ namespace Fluorine
 
             public T Item { get; } = item;
 
-            protected override object SyncRoot => owner;
+            protected override object SyncRoot => owner.SyncRoot;
 
             internal override bool AddListener(Reaction reaction)
             {

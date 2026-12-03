@@ -6,6 +6,8 @@ namespace Fluorine
 {
     /// <summary>
     /// A set of values for each key, published as immutable pictures.
+    /// The multiset is a register: <see cref="Entries"/>, <see cref="Keys"/>, <see cref="Count"/>,
+    /// <see cref="KeyCount"/> and enumeration record a read on it, and every change triggers it.
     /// <see cref="Entries"/> is the picture: compare two with
     /// <see cref="IReactiveMultiSetVersion{TKey,TValue}.Diff"/>, pair by pair.
     /// <see cref="ContainsKey"/> subscribes to that key's presence.
@@ -18,7 +20,7 @@ namespace Fluorine
     /// An equal value already stored under that key is left in place.
     /// A key leaves with its last value.
     /// </summary>
-    public sealed class ReactiveMultiSet<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TValue>>
+    public sealed class ReactiveMultiSet<TKey, TValue> : Register, IEnumerable<KeyValuePair<TKey, TValue>>
     {
         private static readonly bool KeyCanBeNull = default(TKey) == null;
 
@@ -79,19 +81,19 @@ namespace Fluorine
             else
                 _empty = ReactiveSet<TValue>.Version.CreateEmpty(_valueEquality, this);
 
-            List<KeyValuePair<TKey, IReactiveSetVersion<TValue>>> seed = null;
+            _map = CreateMap();
             if (items != null)
             {
-                var grouped = Group(items);
-                seed = new List<KeyValuePair<TKey, IReactiveSetVersion<TValue>>>();
-                foreach (var entry in grouped.Entries)
+                var seed = new List<DictChange<TKey, IReactiveSetVersion<TValue>>>();
+                foreach (var entry in Group(items).Entries)
                 {
-                    seed.Add(new KeyValuePair<TKey, IReactiveSetVersion<TValue>>(entry.Key, entry.Value));
+                    seed.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(ChangeKind.Added, entry.Key, entry.Value, default));
                     _count += entry.Value.Count;
                 }
+
+                _map.Apply(seed);
             }
 
-            _map = CreateMap(seed);
             using (Reaction.Pause())
                 _version = new Version(_map.Entries, _count, this);
         }
@@ -105,17 +107,22 @@ namespace Fluorine
         {
             get
             {
-                lock (_map)
-                {
-                    var count = _count;
-                    var _ = _map.Count;
-                    return count;
-                }
+                RecordRead();
+                lock (SyncRoot)
+                    return _count;
             }
         }
 
         /// <summary>The number of keys. A whole-multiset read.</summary>
-        public int KeyCount => _map.Count;
+        public int KeyCount
+        {
+            get
+            {
+                RecordRead();
+                lock (SyncRoot)
+                    return CurrentLocked().KeyCount;
+            }
+        }
 
         /// <summary>
         /// The current picture. A whole-multiset read.
@@ -125,13 +132,9 @@ namespace Fluorine
         {
             get
             {
-                lock (_map)
-                {
-                    var groups = _map.Entries;
-                    if (!ReferenceEquals(_version.Groups, groups))
-                        _version = new Version(groups, _count, this);
-                    return _version;
-                }
+                RecordRead();
+                lock (SyncRoot)
+                    return CurrentLocked();
             }
         }
 
@@ -161,12 +164,13 @@ namespace Fluorine
         public bool Add(TKey key, TValue value)
         {
             RequireKey(key);
-            lock (_map)
+            lock (SyncRoot)
             {
                 if (!TryPeek(key, out var group))
                 {
                     _count++;
                     _map.Add(key, AddValue(_empty, value));
+                    TriggerReactions();
                     return true;
                 }
 
@@ -175,6 +179,7 @@ namespace Fluorine
                     return false;
                 _count++;
                 _map.SetValue(key, next);
+                TriggerReactions();
                 return true;
             }
         }
@@ -182,12 +187,13 @@ namespace Fluorine
         public bool Remove(TKey key)
         {
             RequireKey(key);
-            lock (_map)
+            lock (SyncRoot)
             {
                 if (!TryPeek(key, out var group))
                     return false;
                 _count -= group.Count;
                 _map.Remove(key);
+                TriggerReactions();
                 return true;
             }
         }
@@ -195,7 +201,7 @@ namespace Fluorine
         public bool Remove(TKey key, TValue value)
         {
             RequireKey(key);
-            lock (_map)
+            lock (SyncRoot)
             {
                 if (!TryPeek(key, out var group))
                     return false;
@@ -207,16 +213,20 @@ namespace Fluorine
                     _map.Remove(key);
                 else
                     _map.SetValue(key, next);
+                TriggerReactions();
                 return true;
             }
         }
 
         public void Clear()
         {
-            lock (_map)
+            lock (SyncRoot)
             {
+                if (_count == 0)
+                    return;
                 _count = 0;
                 _map.Clear();
+                TriggerReactions();
             }
         }
 
@@ -230,7 +240,7 @@ namespace Fluorine
             if (items == null)
                 throw new ArgumentNullException(nameof(items));
             var incoming = Group(items);
-            lock (_map)
+            lock (SyncRoot)
             {
                 var touched = NewMap();
                 using (Reaction.Pause())
@@ -275,7 +285,7 @@ namespace Fluorine
                     throw new ReactiveException("Apply cannot use an Updated change.");
             }
 
-            lock (_map)
+            lock (SyncRoot)
             {
                 var touched = NewMap();
                 foreach (var change in recipe)
@@ -308,19 +318,23 @@ namespace Fluorine
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-        private IReactiveDictionary<TKey, IReactiveSetVersion<TValue>> CreateMap(
-            List<KeyValuePair<TKey, IReactiveSetVersion<TValue>>> seed)
+        // The inner dictionary shares this multiset's lock.
+        private IReactiveDictionary<TKey, IReactiveSetVersion<TValue>> CreateMap()
         {
             if (_keysSorted)
-            {
-                if (seed == null)
-                    return new ReactiveSortedDictionary<TKey, IReactiveSetVersion<TValue>>(_keyOrder);
-                return new ReactiveSortedDictionary<TKey, IReactiveSetVersion<TValue>>(seed, _keyOrder);
-            }
+                return new ReactiveSortedDictionary<TKey, IReactiveSetVersion<TValue>>(_keyOrder, SyncRoot);
+            return new ReactiveDictionary<TKey, IReactiveSetVersion<TValue>>(_keyEquality, SyncRoot);
+        }
 
-            if (seed == null)
-                return new ReactiveDictionary<TKey, IReactiveSetVersion<TValue>>(_keyEquality);
-            return new ReactiveDictionary<TKey, IReactiveSetVersion<TValue>>(seed, _keyEquality);
+        // Caller holds the lock.
+        private Version CurrentLocked()
+        {
+            IReactiveDictionaryVersion<TKey, IReactiveSetVersion<TValue>> groups;
+            using (Reaction.Pause())
+                groups = _map.Entries;
+            if (!ReferenceEquals(_version.Groups, groups))
+                _version = new Version(groups, _count, this);
+            return _version;
         }
 
         private bool TryPeek(TKey key, out IReactiveSetVersion<TValue> group)
@@ -374,6 +388,7 @@ namespace Fluorine
                 return false;
             _count = count;
             _map.Apply(changes);
+            TriggerReactions();
             return true;
         }
 

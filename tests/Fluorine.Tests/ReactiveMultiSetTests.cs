@@ -1416,6 +1416,85 @@ namespace Fluorine
             }
         }
 
+        [Fact(DisplayName = "cs12.38-03 A multiset is a register with a Name")]
+        public void Rule_12_38_03_MultiSetIsARegisterWithAName() =>
+            MultiSetIsARegisterWithAName(false);
+
+        [Fact(DisplayName = "cs12.38-03 A multiset is a register with a Name")]
+        public void Rule_12_38_03_SortedMultiSetIsARegisterWithAName() =>
+            MultiSetIsARegisterWithAName(true);
+
+        static void MultiSetIsARegisterWithAName(bool sorted)
+        {
+            var scheduler = new ManualScheduler();
+            try
+            {
+                var multi = New<string, int>(sorted);
+                Register register = multi;
+                register.Name = "tags";
+                Assert.Equal("tags", multi.Name);
+
+                var entries = Watch(scheduler, () => { var _ = multi.Entries; });
+                scheduler.Pump();
+                Assert.Equal(1, entries.N);
+
+                register.TriggerReactions();
+                scheduler.Pump();
+                Assert.Equal(2, entries.N);
+            }
+            finally
+            {
+                scheduler.Shutdown();
+            }
+        }
+
+        [Fact(DisplayName = "cs12.44-05 Every changing write triggers the multiset itself")]
+        public void Rule_12_44_05_ChangingWritesTriggerTheMultiSet() =>
+            ChangingWritesTriggerTheMultiSet(false);
+
+        [Fact(DisplayName = "cs12.44-05 Every changing write triggers the multiset itself")]
+        public void Rule_12_44_05_SortedChangingWritesTriggerTheMultiSet() =>
+            ChangingWritesTriggerTheMultiSet(true);
+
+        static void ChangingWritesTriggerTheMultiSet(bool sorted)
+        {
+            var scheduler = new ManualScheduler();
+            try
+            {
+                var multi = New(sorted, Start);
+                Register register = multi;
+                var runs = Watch(scheduler, register.RecordRead);
+                scheduler.Pump();
+                Assert.Equal(1, runs.N);
+
+                void Step(Func<bool> write, bool changed, int expected)
+                {
+                    Assert.Equal(changed, write());
+                    scheduler.Pump();
+                    Assert.Equal(expected, runs.N);
+                }
+
+                Step(() => multi.Add("a", 3), true, 2);
+                Step(() => multi.Add("a", 3), false, 2);
+                Step(() => multi.Remove("a", 3), true, 3);
+                Step(() => multi.Remove("a", 9), false, 3);
+                Step(() => multi.Remove("z", 1), false, 3);
+                Step(() => multi.Remove("b"), true, 4);
+                Step(() => multi.Remove("z"), false, 4);
+                Step(() => multi.Set(Start), true, 5);
+                Step(() => multi.Set(Start), false, 5);
+                Step(() => ApplyFromSource(multi, sorted), true, 6);
+                Step(() => multi.Apply(Array.Empty<MultiSetChange<string, int>>()), false, 6);
+                Step(() => multi.Apply(new[] { Removed("c", 7), Added("c", 7) }), false, 6);
+                Step(() => { multi.Clear(); return true; }, true, 7);
+                Step(() => { multi.Clear(); return false; }, false, 7);
+            }
+            finally
+            {
+                scheduler.Shutdown();
+            }
+        }
+
         sealed class Runs
         {
             public int N;
