@@ -461,16 +461,16 @@ namespace Fluorine
         {
             readonly IComparer<T> _comparer;
             readonly BlockTree<T>.Node _root;
-            readonly ReactiveSortedSet<T> _owner;
+            readonly object _owner;
 
-            Version(BlockTree<T>.Node root, IComparer<T> comparer, ReactiveSortedSet<T> owner)
+            Version(BlockTree<T>.Node root, IComparer<T> comparer, object owner)
             {
                 _root = root;
                 _comparer = comparer ?? Comparer<T>.Default;
                 _owner = owner;
             }
 
-            internal static Version CreateEmpty(IComparer<T> comparer, ReactiveSortedSet<T> owner)
+            internal static Version CreateEmpty(IComparer<T> comparer, object owner)
             {
                 return new Version(null, comparer, owner);
             }

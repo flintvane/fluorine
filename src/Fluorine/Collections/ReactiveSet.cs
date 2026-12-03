@@ -442,9 +442,9 @@ namespace Fluorine
         {
             readonly IEqualityComparer<T> _comparer;
             readonly Node _root;
-            readonly ReactiveSet<T> _owner;
+            readonly object _owner;
 
-            Version(Node root, int count, IEqualityComparer<T> comparer, ReactiveSet<T> owner)
+            Version(Node root, int count, IEqualityComparer<T> comparer, object owner)
             {
                 _root = root;
                 Count = count;
@@ -452,7 +452,7 @@ namespace Fluorine
                 _owner = owner;
             }
 
-            internal static Version CreateEmpty(IEqualityComparer<T> comparer, ReactiveSet<T> owner) 
+            internal static Version CreateEmpty(IEqualityComparer<T> comparer, object owner)
                 => new(null, 0, comparer, owner);
 
             public int Count { get; }
