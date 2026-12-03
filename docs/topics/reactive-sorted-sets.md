@@ -45,6 +45,8 @@ names.Clear();             // drops every member; a second Clear does nothing
 
 `Add`, `Remove` and `Clear` can be called from any thread. An add or remove that does not change membership triggers nothing.
 
+`Set` is the same operation as on a `ReactiveSet<T>`: it makes the contents equal to the given elements, keeps stored instances, and records no read ([Reactive sets](reactive-sets.md)).
+
 Enumerating the set yields members from low to high under the comparer. With `Comparer<int>.Default`, `1` comes before `2`. With `StringComparer.OrdinalIgnoreCase`, `"Ada"` comes before `"Byron"`.
 
 ## Two kinds of dependency
@@ -127,6 +129,6 @@ public readonly struct SetChange<T>
 
 ---
 
-*Membership reads follow register recording (§7.1, cs 12.8–12.11); versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; construction follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; construction follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Reactive dictionaries](reactive-dictionaries.md) · [Topics](../index.md) · [Reactive sorted dictionaries →](reactive-sorted-dictionaries.md)

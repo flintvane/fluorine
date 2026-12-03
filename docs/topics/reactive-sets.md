@@ -43,6 +43,14 @@ names.Clear();             // drops every member; a second Clear does nothing
 
 `Add`, `Remove` and `Clear` can be called from any thread. An add or remove that does not change membership triggers nothing.
 
+`Set` makes the contents equal to the given elements, keeping the stored instance of an element already present. It publishes one new picture when the contents change, and returns true in that case. It records no read, so the call does not subscribe the running reaction to the set. Whole-set readers run once; a `Contains` reaction runs only for an element that was added or removed. A null sequence throws `ArgumentNullException`.
+
+```csharp
+tags.Set(new[] { "maths", "physics" });
+```
+
+`Set` can be called from any thread.
+
 ## Two kinds of dependency
 
 ### One element: `Contains`
@@ -127,6 +135,6 @@ To show a set in a WPF `ItemsControl` or `ListBox`, use `ObservableCollectionCon
 
 ---
 
-*Membership reads follow register recording (§7.1, cs 12.8–12.11); versions and `Diff` follow cs 12.12–12.15; construction follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; versions and `Diff` follow cs 12.12–12.15; construction follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Signal registers and shadow registers](signal-registers.md) · [Topics](../index.md) · [Reactive dictionaries →](reactive-dictionaries.md)
