@@ -85,7 +85,7 @@ namespace Fluorine
             if (items != null)
             {
                 var seed = new List<DictChange<TKey, IReactiveSetVersion<TValue>>>();
-                foreach (var entry in Group(items).Entries)
+                foreach (var entry in Group(items))
                 {
                     seed.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(ChangeKind.Added, entry.Key, entry.Value, default));
                     _count += entry.Value.Count;
@@ -242,26 +242,43 @@ namespace Fluorine
             var incoming = Group(items);
             lock (SyncRoot)
             {
-                var touched = NewMap();
+                var changes = new List<DictChange<TKey, IReactiveSetVersion<TValue>>>();
+                var count = _count;
                 using (Reaction.Pause())
                 {
                     foreach (var entry in _map.Entries)
                     {
-                        if (incoming.TryGetValue(entry.Key, out var desired))
+                        if (!incoming.TryGetValue(entry.Key, out var desired))
                         {
-                            incoming.Remove(entry.Key);
-                            touched.Set(entry.Key, Align(entry.Value, desired));
+                            changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
+                                ChangeKind.Removed, entry.Key, entry.Value, default));
+                            count -= entry.Value.Count;
+                            continue;
                         }
-                        else
-                        {
-                            touched.Set(entry.Key, _empty);
-                        }
+
+                        incoming.Remove(entry.Key);
+                        var aligned = Align(entry.Value, desired);
+                        if (ReferenceEquals(aligned, entry.Value))
+                            continue;
+                        changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
+                            ChangeKind.Updated, entry.Key, aligned, entry.Value));
+                        count += aligned.Count - entry.Value.Count;
                     }
                 }
 
-                foreach (var entry in incoming.Entries)
-                    touched.Set(entry.Key, entry.Value);
-                return Commit(touched);
+                foreach (var entry in incoming)
+                {
+                    changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
+                        ChangeKind.Added, entry.Key, entry.Value, default));
+                    count += entry.Value.Count;
+                }
+
+                if (changes.Count == 0)
+                    return false;
+                _count = count;
+                _map.Apply(changes);
+                TriggerReactions();
+                return true;
             }
         }
 
@@ -287,7 +304,7 @@ namespace Fluorine
 
             lock (SyncRoot)
             {
-                var touched = NewMap();
+                var touched = NewGroups();
                 foreach (var change in recipe)
                 {
                     if (change.Kind != ChangeKind.Removed)
@@ -296,7 +313,7 @@ namespace Fluorine
                     var next = RemoveValue(group, change.Value);
                     if (ReferenceEquals(next, group))
                         throw new ReactiveException("Apply cannot remove a pair that is not in the multiset.");
-                    touched.Set(change.Key, next);
+                    touched[change.Key] = next;
                 }
 
                 foreach (var change in recipe)
@@ -307,7 +324,7 @@ namespace Fluorine
                     var next = AddValue(group, change.Value);
                     if (ReferenceEquals(next, group))
                         throw new ReactiveException("Apply cannot add a pair that is already in the multiset.");
-                    touched.Set(change.Key, next);
+                    touched[change.Key] = next;
                 }
 
                 return Commit(touched);
@@ -344,7 +361,7 @@ namespace Fluorine
         }
 
         // Caller holds the lock.
-        private IReactiveSetVersion<TValue> Current(KeyMap touched, TKey key)
+        private IReactiveSetVersion<TValue> Current(IDictionary<TKey, IReactiveSetVersion<TValue>> touched, TKey key)
         {
             if (touched.TryGetValue(key, out var group))
                 return group;
@@ -355,11 +372,11 @@ namespace Fluorine
 
         // Caller holds the lock. Publishes the touched groups as one picture,
         // leaving out groups whose contents did not change.
-        private bool Commit(KeyMap touched)
+        private bool Commit(IDictionary<TKey, IReactiveSetVersion<TValue>> touched)
         {
             var changes = new List<DictChange<TKey, IReactiveSetVersion<TValue>>>();
             var count = _count;
-            foreach (var entry in touched.Entries)
+            foreach (var entry in touched)
             {
                 var next = entry.Value;
                 if (!TryPeek(entry.Key, out var stored))
@@ -392,21 +409,27 @@ namespace Fluorine
             return true;
         }
 
-        private KeyMap Group(IEnumerable<KeyValuePair<TKey, TValue>> items)
+        private IDictionary<TKey, IReactiveSetVersion<TValue>> Group(IEnumerable<KeyValuePair<TKey, TValue>> items)
         {
-            var map = NewMap();
+            var map = NewGroups();
             foreach (var item in items)
             {
                 RequireKey(item.Key);
                 if (!map.TryGetValue(item.Key, out var group))
                     group = _empty;
-                map.Set(item.Key, AddValue(group, item.Value));
+                map[item.Key] = AddValue(group, item.Value);
             }
 
             return map;
         }
 
-        private KeyMap NewMap() => new KeyMap(_keysSorted, _keyEquality, _keyOrder);
+        // A scratch map from key to group, in the key comparison of this multiset.
+        private IDictionary<TKey, IReactiveSetVersion<TValue>> NewGroups()
+        {
+            if (_keysSorted)
+                return new SortedDictionary<TKey, IReactiveSetVersion<TValue>>(_keyOrder);
+            return new Dictionary<TKey, IReactiveSetVersion<TValue>>(_keyEquality);
+        }
 
         private IReactiveSetVersion<TValue> Align(IReactiveSetVersion<TValue> stored, IReactiveSetVersion<TValue> desired)
         {
@@ -523,54 +546,6 @@ namespace Fluorine
             }
 
             IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-        }
-
-        private sealed class KeyMap
-        {
-            private readonly bool _sorted;
-            private readonly Dictionary<TKey, IReactiveSetVersion<TValue>> _hash;
-            private readonly SortedDictionary<TKey, IReactiveSetVersion<TValue>> _sortedMap;
-
-            public KeyMap(bool sorted, IEqualityComparer<TKey> equality, IComparer<TKey> order)
-            {
-                _sorted = sorted;
-                if (sorted)
-                    _sortedMap = new SortedDictionary<TKey, IReactiveSetVersion<TValue>>(order);
-                else
-                    _hash = new Dictionary<TKey, IReactiveSetVersion<TValue>>(equality);
-            }
-
-            public IEnumerable<KeyValuePair<TKey, IReactiveSetVersion<TValue>>> Entries
-            {
-                get
-                {
-                    if (_sorted)
-                        return _sortedMap;
-                    return _hash;
-                }
-            }
-
-            public bool TryGetValue(TKey key, out IReactiveSetVersion<TValue> value)
-            {
-                if (_sorted)
-                    return _sortedMap.TryGetValue(key, out value);
-                return _hash.TryGetValue(key, out value);
-            }
-
-            public void Set(TKey key, IReactiveSetVersion<TValue> value)
-            {
-                if (_sorted)
-                    _sortedMap[key] = value;
-                else
-                    _hash[key] = value;
-            }
-
-            public bool Remove(TKey key)
-            {
-                if (_sorted)
-                    return _sortedMap.Remove(key);
-                return _hash.Remove(key);
-            }
         }
     }
 }
