@@ -13,7 +13,7 @@ public ReactiveSet<string>.Version TagValues => Tags.Values;
 
 `Tags` is where you call `Add`, `Remove`, `Clear` and `Contains`. `TagValues` (or any other read of `Values`) is the picture you enumerate or pass to `Diff`.
 
-`ReactiveSet<T>` derives from `Register` and implements `IEnumerable<T>`. Creating one does not need a scheduler.
+`ReactiveSet<T>` derives from `Register` and implements `IReactiveSet<T>`. Creating one does not need a scheduler.
 
 ## Creating a set
 
@@ -86,7 +86,7 @@ reactor.Add(() =>
 Each successful change publishes a new `Version`. Unchanged structure is shared with the picture it was built from. A version does not point back at the older one, so a picture nobody holds can be collected. The public surface of a picture is:
 
 ```csharp
-public sealed class Version : IEnumerable<T>
+public sealed class Version : IReactiveSetVersion<T>
 {
     public int Count { get; }
     public bool Contains(T item);
@@ -131,10 +131,31 @@ public readonly struct SetChange<T>
 
 When the two pictures come from the same set, they share the branches that did not change. `Diff` returns immediately when the structure is identical, and otherwise walks only the branches that differ. Two unrelated pictures with the same members still yield an empty `Diff`, without that shared-structure shortcut.
 
+## `IReactiveSet<T>`
+
+`ReactiveSet<T>` and `ReactiveSortedSet<T>` both implement `IReactiveSet<T>`. A method that takes that interface works with either set: it can call `Add`, `Remove`, `Clear`, `Set` and `Contains`, read `Count`, and read `Values`.
+
+`Values` returns an `IReactiveSetVersion<T>`, the current picture. You can enumerate it, ask `Count` and `Contains`, and `Diff` it against an earlier picture of the same set. Each set's `Values` is its own `Version`.
+
+```csharp
+static void ReportNew(
+    IReactiveSet<string> tags,
+    IEnumerable<string> incoming,
+    List<string> applied)
+{
+    IReactiveSetVersion<string> seen = tags.Values;
+    tags.Set(incoming);
+    foreach (var change in tags.Values.Diff(seen))
+        applied.Add(change.Kind + ":" + change.Item);
+}
+```
+
+A `ReactiveSet<string>` and a `ReactiveSortedSet<string>` are both valid arguments. The `Diff` is between two pictures of the set that was passed in.
+
 To show a set in a WPF `ItemsControl` or `ListBox`, use `ObservableCollectionConverter` ([Showing a reactive set in WPF](observable-collections.md)).
 
 ---
 
-*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; versions and `Diff` follow cs 12.12–12.15; construction follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; versions and `Diff` follow cs 12.12–12.15; `IReactiveSet<T>` follows cs 12.1; construction follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Signal registers and shadow registers](signal-registers.md) · [Topics](../index.md) · [Reactive dictionaries →](reactive-dictionaries.md)

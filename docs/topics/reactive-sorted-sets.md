@@ -15,7 +15,7 @@ public ReactiveSortedSet<string>.Version NameValues => Names.Values;
 
 `Names` is where you call `Add`, `Remove`, `Clear` and `Contains`. `NameValues` (or any other read of `Values`) is the picture you enumerate or pass to `Diff`.
 
-`ReactiveSortedSet<T>` derives from `Register` and implements `IEnumerable<T>`. Creating one does not need a scheduler.
+`ReactiveSortedSet<T>` derives from `Register` and implements `IReactiveSet<T>`. Creating one does not need a scheduler. A method that takes that interface works with this set or a `ReactiveSet<T>` ([`IReactiveSet<T>`](reactive-sets.md#ireactivesett)).
 
 ## Creating a set
 
@@ -84,7 +84,7 @@ reactor.Add(() =>
 Each successful change publishes a new `Version`. Unchanged structure is shared with the picture it was built from. A version does not point back at the older one, so a picture nobody holds can be collected. The public surface of a picture is:
 
 ```csharp
-public sealed class Version : IEnumerable<T>
+public sealed class Version : IReactiveSetVersion<T>
 {
     public int Count { get; }
     public bool Contains(T item);
@@ -129,6 +129,6 @@ public readonly struct SetChange<T>
 
 ---
 
-*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; construction follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `IReactiveSet<T>` follows cs 12.1; construction follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Reactive dictionaries](reactive-dictionaries.md) · [Topics](../index.md) · [Reactive sorted dictionaries →](reactive-sorted-dictionaries.md)

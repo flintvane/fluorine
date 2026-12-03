@@ -16,7 +16,7 @@ namespace Fluorine
     /// of the same member. Enumeration and <see cref="Version.Diff"/> run in
     /// comparer order. Comparison results must stay stable while an element is in the set.
     /// </summary>
-    public sealed class ReactiveSortedSet<T> : Register, IEnumerable<T>
+    public sealed class ReactiveSortedSet<T> : Register, IReactiveSet<T>
     {
         readonly IComparer<T> _comparer;
         readonly SortedDictionary<T, Membership> _memberships;
@@ -50,6 +50,8 @@ namespace Fluorine
         }
 
         public IComparer<T> Comparer => _comparer;
+
+        IReactiveSetVersion<T> IReactiveSet<T>.Values => Values;
 
         public Version Values
         {
@@ -367,7 +369,7 @@ namespace Fluorine
         /// run in comparer order. Diff compares two pictures. It does not mark
         /// either of them as seen.
         /// </summary>
-        public sealed class Version : IEnumerable<T>
+        public sealed class Version : IReactiveSetVersion<T>
         {
             readonly IComparer<T> _comparer;
             readonly BlockTree<T>.Node _root;
@@ -392,6 +394,8 @@ namespace Fluorine
 
             internal int IndexOf(T item) => BlockTree<T>.IndexOf(_root, item, _comparer);
             
+            SetChange<T>[] IReactiveSetVersion<T>.Diff(IReactiveSetVersion<T> previous) => Diff((Version)previous);
+
             public SetChange<T>[] Diff(Version previous)
             {
                 var older = previous?._root;

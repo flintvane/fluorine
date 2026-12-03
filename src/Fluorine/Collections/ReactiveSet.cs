@@ -16,7 +16,7 @@ namespace Fluorine
     /// when two pictures hold different instances of the same member.
     /// Hash codes must stay stable while an element is in the set.
     /// </summary>
-    public sealed class ReactiveSet<T> : Register, IEnumerable<T>
+    public sealed class ReactiveSet<T> : Register, IReactiveSet<T>
     {
         readonly IEqualityComparer<T> _comparer;
         readonly Dictionary<T, Membership> _memberships;
@@ -49,6 +49,8 @@ namespace Fluorine
         }
 
         public IEqualityComparer<T> Comparer => _comparer;
+
+        IReactiveSetVersion<T> IReactiveSet<T>.Values => Values;
 
         public Version Values
         {
@@ -345,7 +347,7 @@ namespace Fluorine
         /// One published picture of the set. Diff compares two pictures.
         /// It does not mark either of them as seen.
         /// </summary>
-        public sealed class Version : IEnumerable<T>
+        public sealed class Version : IReactiveSetVersion<T>
         {
             readonly IEqualityComparer<T> _comparer;
             readonly Node _root;
@@ -364,6 +366,8 @@ namespace Fluorine
             
             public bool Contains(T item) 
                 => _root != null && _root.Contains(_comparer.GetHashCode(item), item, 0, _comparer);
+
+            SetChange<T>[] IReactiveSetVersion<T>.Diff(IReactiveSetVersion<T> previous) => Diff((Version)previous);
 
             public SetChange<T>[] Diff(Version previous)
             {
