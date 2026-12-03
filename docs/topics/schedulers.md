@@ -10,7 +10,7 @@ A scheduler is an event loop that runs reactions, one at a time, on its own thre
 |---|---|---|
 | `ThreadScheduler` | a dedicated thread with its own loop | `ThreadScheduler.CreateNew(name, initial)` |
 | `DispatcherScheduler` | a WPF `Dispatcher` | `DispatcherScheduler.AttachToCurrent()` or `DispatcherScheduler.CreateNew(name, initial)` |
-| `WinFormsScheduler` | the WinForms message loop | `WinFormsScheduler.AttachToCurrent()` |
+| `WinFormsScheduler` | the WinForms message loop | `WinFormsScheduler.AttachToCurrent()` or `WinFormsScheduler.CreateNew(name, initial)` |
 
 All derive from the abstract class `Scheduler` (cs 3.1). `ThreadScheduler` is in the `Fluorine` project. `DispatcherScheduler` is in `Fluorine.Wpf`. `WinFormsScheduler` is in `Fluorine.WinForms`. The namespace is `Fluorine` in each assembly.
 
@@ -52,7 +52,7 @@ public partial class App : Application
 WinFormsScheduler.AttachToCurrent();
 ```
 
-The calling thread must have the WinForms `SynchronizationContext`; otherwise the call throws `ReactiveException` (cs 6.1). That context is installed when the message loop starts, not when a form or control is constructed. `Application.Run(new Form())` constructs the form first, so attach in `OnLoad` (or after `Application.Run` has begun), as [PersonEditor](person-editor.md) does. To bind text, visibility and enabled state, use `FormsReactor` ([Binding a model to WinForms](winforms-binding.md)). The application keeps owning its message loop (cs 6.3).
+The calling thread must have the WinForms `SynchronizationContext`; otherwise the call throws `ReactiveException` (cs 6.1). That context is installed when the message loop starts, not when a form or control is constructed. `Application.Run(new Form())` constructs the form first, so attach in `OnLoad` (or after `Application.Run` has begun), as [PersonEditor](person-editor.md) does. `WinFormsScheduler.CreateNew(name, initial)` behaves as `DispatcherScheduler.CreateNew` (cs 5.2, 6.1), with a WinForms message loop in place of the dispatcher. When shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7). To bind text, visibility and enabled state, use `FormsReactor` ([Binding a model to WinForms](winforms-binding.md)).
 
 ## Finding the scheduler of a thread
 
@@ -90,7 +90,7 @@ ui.Add(() => resultLabel.Text = result.Value);
 - takes part in shutdown through the overridable `OnShutdownRequested()`, `DrainOnOwnerThread()` and `OnShutdownFinished()`, and uses `AcceptWork()` and `CompleteShutdown()` to follow the rules of [Shutting down](shutdown.md);
 - runs user actions through `RunUserAction(Action)`, which logs their exceptions.
 
-The scheduler runs a reaction through the protected `Run(Reaction)` of the base class, synchronously, on its own thread (cs 3.4). `Queue(Reaction)` passes exactly that call to `Schedule`. The loop of a scheduler created by `CreateNew` runs from its creation on. A scheduler that attaches to an existing loop uses that loop (cs 3.7). `ThreadScheduler` in the source is a compact example of all of these.
+The scheduler runs a reaction through the protected `Run(Reaction)` of the base class, synchronously, on its own thread (cs 3.4). `Queue(Reaction)` passes exactly that call to `Schedule`. The loop of a scheduler created by `CreateNew` runs from its creation on. A scheduler that attaches to an existing loop uses that loop. When its shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7). `ThreadScheduler` in the source is a compact example of all of these.
 
 ---
 

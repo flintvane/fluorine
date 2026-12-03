@@ -19,7 +19,7 @@ io.Shutdown();
 
 It can be called from any thread. On the scheduler's own thread, outside a reaction, the call processes what is still open itself. A second call waits for the same shutdown to finish.
 
-A `ThreadScheduler` thread ends after its shutdown (cs 4.3). A WinForms scheduler leaves the message loop running, because the application owns it (cs 6.3).
+A `ThreadScheduler` thread ends after its shutdown (cs 4.3). A `WinFormsScheduler` created with `CreateNew` ends its message loop after shutdown; one attached with `AttachToCurrent` leaves the application's loop running (cs 3.7).
 
 ## Every scheduler at once
 
@@ -51,6 +51,6 @@ A reaction cannot wait for its own loop to finish. Calling `Scheduler.Shutdown()
 
 ---
 
-*Spec references: §11.15-11.17; cs 2.4, 3.6, 3.8, 3.11, 4.3, 6.3. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Spec references: §11.15-11.17; cs 2.4, 3.6, 3.7, 3.8, 3.11, 4.3. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Errors and logging](errors-and-logging.md) · [Topics](../index.md) · [Async code inside a reaction →](async.md)
