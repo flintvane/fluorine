@@ -6,8 +6,8 @@ using Xunit;
 
 namespace Fluorine
 {
-    // Rows cs12.MS-NN are provisional: the spec section for ReactiveMultiSet does not exist yet.
-    // Each fact exists for the hash configuration and for the sorted one (keys and values both sorted).
+    // Rows cs12.38-01.. follow spec/semantics-cs.md 12.38–12.45.
+    // Each fact exists for the hash configuration and for the sorted one (keys and values both sorted), unless a row is only about a sorted side.
     public class ReactiveMultiSetTests
     {
         static readonly KeyValuePair<string, int>[] Start =
@@ -43,23 +43,21 @@ namespace Fluorine
         static string[] Pairs<TKey, TValue>(ReactiveMultiSet<TKey, TValue> multi) =>
             multi.Select(pair => pair.Key + ":" + pair.Value).OrderBy(x => x, StringComparer.Ordinal).ToArray();
 
-        static string Summary(IReactiveDictionaryVersion<string, IReactiveSetVersion<int>> picture) =>
+        static string Summary(IReactiveMultiSetVersion<string, int> picture) =>
             string.Join(",", picture
-                .OrderBy(entry => entry.Key, StringComparer.Ordinal)
-                .Select(entry => entry.Key + "=" + string.Join("+", entry.Value.OrderBy(v => v))));
+                .GroupBy(pair => pair.Key)
+                .OrderBy(group => group.Key, StringComparer.Ordinal)
+                .Select(group => group.Key + "=" + string.Join("+", group.Select(pair => pair.Value).OrderBy(v => v))));
 
-        static string[] Kinds<TKey, TValue>(DictChange<TKey, TValue>[] changes) =>
-            changes.Select(change => change.Kind + ":" + change.Key).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        static string[] Kinds<TKey, TValue>(MultiSetChange<TKey, TValue>[] changes) =>
+            changes.Select(change => change.Kind + ":" + change.Key + ":" + change.Value)
+                .OrderBy(x => x, StringComparer.Ordinal).ToArray();
 
-        static DictChange<string, IReactiveSetVersion<T>> Added<T>(string key, IReactiveSetVersion<T> group) =>
-            new DictChange<string, IReactiveSetVersion<T>>(ChangeKind.Added, key, group, null);
+        static MultiSetChange<string, T> Added<T>(string key, T value) =>
+            new MultiSetChange<string, T>(ChangeKind.Added, key, value);
 
-        static DictChange<string, IReactiveSetVersion<T>> Removed<T>(string key, IReactiveSetVersion<T> group) =>
-            new DictChange<string, IReactiveSetVersion<T>>(ChangeKind.Removed, key, group, null);
-
-        static DictChange<string, IReactiveSetVersion<T>> Updated<T>(
-            string key, IReactiveSetVersion<T> group, IReactiveSetVersion<T> previous) =>
-            new DictChange<string, IReactiveSetVersion<T>>(ChangeKind.Updated, key, group, previous);
+        static MultiSetChange<string, T> Removed<T>(string key, T value) =>
+            new MultiSetChange<string, T>(ChangeKind.Removed, key, value);
 
         static Runs Watch(Scheduler scheduler, Action read)
         {
@@ -82,12 +80,12 @@ namespace Fluorine
 
         // ---- Add, Remove, Clear, construction, comparers, order ----
 
-        [Fact(DisplayName = "cs12.MS-01 Add and Remove return values")]
-        public void Rule_12_MS_01_AddAndRemoveReturnValues() =>
+        [Fact(DisplayName = "cs12.43-01 Add and Remove return values")]
+        public void Rule_12_43_01_AddAndRemoveReturnValues() =>
             AddAndRemoveReturnValues(false);
 
-        [Fact(DisplayName = "cs12.MS-01 Add and Remove return values")]
-        public void Rule_12_MS_01_SortedAddAndRemoveReturnValues() =>
+        [Fact(DisplayName = "cs12.43-01 Add and Remove return values")]
+        public void Rule_12_43_01_SortedAddAndRemoveReturnValues() =>
             AddAndRemoveReturnValues(true);
 
         static void AddAndRemoveReturnValues(bool sorted)
@@ -122,12 +120,12 @@ namespace Fluorine
             Assert.Equal(1, multi.KeyCount);
         }
 
-        [Fact(DisplayName = "cs12.MS-02 Add keeps the stored instances")]
-        public void Rule_12_MS_02_AddKeepsStoredInstances() =>
+        [Fact(DisplayName = "cs12.40-01 Add keeps the stored instances")]
+        public void Rule_12_40_01_AddKeepsStoredInstances() =>
             AddKeepsStoredInstances(false);
 
-        [Fact(DisplayName = "cs12.MS-02 Add keeps the stored instances")]
-        public void Rule_12_MS_02_SortedAddKeepsStoredInstances() =>
+        [Fact(DisplayName = "cs12.40-01 Add keeps the stored instances")]
+        public void Rule_12_40_01_SortedAddKeepsStoredInstances() =>
             AddKeepsStoredInstances(true);
 
         static void AddKeepsStoredInstances(bool sorted)
@@ -151,12 +149,12 @@ namespace Fluorine
             Assert.Contains(group, item => ReferenceEquals(item, other));
         }
 
-        [Fact(DisplayName = "cs12.MS-03 A key leaves with its last value")]
-        public void Rule_12_MS_03_KeyLeavesWithItsLastValue() =>
+        [Fact(DisplayName = "cs12.38-01 A key leaves with its last value")]
+        public void Rule_12_38_01_KeyLeavesWithItsLastValue() =>
             KeyLeavesWithItsLastValue(false);
 
-        [Fact(DisplayName = "cs12.MS-03 A key leaves with its last value")]
-        public void Rule_12_MS_03_SortedKeyLeavesWithItsLastValue() =>
+        [Fact(DisplayName = "cs12.38-01 A key leaves with its last value")]
+        public void Rule_12_38_01_SortedKeyLeavesWithItsLastValue() =>
             KeyLeavesWithItsLastValue(true);
 
         static void KeyLeavesWithItsLastValue(bool sorted)
@@ -186,12 +184,12 @@ namespace Fluorine
             Assert.Equal(new[] { "b:1" }, Pairs(multi));
         }
 
-        [Fact(DisplayName = "cs12.MS-04 Clear empties the multiset")]
-        public void Rule_12_MS_04_ClearEmptiesTheMultiset() =>
+        [Fact(DisplayName = "cs12.43-02 Clear empties the multiset")]
+        public void Rule_12_43_02_ClearEmptiesTheMultiset() =>
             ClearEmptiesTheMultiset(false);
 
-        [Fact(DisplayName = "cs12.MS-04 Clear empties the multiset")]
-        public void Rule_12_MS_04_SortedClearEmptiesTheMultiset() =>
+        [Fact(DisplayName = "cs12.43-02 Clear empties the multiset")]
+        public void Rule_12_43_02_SortedClearEmptiesTheMultiset() =>
             ClearEmptiesTheMultiset(true);
 
         static void ClearEmptiesTheMultiset(bool sorted)
@@ -216,7 +214,7 @@ namespace Fluorine
                 Assert.Equal(0, multi.Entries.Count);
                 Assert.False(multi.ContainsKey("a"));
                 Assert.False(multi.Contains("a", 1));
-                Assert.Equal(new[] { "Removed:a", "Removed:b" }, Kinds(multi.Entries.Diff(before)));
+                Assert.Equal(new[] { "Removed:a:1", "Removed:a:2", "Removed:b:3" }, Kinds(multi.Entries.Diff(before)));
 
                 var empty = multi.Entries;
                 multi.Clear();
@@ -230,12 +228,12 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.MS-05 Keys and values use the comparers")]
-        public void Rule_12_MS_05_KeysAndValuesUseTheComparers() =>
+        [Fact(DisplayName = "cs12.39-01 Keys and values use the comparers")]
+        public void Rule_12_39_01_KeysAndValuesUseTheComparers() =>
             KeysAndValuesUseTheComparers(false);
 
-        [Fact(DisplayName = "cs12.MS-05 Keys and values use the comparers")]
-        public void Rule_12_MS_05_SortedKeysAndValuesUseTheComparers() =>
+        [Fact(DisplayName = "cs12.39-01 Keys and values use the comparers")]
+        public void Rule_12_39_01_SortedKeysAndValuesUseTheComparers() =>
             KeysAndValuesUseTheComparers(true);
 
         static void KeysAndValuesUseTheComparers(bool sorted)
@@ -256,12 +254,12 @@ namespace Fluorine
             Assert.Equal(0, multi.KeyCount);
         }
 
-        [Fact(DisplayName = "cs12.MS-06 Constructor items collapse duplicates")]
-        public void Rule_12_MS_06_ConstructorItemsCollapseDuplicates() =>
+        [Fact(DisplayName = "cs12.39-02 Constructor items collapse duplicates")]
+        public void Rule_12_39_02_ConstructorItemsCollapseDuplicates() =>
             ConstructorItemsCollapseDuplicates(false);
 
-        [Fact(DisplayName = "cs12.MS-06 Constructor items collapse duplicates")]
-        public void Rule_12_MS_06_SortedConstructorItemsCollapseDuplicates() =>
+        [Fact(DisplayName = "cs12.39-02 Constructor items collapse duplicates")]
+        public void Rule_12_39_02_SortedConstructorItemsCollapseDuplicates() =>
             ConstructorItemsCollapseDuplicates(true);
 
         static void ConstructorItemsCollapseDuplicates(bool sorted)
@@ -274,8 +272,8 @@ namespace Fluorine
             Assert.True(multi.ContainsKey("b"));
         }
 
-        [Fact(DisplayName = "cs12.MS-07 Sorted keys come in key order")]
-        public void Rule_12_MS_07_SortedKeysComeInKeyOrder()
+        [Fact(DisplayName = "cs12.44-01 Sorted keys come in key order")]
+        public void Rule_12_44_01_SortedKeysComeInKeyOrder()
         {
             var multi = new ReactiveMultiSet<int, string>(keysSorted: true);
             multi.Add(3, "x");
@@ -283,9 +281,9 @@ namespace Fluorine
             multi.Add(2, "z");
             multi.Add(1, "w");
             Assert.Equal(new[] { 1, 2, 3 }, multi.Keys.ToArray());
-            Assert.Equal(new[] { 1, 2, 3 }, multi.Entries.Select(entry => entry.Key).ToArray());
+            Assert.Equal(new[] { 1, 2, 3 }, multi.Entries.Keys.ToArray());
             Assert.Equal(new[] { 1, 2, 3 }, multi.Select(pair => pair.Key).Distinct().ToArray());
-            Assert.Equal(new[] { 1, 2, 3 }, multi.Entries.Diff(null).Select(change => change.Key).ToArray());
+            Assert.Equal(new[] { 1, 2, 3 }, multi.Entries.Diff(null).Select(change => change.Key).Distinct().ToArray());
 
             var descending = new ReactiveMultiSet<int, string>(
                 keysSorted: true,
@@ -297,8 +295,8 @@ namespace Fluorine
             Assert.Equal(new[] { 3, 2, 1 }, descending.Entries.Diff(null).Select(change => change.Key).ToArray());
         }
 
-        [Fact(DisplayName = "cs12.MS-07 Sorted values come in value order")]
-        public void Rule_12_MS_07_SortedValuesComeInValueOrder()
+        [Fact(DisplayName = "cs12.44-01 Sorted values come in value order")]
+        public void Rule_12_44_01_SortedValuesComeInValueOrder()
         {
             var multi = new ReactiveMultiSet<string, int>(valuesSorted: true);
             multi.Add("a", 2);
@@ -320,8 +318,8 @@ namespace Fluorine
             Assert.Equal(new[] { 3, 2, 1 }, group.Diff(null).Select(change => change.Item).ToArray());
         }
 
-        [Fact(DisplayName = "cs12.MS-07 Sorted both: keys then values in order")]
-        public void Rule_12_MS_07_SortedKeysThenValuesInOrder()
+        [Fact(DisplayName = "cs12.44-01 Sorted both: keys then values in order")]
+        public void Rule_12_44_01_SortedKeysThenValuesInOrder()
         {
             var multi = new ReactiveMultiSet<int, string>(keysSorted: true, valuesSorted: true);
             multi.Add(2, "b");
@@ -332,12 +330,12 @@ namespace Fluorine
 
         // ---- Set ----
 
-        [Fact(DisplayName = "cs12.MS-08 Set makes the pairs the given ones")]
-        public void Rule_12_MS_08_SetMakesTheGivenPairs() =>
+        [Fact(DisplayName = "cs12.43-03 Set makes the pairs the given ones")]
+        public void Rule_12_43_03_SetMakesTheGivenPairs() =>
             SetMakesTheGivenPairs(false);
 
-        [Fact(DisplayName = "cs12.MS-08 Set makes the pairs the given ones")]
-        public void Rule_12_MS_08_SortedSetMakesTheGivenPairs() =>
+        [Fact(DisplayName = "cs12.43-03 Set makes the pairs the given ones")]
+        public void Rule_12_43_03_SortedSetMakesTheGivenPairs() =>
             SetMakesTheGivenPairs(true);
 
         static void SetMakesTheGivenPairs(bool sorted)
@@ -356,12 +354,12 @@ namespace Fluorine
             Assert.False(multi.Set(new KeyValuePair<string, int>[0]));
         }
 
-        [Fact(DisplayName = "cs12.MS-09 Set with equal pairs: false, no trigger")]
-        public void Rule_12_MS_09_SetWithEqualPairsChangesNothing() =>
+        [Fact(DisplayName = "cs12.43-04 Set with equal pairs: false, no trigger")]
+        public void Rule_12_43_04_SetWithEqualPairsChangesNothing() =>
             SetWithEqualPairsChangesNothing(false);
 
-        [Fact(DisplayName = "cs12.MS-09 Set with equal pairs: false, no trigger")]
-        public void Rule_12_MS_09_SortedSetWithEqualPairsChangesNothing() =>
+        [Fact(DisplayName = "cs12.43-04 Set with equal pairs: false, no trigger")]
+        public void Rule_12_43_04_SortedSetWithEqualPairsChangesNothing() =>
             SetWithEqualPairsChangesNothing(true);
 
         static void SetWithEqualPairsChangesNothing(bool sorted)
@@ -403,12 +401,12 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.MS-10 Set keeps the stored instances")]
-        public void Rule_12_MS_10_SetKeepsStoredInstances() =>
+        [Fact(DisplayName = "cs12.43-05 Set keeps the stored instances")]
+        public void Rule_12_43_05_SetKeepsStoredInstances() =>
             SetKeepsStoredInstances(false);
 
-        [Fact(DisplayName = "cs12.MS-10 Set keeps the stored instances")]
-        public void Rule_12_MS_10_SortedSetKeepsStoredInstances() =>
+        [Fact(DisplayName = "cs12.43-05 Set keeps the stored instances")]
+        public void Rule_12_43_05_SortedSetKeepsStoredInstances() =>
             SetKeepsStoredInstances(true);
 
         static void SetKeepsStoredInstances(bool sorted)
@@ -431,20 +429,20 @@ namespace Fluorine
 
         // ---- Set and Apply: one picture, no read, triggers ----
 
-        [Fact(DisplayName = "cs12.MS-11 Set publishes one picture")]
-        public void Rule_12_MS_11_SetPublishesOnePicture() =>
+        [Fact(DisplayName = "cs12.43-06 Set publishes one picture")]
+        public void Rule_12_43_06_SetPublishesOnePicture() =>
             PublishesOnePicture(false, multi => multi.Set(Target));
 
-        [Fact(DisplayName = "cs12.MS-11 Set publishes one picture")]
-        public void Rule_12_MS_11_SortedSetPublishesOnePicture() =>
+        [Fact(DisplayName = "cs12.43-06 Set publishes one picture")]
+        public void Rule_12_43_06_SortedSetPublishesOnePicture() =>
             PublishesOnePicture(true, multi => multi.Set(Target));
 
-        [Fact(DisplayName = "cs12.MS-11 Apply publishes one picture")]
-        public void Rule_12_MS_11_ApplyPublishesOnePicture() =>
+        [Fact(DisplayName = "cs12.43-06 Apply publishes one picture")]
+        public void Rule_12_43_06_ApplyPublishesOnePicture() =>
             PublishesOnePicture(false, multi => ApplyFromSource(multi, false));
 
-        [Fact(DisplayName = "cs12.MS-11 Apply publishes one picture")]
-        public void Rule_12_MS_11_SortedApplyPublishesOnePicture() =>
+        [Fact(DisplayName = "cs12.43-06 Apply publishes one picture")]
+        public void Rule_12_43_06_SortedApplyPublishesOnePicture() =>
             PublishesOnePicture(true, multi => ApplyFromSource(multi, true));
 
         static void PublishesOnePicture(bool sorted, Func<ReactiveMultiSet<string, int>, bool> change)
@@ -466,7 +464,7 @@ namespace Fluorine
                 Assert.True(change(multi));
                 scheduler.Pump();
                 Assert.NotSame(before, multi.Entries);
-                Assert.Equal(new[] { "Added:c", "Removed:b", "Updated:a" }, Kinds(multi.Entries.Diff(before)));
+                Assert.Equal(new[] { "Added:a:5", "Added:c:7", "Removed:a:2", "Removed:b:3" }, Kinds(multi.Entries.Diff(before)));
                 Assert.Equal(2, seen.Count);
                 Assert.Equal(("a=1+5,c=7", 3, 2), seen[1]);
             }
@@ -476,12 +474,12 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.MS-12 Writes record no read")]
-        public void Rule_12_MS_12_WritesRecordNoRead() =>
+        [Fact(DisplayName = "cs12.43-07 Writes record no read")]
+        public void Rule_12_43_07_WritesRecordNoRead() =>
             WritesRecordNoRead(false);
 
-        [Fact(DisplayName = "cs12.MS-12 Writes record no read")]
-        public void Rule_12_MS_12_SortedWritesRecordNoRead() =>
+        [Fact(DisplayName = "cs12.43-07 Writes record no read")]
+        public void Rule_12_43_07_SortedWritesRecordNoRead() =>
             WritesRecordNoRead(true);
 
         static void WritesRecordNoRead(bool sorted)
@@ -529,20 +527,20 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.MS-13 Set triggers only what changed")]
-        public void Rule_12_MS_13_SetTriggersOnlyWhatChanged() =>
+        [Fact(DisplayName = "cs12.43-08 Set triggers only what changed")]
+        public void Rule_12_43_08_SetTriggersOnlyWhatChanged() =>
             TriggersOnlyWhatChanged(false, multi => multi.Set(Target));
 
-        [Fact(DisplayName = "cs12.MS-13 Set triggers only what changed")]
-        public void Rule_12_MS_13_SortedSetTriggersOnlyWhatChanged() =>
+        [Fact(DisplayName = "cs12.43-08 Set triggers only what changed")]
+        public void Rule_12_43_08_SortedSetTriggersOnlyWhatChanged() =>
             TriggersOnlyWhatChanged(true, multi => multi.Set(Target));
 
-        [Fact(DisplayName = "cs12.MS-13 Apply triggers only what changed")]
-        public void Rule_12_MS_13_ApplyTriggersOnlyWhatChanged() =>
+        [Fact(DisplayName = "cs12.43-08 Apply triggers only what changed")]
+        public void Rule_12_43_08_ApplyTriggersOnlyWhatChanged() =>
             TriggersOnlyWhatChanged(false, multi => ApplyFromSource(multi, false));
 
-        [Fact(DisplayName = "cs12.MS-13 Apply triggers only what changed")]
-        public void Rule_12_MS_13_SortedApplyTriggersOnlyWhatChanged() =>
+        [Fact(DisplayName = "cs12.43-08 Apply triggers only what changed")]
+        public void Rule_12_43_08_SortedApplyTriggersOnlyWhatChanged() =>
             TriggersOnlyWhatChanged(true, multi => ApplyFromSource(multi, true));
 
         static void TriggersOnlyWhatChanged(bool sorted, Func<ReactiveMultiSet<string, int>, bool> change)
@@ -587,20 +585,20 @@ namespace Fluorine
 
         // ---- Apply ----
 
-        [Fact(DisplayName = "cs12.MS-14 Apply of a Diff turns a mirror into V2")]
-        public void Rule_12_MS_14_MirrorFollowsDiff() =>
+        [Fact(DisplayName = "cs12.43-09 Apply of a Diff turns a mirror into V2")]
+        public void Rule_12_43_09_MirrorFollowsDiff() =>
             MirrorFollowsDiff(false, false);
 
-        [Fact(DisplayName = "cs12.MS-14 Apply of a Diff turns a mirror into V2")]
-        public void Rule_12_MS_14_SortedMirrorFollowsDiff() =>
+        [Fact(DisplayName = "cs12.43-09 Apply of a Diff turns a mirror into V2")]
+        public void Rule_12_43_09_SortedMirrorFollowsDiff() =>
             MirrorFollowsDiff(true, true);
 
-        [Fact(DisplayName = "cs12.MS-14 Apply of a Diff turns a mirror into V2")]
-        public void Rule_12_MS_14_SortedDiffAppliedToHash() =>
+        [Fact(DisplayName = "cs12.43-09 Apply of a Diff turns a mirror into V2")]
+        public void Rule_12_43_09_SortedDiffAppliedToHash() =>
             MirrorFollowsDiff(true, false);
 
-        [Fact(DisplayName = "cs12.MS-14 Apply of a Diff turns a mirror into V2")]
-        public void Rule_12_MS_14_HashDiffAppliedToSorted() =>
+        [Fact(DisplayName = "cs12.43-09 Apply of a Diff turns a mirror into V2")]
+        public void Rule_12_43_09_HashDiffAppliedToSorted() =>
             MirrorFollowsDiff(false, true);
 
         static void MirrorFollowsDiff(bool sourceSorted, bool mirrorSorted)
@@ -629,12 +627,12 @@ namespace Fluorine
             Assert.Equal(2, mirror.KeyCount);
         }
 
-        [Fact(DisplayName = "cs12.MS-15 Apply of an unfitting step throws")]
-        public void Rule_12_MS_15_UnfittingStepThrows() =>
+        [Fact(DisplayName = "cs12.43-10 Apply of an unfitting step throws")]
+        public void Rule_12_43_10_UnfittingStepThrows() =>
             UnfittingStepThrows(false);
 
-        [Fact(DisplayName = "cs12.MS-15 Apply of an unfitting step throws")]
-        public void Rule_12_MS_15_SortedUnfittingStepThrows() =>
+        [Fact(DisplayName = "cs12.43-10 Apply of an unfitting step throws")]
+        public void Rule_12_43_10_SortedUnfittingStepThrows() =>
             UnfittingStepThrows(true);
 
         static void UnfittingStepThrows(bool sorted)
@@ -642,15 +640,6 @@ namespace Fluorine
             var scheduler = new ManualScheduler();
             try
             {
-                var groups = new Groups<int>();
-                var g1 = groups.Of(1);
-                var g12 = groups.Of(1, 2);
-                var g19 = groups.Of(1, 9);
-                var g25 = groups.Of(2, 5);
-                var g3 = groups.Of(3);
-                var g5 = groups.Of(5);
-                var g9 = groups.Of(9);
-
                 var multi = New(sorted, Start);
                 var entries = Watch(scheduler, () =>
                 {
@@ -661,19 +650,17 @@ namespace Fluorine
 
                 var steps = new[]
                 {
-                    new[] { Removed("c", g1) },
-                    new[] { Added("a", g9) },
-                    new[] { Updated("c", g12, g1) },
-                    new[] { Removed("a", g9) },
-                    new[] { Updated("a", g25, g5) },
-                    new[] { Updated("a", g1, g19) },
-                    new[] { Removed("b", g3), Added("a", g1) },
-                    new[] { Added("c", g1), Updated("d", g12, g1) }
+                    (Recipe: new[] { Removed("c", 1) }, Message: "Apply cannot remove a pair that is not in the multiset."),
+                    (Recipe: new[] { Removed("a", 9) }, Message: "Apply cannot remove a pair that is not in the multiset."),
+                    (Recipe: new[] { Removed("a", 1), Removed("a", 1) }, Message: "Apply cannot remove a pair that is not in the multiset."),
+                    (Recipe: new[] { Added("a", 1) }, Message: "Apply cannot add a pair that is already in the multiset."),
+                    (Recipe: new[] { Added("c", 7), Added("c", 7) }, Message: "Apply cannot add a pair that is already in the multiset.")
                 };
                 foreach (var step in steps)
                 {
                     var before = multi.Entries;
-                    Assert.Throws<ReactiveException>(() => multi.Apply(step));
+                    var ex = Assert.Throws<ReactiveException>(() => multi.Apply(step.Recipe));
+                    Assert.Equal(step.Message, ex.Message);
                     Assert.Same(before, multi.Entries);
                     Assert.Equal(new[] { "a:1", "a:2", "b:3" }, Pairs(multi));
                 }
@@ -688,77 +675,77 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.MS-16 Apply runs Removed, Added, Updated")]
-        public void Rule_12_MS_16_StepOrder() =>
+        [Fact(DisplayName = "cs12.43-11 Apply runs Removed, then Added")]
+        public void Rule_12_43_11_StepOrder() =>
             StepOrder(false);
 
-        [Fact(DisplayName = "cs12.MS-16 Apply runs Removed, Added, Updated")]
-        public void Rule_12_MS_16_SortedStepOrder() =>
+        [Fact(DisplayName = "cs12.43-11 Apply runs Removed, then Added")]
+        public void Rule_12_43_11_SortedStepOrder() =>
             StepOrder(true);
 
         static void StepOrder(bool sorted)
         {
-            var groups = new Groups<int>();
-            var g1 = groups.Of(1);
-            var g2 = groups.Of(2);
-            var g12 = groups.Of(1, 2);
+            var replaced = New<string, int>(sorted);
+            replaced.Add("a", 1);
+            Assert.True(replaced.Apply(new[] { Added("a", 2), Removed("a", 1) }));
+            Assert.Equal(new[] { "a:2" }, Pairs(replaced));
 
-            var removedFirst = New<string, int>(sorted);
-            removedFirst.Add("a", 1);
-            Assert.True(removedFirst.Apply(new[] { Added("a", g2), Removed("a", g1) }));
-            Assert.Equal(new[] { "a:2" }, Pairs(removedFirst));
+            var same = New<string, int>(sorted);
+            same.Add("a", 1);
+            var before = same.Entries;
+            Assert.False(same.Apply(new[] { Added("a", 1), Removed("a", 1) }));
+            Assert.Same(before, same.Entries);
 
-            var addedBeforeUpdated = New<string, int>(sorted);
-            Assert.True(addedBeforeUpdated.Apply(new[] { Updated("b", g12, g1), Added("b", g1) }));
-            Assert.Equal(new[] { "b:1", "b:2" }, Pairs(addedBeforeUpdated));
-
-            var removedBeforeUpdated = New<string, int>(sorted);
-            removedBeforeUpdated.Add("c", 1);
-            removedBeforeUpdated.Add("c", 2);
-            var before = removedBeforeUpdated.Entries;
-            Assert.Throws<ReactiveException>(() =>
-                removedBeforeUpdated.Apply(new[] { Updated("c", g12, g1), Removed("c", g12) }));
-            Assert.Same(before, removedBeforeUpdated.Entries);
-            Assert.Equal(new[] { "c:1", "c:2" }, Pairs(removedBeforeUpdated));
+            var swapped = New<string, Id>(sorted);
+            var first = new Id(1);
+            var second = new Id(1);
+            swapped.Add("a", first);
+            Assert.True(swapped.Apply(new[] { Added("a", second), Removed("a", first) }));
+            Assert.True(swapped.TryGetValues("a", out var group));
+            Assert.Same(second, group.Single());
         }
 
-        [Fact(DisplayName = "cs12.MS-17 Apply uses the target's comparers")]
-        public void Rule_12_MS_17_ApplyUsesTargetComparers() =>
+        [Fact(DisplayName = "cs12.43-12 Apply uses the target's comparers")]
+        public void Rule_12_43_12_ApplyUsesTargetComparers() =>
             ApplyUsesTargetComparers(false);
 
-        [Fact(DisplayName = "cs12.MS-17 Apply uses the target's comparers")]
-        public void Rule_12_MS_17_SortedApplyUsesTargetComparers() =>
+        [Fact(DisplayName = "cs12.43-12 Apply uses the target's comparers")]
+        public void Rule_12_43_12_SortedApplyUsesTargetComparers() =>
             ApplyUsesTargetComparers(true);
 
         static void ApplyUsesTargetComparers(bool sorted)
         {
-            var groups = new Groups<string>();
             var target = IgnoreCase(sorted);
             target.Add("ada", "x");
             target.Add("ada", "y");
 
-            Assert.True(target.Apply(new[] { Removed("ADA", groups.Of("X")) }));
+            Assert.True(target.Apply(new[] { Removed("ADA", "X") }));
             Assert.True(target.TryGetValues("ada", out var group));
             Assert.Equal("y", group.Single());
 
-            Assert.True(target.Apply(new[] { Added("BEA", groups.Of("Q", "q")) }));
-            Assert.True(target.TryGetValues("bea", out group));
-            Assert.Equal(1, group.Count);
+            Assert.True(target.Apply(new[] { Added("BEA", "Q") }));
+            Assert.True(target.Contains("bea", "q"));
             Assert.Equal(2, target.Count);
+            Assert.Equal(2, target.KeyCount);
 
-            Assert.True(target.Apply(new[] { Updated("ADA", groups.Of("Y", "Z"), groups.Of("Y")) }));
-            Assert.True(target.TryGetValues("ada", out group));
-            Assert.Equal(2, group.Count);
-            Assert.True(target.Contains("ada", "z"));
-            Assert.Equal(3, target.Count);
+            var before = target.Entries;
+            Assert.Throws<ReactiveException>(() => target.Apply(new[] { Added("bea", "q") }));
+            Assert.Same(before, target.Entries);
+
+            var source = new ReactiveMultiSet<string, string>(keysSorted: sorted, valuesSorted: sorted);
+            var empty = source.Entries;
+            source.Add("ADA", "Y");
+            source.Add("ada", "z");
+            Assert.Throws<ReactiveException>(() => target.Apply(source.Entries.Diff(empty)));
+            Assert.Same(before, target.Entries);
         }
 
-        [Fact(DisplayName = "cs12.MS-18 Apply with no net change: false")]
-        public void Rule_12_MS_18_ApplyWithoutNetChange() =>
+        [Fact(DisplayName = "cs12.43-13 Apply with no net change: false")]
+        public void Rule_12_43_13_ApplyWithoutNetChange() =>
             ApplyWithoutNetChange(false);
 
-        [Fact(DisplayName = "cs12.MS-18 Apply with no net change: false")]
-        public void Rule_12_MS_18_SortedApplyWithoutNetChange() =>
+        [Fact(DisplayName = "cs12.43-13 Apply with no net change: false")]
+        public void Rule_12_43_13_SortedApplyWithoutNetChange() =>
             ApplyWithoutNetChange(true);
 
         static void ApplyWithoutNetChange(bool sorted)
@@ -766,21 +753,22 @@ namespace Fluorine
             var scheduler = new ManualScheduler();
             try
             {
-                var groups = new Groups<int>();
-                var g12 = groups.Of(1, 2);
                 var multi = New(sorted, Start);
                 var entries = Watch(scheduler, () =>
                 {
                     var unused = multi.Entries;
                 });
+                var group = Watch(scheduler, () => multi.TryGetValues("a", out var unused));
                 scheduler.Pump();
                 var before = multi.Entries;
 
-                Assert.False(multi.Apply(new DictChange<string, IReactiveSetVersion<int>>[0]));
-                Assert.False(multi.Apply(new[] { Updated("a", g12, g12) }));
+                Assert.False(multi.Apply(new MultiSetChange<string, int>[0]));
                 Assert.False(multi.Apply(multi.Entries.Diff(multi.Entries)));
+                Assert.False(multi.Apply(new[] { Removed("a", 1), Added("a", 1) }));
+                Assert.False(multi.Apply(new[] { Removed("b", 3), Added("b", 3) }));
                 scheduler.Pump();
                 Assert.Equal(1, entries.N);
+                Assert.Equal(1, group.N);
                 Assert.Same(before, multi.Entries);
                 Assert.Equal(new[] { "a:1", "a:2", "b:3" }, Pairs(multi));
             }
@@ -792,15 +780,15 @@ namespace Fluorine
 
         // ---- Diff and pictures ----
 
-        [Fact(DisplayName = "cs12.MS-19 Entries Diff reports the touched keys")]
-        public void Rule_12_MS_19_DiffReportsTouchedKeys() =>
-            DiffReportsTouchedKeys(false);
+        [Fact(DisplayName = "cs12.42-01 Diff reports the changed pairs")]
+        public void Rule_12_42_01_DiffReportsChangedPairs() =>
+            DiffReportsChangedPairs(false);
 
-        [Fact(DisplayName = "cs12.MS-19 Entries Diff reports the touched keys")]
-        public void Rule_12_MS_19_SortedDiffReportsTouchedKeys() =>
-            DiffReportsTouchedKeys(true);
+        [Fact(DisplayName = "cs12.42-01 Diff reports the changed pairs")]
+        public void Rule_12_42_01_SortedDiffReportsChangedPairs() =>
+            DiffReportsChangedPairs(true);
 
-        static void DiffReportsTouchedKeys(bool sorted)
+        static void DiffReportsChangedPairs(bool sorted)
         {
             var multi = New<string, int>(sorted);
             multi.Add("a", 1);
@@ -812,56 +800,52 @@ namespace Fluorine
             multi.Add("a", 2);
             multi.Remove("b");
             multi.Add("c", 3);
+            multi.Add("c", 4);
             var v2 = multi.Entries;
-            var diff = v2.Diff(v1);
-            Assert.Equal(new[] { "Added:c", "Removed:b", "Updated:a" }, Kinds(diff));
-
-            var added = diff.Single(change => change.Kind == ChangeKind.Added);
-            Assert.Equal(new[] { 3 }, added.Value.ToArray());
-            Assert.Null(added.PreviousValue);
-
-            var removed = diff.Single(change => change.Kind == ChangeKind.Removed);
-            Assert.Equal(new[] { 1 }, removed.Value.ToArray());
-
-            var updated = diff.Single(change => change.Kind == ChangeKind.Updated);
-            Assert.Equal(new[] { 1, 2 }, updated.Value.OrderBy(x => x).ToArray());
-            Assert.Equal(new[] { 1 }, updated.PreviousValue.ToArray());
-            var inner = Assert.Single(updated.Value.Diff(updated.PreviousValue));
-            Assert.Equal(ChangeKind.Added, inner.Kind);
-            Assert.Equal(2, inner.Item);
+            Assert.Equal(new[] { "Added:a:2", "Added:c:3", "Added:c:4", "Removed:b:1" }, Kinds(v2.Diff(v1)));
+            Assert.Equal(new[] { "Added:b:1", "Removed:a:2", "Removed:c:3", "Removed:c:4" }, Kinds(v1.Diff(v2)));
+            Assert.Empty(v2.Diff(v2));
 
             Assert.True(multi.TryGetValues("d", out var stillUntouched));
             Assert.Same(untouched, stillUntouched);
         }
 
-        [Fact(DisplayName = "cs12.MS-20 Diff reports an instance update")]
-        public void Rule_12_MS_20_DiffReportsInstanceUpdate() =>
-            DiffReportsInstanceUpdate(false);
+        [Fact(DisplayName = "cs12.42-02 Diff reports an instance swap as Removed and Added")]
+        public void Rule_12_42_02_DiffReportsInstanceSwap() =>
+            DiffReportsInstanceSwap(false);
 
-        [Fact(DisplayName = "cs12.MS-20 Diff reports an instance update")]
-        public void Rule_12_MS_20_SortedDiffReportsInstanceUpdate() =>
-            DiffReportsInstanceUpdate(true);
+        [Fact(DisplayName = "cs12.42-02 Diff reports an instance swap as Removed and Added")]
+        public void Rule_12_42_02_SortedDiffReportsInstanceSwap() =>
+            DiffReportsInstanceSwap(true);
 
-        static void DiffReportsInstanceUpdate(bool sorted)
+        static void DiffReportsInstanceSwap(bool sorted)
         {
             var multi = New<string, Id>(sorted);
             var first = new Id(1);
             var second = new Id(1);
             multi.Add("k", first);
             var seen = multi.Entries;
+            var mirror = New<string, Id>(sorted);
+            Assert.True(mirror.Apply(seen.Diff(null)));
+
             multi.Remove("k", first);
             multi.Add("k", second);
-            var change = Assert.Single(multi.Entries.Diff(seen));
-            Assert.Equal(ChangeKind.Updated, change.Kind);
-            Assert.Equal("k", change.Key);
-            var inner = Assert.Single(change.Value.Diff(change.PreviousValue));
-            Assert.Equal(ChangeKind.Updated, inner.Kind);
-            Assert.Same(second, inner.Item);
-            Assert.Same(first, inner.Previous);
+            var diff = multi.Entries.Diff(seen);
+            Assert.Equal(2, diff.Length);
+            var removed = diff.Single(change => change.Kind == ChangeKind.Removed);
+            var added = diff.Single(change => change.Kind == ChangeKind.Added);
+            Assert.Equal("k", removed.Key);
+            Assert.Same(first, removed.Value);
+            Assert.Equal("k", added.Key);
+            Assert.Same(second, added.Value);
+
+            Assert.True(mirror.Apply(diff));
+            Assert.True(mirror.TryGetValues("k", out var group));
+            Assert.Same(second, group.Single());
         }
 
-        [Fact(DisplayName = "cs12.MS-21 Diff only against the same multiset")]
-        public void Rule_12_MS_21_DiffOnlyAgainstTheSameMultiset()
+        [Fact(DisplayName = "cs12.42-03 Diff only against the same multiset")]
+        public void Rule_12_42_03_DiffOnlyAgainstTheSameMultiset()
         {
             var left = New<string, int>(false);
             var right = New<string, int>(false);
@@ -871,12 +855,10 @@ namespace Fluorine
             sortedRight.Add("a", 1);
 
             var ex = Assert.Throws<ReactiveException>(() => left.Entries.Diff(right.Entries));
-            Assert.Equal("Versions can only be compared if they come from the same dictionary.", ex.Message);
+            Assert.Equal("Versions can only be compared if they come from the same multiset.", ex.Message);
             Assert.Throws<ReactiveException>(() => right.Entries.Diff(left.Entries));
             Assert.Throws<ReactiveException>(() => left.Entries.Diff(sortedRight.Entries));
             Assert.Throws<ReactiveException>(() => sortedRight.Entries.Diff(left.Entries));
-            var plain = new ReactiveDictionary<string, IReactiveSetVersion<int>>();
-            Assert.Throws<ReactiveException>(() => left.Entries.Diff(plain.Entries));
 
             Assert.True(left.TryGetValues("a", out var leftGroup));
             Assert.True(right.TryGetValues("a", out var rightGroup));
@@ -894,12 +876,12 @@ namespace Fluorine
             Assert.Equal(1, right.Entries.Count);
         }
 
-        [Fact(DisplayName = "cs12.MS-22 A null previous counts as empty")]
-        public void Rule_12_MS_22_NullPreviousCountsAsEmpty() =>
+        [Fact(DisplayName = "cs12.42-04 A null previous counts as empty")]
+        public void Rule_12_42_04_NullPreviousCountsAsEmpty() =>
             NullPreviousCountsAsEmpty(false);
 
-        [Fact(DisplayName = "cs12.MS-22 A null previous counts as empty")]
-        public void Rule_12_MS_22_SortedNullPreviousCountsAsEmpty() =>
+        [Fact(DisplayName = "cs12.42-04 A null previous counts as empty")]
+        public void Rule_12_42_04_SortedNullPreviousCountsAsEmpty() =>
             NullPreviousCountsAsEmpty(true);
 
         static void NullPreviousCountsAsEmpty(bool sorted)
@@ -912,19 +894,17 @@ namespace Fluorine
             multi.Add("a", 2);
             multi.Add("b", 3);
             var diff = multi.Entries.Diff(null);
-            Assert.Equal(new[] { "Added:a", "Added:b" }, Kinds(diff));
+            Assert.Equal(new[] { "Added:a:1", "Added:a:2", "Added:b:3" }, Kinds(diff));
             Assert.Equal(Kinds(multi.Entries.Diff(empty)), Kinds(diff));
-            var a = diff.Single(change => change.Key == "a");
-            Assert.Equal(new[] { 1, 2 }, a.Value.OrderBy(x => x).ToArray());
-            Assert.Equal(new[] { 1, 2 }, a.Value.Diff(null).Select(change => change.Item).OrderBy(x => x).ToArray());
+            Assert.Equal(new[] { "Removed:a:1", "Removed:a:2", "Removed:b:3" }, Kinds(empty.Diff(multi.Entries)));
         }
 
-        [Fact(DisplayName = "cs12.MS-23 Entries stays the same until a change")]
-        public void Rule_12_MS_23_EntriesStaysTheSameUntilAChange() =>
+        [Fact(DisplayName = "cs12.45-01 Entries stays the same until a change")]
+        public void Rule_12_45_01_EntriesStaysTheSameUntilAChange() =>
             EntriesStaysTheSameUntilAChange(false);
 
-        [Fact(DisplayName = "cs12.MS-23 Entries stays the same until a change")]
-        public void Rule_12_MS_23_SortedEntriesStaysTheSameUntilAChange() =>
+        [Fact(DisplayName = "cs12.45-01 Entries stays the same until a change")]
+        public void Rule_12_45_01_SortedEntriesStaysTheSameUntilAChange() =>
             EntriesStaysTheSameUntilAChange(true);
 
         static void EntriesStaysTheSameUntilAChange(bool sorted)
@@ -938,7 +918,7 @@ namespace Fluorine
             Assert.False(multi.Remove("z"));
             Assert.False(multi.Remove("z", 1));
             Assert.False(multi.Set(Start));
-            Assert.False(multi.Apply(new DictChange<string, IReactiveSetVersion<int>>[0]));
+            Assert.False(multi.Apply(new MultiSetChange<string, int>[0]));
             Assert.Same(before, multi.Entries);
 
             Assert.True(multi.Add("a", 3));
@@ -949,12 +929,12 @@ namespace Fluorine
 
         // ---- Reads and triggers ----
 
-        [Fact(DisplayName = "cs12.MS-24 ContainsKey follows one key's presence")]
-        public void Rule_12_MS_24_ContainsKeyFollowsPresence() =>
+        [Fact(DisplayName = "cs12.44-02 ContainsKey follows one key's presence")]
+        public void Rule_12_44_02_ContainsKeyFollowsPresence() =>
             ContainsKeyFollowsPresence(false);
 
-        [Fact(DisplayName = "cs12.MS-24 ContainsKey follows one key's presence")]
-        public void Rule_12_MS_24_SortedContainsKeyFollowsPresence() =>
+        [Fact(DisplayName = "cs12.44-02 ContainsKey follows one key's presence")]
+        public void Rule_12_44_02_SortedContainsKeyFollowsPresence() =>
             ContainsKeyFollowsPresence(true);
 
         static void ContainsKeyFollowsPresence(bool sorted)
@@ -991,12 +971,12 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.MS-25 TryGetValues follows one key's group")]
-        public void Rule_12_MS_25_GroupReadersFollowTheirKey() =>
+        [Fact(DisplayName = "cs12.44-03 TryGetValues follows one key's group")]
+        public void Rule_12_44_03_GroupReadersFollowTheirKey() =>
             GroupReadersFollowTheirKey(false);
 
-        [Fact(DisplayName = "cs12.MS-25 TryGetValues follows one key's group")]
-        public void Rule_12_MS_25_SortedGroupReadersFollowTheirKey() =>
+        [Fact(DisplayName = "cs12.44-03 TryGetValues follows one key's group")]
+        public void Rule_12_44_03_SortedGroupReadersFollowTheirKey() =>
             GroupReadersFollowTheirKey(true);
 
         static void GroupReadersFollowTheirKey(bool sorted)
@@ -1065,12 +1045,12 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.MS-26 Whole-multiset reads rerun per change")]
-        public void Rule_12_MS_26_WholeReadsRerunPerChange() =>
+        [Fact(DisplayName = "cs12.44-04 Whole-multiset reads rerun per change")]
+        public void Rule_12_44_04_WholeReadsRerunPerChange() =>
             WholeReadsRerunPerChange(false);
 
-        [Fact(DisplayName = "cs12.MS-26 Whole-multiset reads rerun per change")]
-        public void Rule_12_MS_26_SortedWholeReadsRerunPerChange() =>
+        [Fact(DisplayName = "cs12.44-04 Whole-multiset reads rerun per change")]
+        public void Rule_12_44_04_SortedWholeReadsRerunPerChange() =>
             WholeReadsRerunPerChange(true);
 
         static void WholeReadsRerunPerChange(bool sorted)
@@ -1115,12 +1095,12 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.MS-27 Concurrent writes lose nothing")]
-        public void Rule_12_MS_27_ConcurrentWritesLoseNothing() =>
+        [Fact(DisplayName = "cs12.38-02 Concurrent writes lose nothing")]
+        public void Rule_12_38_02_ConcurrentWritesLoseNothing() =>
             ConcurrentWritesLoseNothing(false);
 
-        [Fact(DisplayName = "cs12.MS-27 Concurrent writes lose nothing")]
-        public void Rule_12_MS_27_SortedConcurrentWritesLoseNothing() =>
+        [Fact(DisplayName = "cs12.38-02 Concurrent writes lose nothing")]
+        public void Rule_12_38_02_SortedConcurrentWritesLoseNothing() =>
             ConcurrentWritesLoseNothing(true);
 
         static void ConcurrentWritesLoseNothing(bool sorted)
@@ -1169,7 +1149,8 @@ namespace Fluorine
             Assert.Equal(0, refused);
             Assert.Equal(n, multi.KeyCount);
             Assert.Equal(n * 2, multi.Count);
-            Assert.Equal(n, multi.Entries.Count);
+            Assert.Equal(n, multi.Entries.KeyCount);
+            Assert.Equal(n * 2, multi.Entries.Count);
             for (var i = 0; i < n; i++)
             {
                 Assert.True(multi.Contains(i, 1));
@@ -1180,18 +1161,16 @@ namespace Fluorine
 
         // ---- Nulls ----
 
-        [Fact(DisplayName = "cs12.MS-28 A null key throws")]
-        public void Rule_12_MS_28_NullKeyThrows() =>
+        [Fact(DisplayName = "cs12.40-02 A null key throws")]
+        public void Rule_12_40_02_NullKeyThrows() =>
             NullKeyThrows(false);
 
-        [Fact(DisplayName = "cs12.MS-28 A null key throws")]
-        public void Rule_12_MS_28_SortedNullKeyThrows() =>
+        [Fact(DisplayName = "cs12.40-02 A null key throws")]
+        public void Rule_12_40_02_SortedNullKeyThrows() =>
             NullKeyThrows(true);
 
         static void NullKeyThrows(bool sorted)
         {
-            var groups = new Groups<int>();
-            var g1 = groups.Of(1);
             var multi = New(sorted, Start);
             var before = multi.Entries;
 
@@ -1204,21 +1183,20 @@ namespace Fluorine
             Assert.Throws<ArgumentNullException>(() =>
                 new ReactiveMultiSet<string, int>(new[] { P("x", 1), P((string)null, 1) }));
             Assert.Throws<ArgumentNullException>(() => multi.Set(new[] { P("x", 1), P((string)null, 1) }));
-            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Added(null, g1) }));
-            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Removed(null, g1) }));
-            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Updated(null, g1, g1) }));
-            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Added("x", g1), Added(null, g1) }));
+            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Added((string)null, 1) }));
+            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Removed((string)null, 1) }));
+            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Added("x", 1), Added((string)null, 1) }));
 
             Assert.Same(before, multi.Entries);
             Assert.Equal(new[] { "a:1", "a:2", "b:3" }, Pairs(multi));
         }
 
-        [Fact(DisplayName = "cs12.MS-29 A null value is a member")]
-        public void Rule_12_MS_29_NullValueIsAMember() =>
+        [Fact(DisplayName = "cs12.40-03 A null value is a member")]
+        public void Rule_12_40_03_NullValueIsAMember() =>
             NullValueIsAMember(false);
 
-        [Fact(DisplayName = "cs12.MS-29 A null value is a member")]
-        public void Rule_12_MS_29_SortedNullValueIsAMember() =>
+        [Fact(DisplayName = "cs12.40-03 A null value is a member")]
+        public void Rule_12_40_03_SortedNullValueIsAMember() =>
             NullValueIsAMember(true);
 
         static void NullValueIsAMember(bool sorted)
@@ -1248,12 +1226,12 @@ namespace Fluorine
             Assert.True(multi.Contains("b", null));
         }
 
-        [Fact(DisplayName = "cs12.MS-30 A null sequence throws")]
-        public void Rule_12_MS_30_NullSequenceThrows() =>
+        [Fact(DisplayName = "cs12.43-14 A null sequence throws")]
+        public void Rule_12_43_14_NullSequenceThrows() =>
             NullSequenceThrows(false);
 
-        [Fact(DisplayName = "cs12.MS-30 A null sequence throws")]
-        public void Rule_12_MS_30_SortedNullSequenceThrows() =>
+        [Fact(DisplayName = "cs12.43-14 A null sequence throws")]
+        public void Rule_12_43_14_SortedNullSequenceThrows() =>
             NullSequenceThrows(true);
 
         static void NullSequenceThrows(bool sorted)
@@ -1268,22 +1246,179 @@ namespace Fluorine
             Assert.Equal(new[] { "a:1", "a:2", "b:3" }, Pairs(multi));
         }
 
+        // ---- Pair Diff, pictures and strict Apply ----
+
+        [Fact(DisplayName = "cs12.42-05 Remove and re-add of a pair gives no Diff change")]
+        public void Rule_12_42_05_RemoveAndReAddGivesNoChange() =>
+            RemoveAndReAddGivesNoChange(false);
+
+        [Fact(DisplayName = "cs12.42-05 Remove and re-add of a pair gives no Diff change")]
+        public void Rule_12_42_05_SortedRemoveAndReAddGivesNoChange() =>
+            RemoveAndReAddGivesNoChange(true);
+
+        static void RemoveAndReAddGivesNoChange(bool sorted)
+        {
+            var multi = New(sorted, Start);
+            var before = multi.Entries;
+
+            Assert.True(multi.Remove("a", 1));
+            Assert.True(multi.Add("a", 1));
+            Assert.True(multi.Remove("b"));
+            Assert.True(multi.Add("b", 3));
+            Assert.True(multi.Add("c", 9));
+            Assert.True(multi.Remove("c", 9));
+            Assert.Empty(multi.Entries.Diff(before));
+            Assert.Empty(before.Diff(multi.Entries));
+
+            Assert.True(multi.Remove("a", 2));
+            Assert.True(multi.Add("a", 2));
+            Assert.True(multi.Add("a", 3));
+            Assert.Equal(new[] { "Added:a:3" }, Kinds(multi.Entries.Diff(before)));
+        }
+
+        [Fact(DisplayName = "cs12.41-01 A picture answers reads and records nothing")]
+        public void Rule_12_41_01_PictureReadsRecordNothing() =>
+            PictureReadsRecordNothing(false);
+
+        [Fact(DisplayName = "cs12.41-01 A picture answers reads and records nothing")]
+        public void Rule_12_41_01_SortedPictureReadsRecordNothing() =>
+            PictureReadsRecordNothing(true);
+
+        static void PictureReadsRecordNothing(bool sorted)
+        {
+            var scheduler = new ManualScheduler();
+            try
+            {
+                var multi = New(sorted, Start);
+                var picture = multi.Entries;
+                var reader = Watch(scheduler, () =>
+                {
+                    var unused = picture.Count + picture.KeyCount + picture.Keys.Count() + picture.Count();
+                    picture.ContainsKey("a");
+                    picture.Contains("a", 1);
+                    picture.TryGetValues("a", out var group);
+                });
+                scheduler.Pump();
+
+                multi.Add("a", 3);
+                multi.Remove("b");
+                multi.Clear();
+                scheduler.Pump();
+                Assert.Equal(1, reader.N);
+
+                Assert.Equal(3, picture.Count);
+                Assert.Equal(2, picture.KeyCount);
+                Assert.Equal(new[] { "a", "b" }, picture.Keys.OrderBy(x => x, StringComparer.Ordinal).ToArray());
+                Assert.True(picture.ContainsKey("b"));
+                Assert.True(picture.Contains("a", 2));
+                Assert.False(picture.Contains("a", 3));
+                Assert.False(picture.Contains("c", 1));
+                Assert.True(picture.TryGetValues("a", out var values));
+                Assert.Equal(new[] { 1, 2 }, values.OrderBy(x => x).ToArray());
+                Assert.False(picture.TryGetValues("c", out _));
+                Assert.Equal("a=1+2,b=3", Summary(picture));
+            }
+            finally
+            {
+                scheduler.Shutdown();
+            }
+        }
+
+        [Fact(DisplayName = "cs12.43-15 A failing Apply step undoes the earlier steps")]
+        public void Rule_12_43_15_ApplyIsAllOrNothing() =>
+            ApplyIsAllOrNothing(false);
+
+        [Fact(DisplayName = "cs12.43-15 A failing Apply step undoes the earlier steps")]
+        public void Rule_12_43_15_SortedApplyIsAllOrNothing() =>
+            ApplyIsAllOrNothing(true);
+
+        static void ApplyIsAllOrNothing(bool sorted)
+        {
+            var scheduler = new ManualScheduler();
+            try
+            {
+                var multi = New(sorted, Start);
+                var count = Watch(scheduler, () =>
+                {
+                    var unused = multi.Count;
+                });
+                scheduler.Pump();
+                var before = multi.Entries;
+
+                Assert.Throws<ReactiveException>(() => multi.Apply(new[]
+                {
+                    Removed("b", 3), Removed("a", 1), Added("c", 7), Added("a", 2)
+                }));
+                Assert.Throws<ReactiveException>(() => multi.Apply(new[]
+                {
+                    Added("c", 7), Removed("a", 2), Removed("z", 1)
+                }));
+                scheduler.Pump();
+                Assert.Equal(1, count.N);
+                Assert.Same(before, multi.Entries);
+                Assert.Equal(3, multi.Count);
+                Assert.Equal(2, multi.KeyCount);
+                Assert.Equal(new[] { "a:1", "a:2", "b:3" }, Pairs(multi));
+            }
+            finally
+            {
+                scheduler.Shutdown();
+            }
+        }
+
+
+        [Fact(DisplayName = "cs12.43-16 Apply of an Updated change throws")]
+        public void Rule_12_43_16_ApplyOfUpdatedThrows() =>
+            ApplyOfUpdatedThrows(false);
+
+        [Fact(DisplayName = "cs12.43-16 Apply of an Updated change throws")]
+        public void Rule_12_43_16_SortedApplyOfUpdatedThrows() =>
+            ApplyOfUpdatedThrows(true);
+
+        static void ApplyOfUpdatedThrows(bool sorted)
+        {
+            var scheduler = new ManualScheduler();
+            try
+            {
+                var multi = New(sorted, Start);
+                var entries = Watch(scheduler, () =>
+                {
+                    var unused = multi.Entries;
+                });
+                scheduler.Pump();
+                var before = multi.Entries;
+
+                var steps = new[]
+                {
+                    new[] { new MultiSetChange<string, int>(ChangeKind.Updated, "a", 1) },
+                    new[] { new MultiSetChange<string, int>(ChangeKind.Updated, "z", 9) },
+                    new[]
+                    {
+                        Removed("b", 3),
+                        new MultiSetChange<string, int>(ChangeKind.Updated, "a", 1),
+                        Added("c", 7)
+                    }
+                };
+                foreach (var step in steps)
+                {
+                    var ex = Assert.Throws<ReactiveException>(() => multi.Apply(step));
+                    Assert.Equal("Apply cannot use an Updated change.", ex.Message);
+                    Assert.Same(before, multi.Entries);
+                    Assert.Equal(new[] { "a:1", "a:2", "b:3" }, Pairs(multi));
+                }
+
+                scheduler.Pump();
+                Assert.Equal(1, entries.N);
+            }
+            finally
+            {
+                scheduler.Shutdown();
+            }
+        }
+
         sealed class Runs
         {
             public int N;
-        }
-
-        // Pictures of one group, all from one owner, so that two of them can be compared with Diff.
-        sealed class Groups<TValue>
-        {
-            readonly ReactiveMultiSet<string, TValue> _source = new ReactiveMultiSet<string, TValue>();
-
-            public IReactiveSetVersion<TValue> Of(params TValue[] values)
-            {
-                _source.Set(values.Select(value => new KeyValuePair<string, TValue>("g", value)));
-                _source.TryGetValues("g", out var group);
-                return group;
-            }
         }
 
         sealed class Id : IComparable<Id>

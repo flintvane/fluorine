@@ -2,11 +2,11 @@
 
 # 16. Reactive multisets
 
-`ReactiveMultiSet<TKey, TValue>` is a dictionary of sets. Each key holds a group of values. Use the multiset to add and remove pairs, and to look up a key or a pair. Use `Entries` for an immutable picture of the groups, keep that picture across reaction runs, and `Diff` it against a later picture.
+`ReactiveMultiSet<TKey, TValue>` holds a set of values for each key. Each key holds a group of values, and each key with one of its values is a pair. Use the multiset to add and remove pairs, and to look up a key or a pair. Use `Entries` for an immutable picture of the pairs, keep that picture across reaction runs, and `Diff` it against a later picture.
 
 ```csharp
 public ReactiveMultiSet<string, string> Tags = new ReactiveMultiSet<string, string>();
-public IReactiveDictionaryVersion<string, IReactiveSetVersion<string>> TagEntries => Tags.Entries;
+public IReactiveMultiSetVersion<string, string> TagEntries => Tags.Entries;
 ```
 
 `Tags` is where you call `Add`, `Remove`, `Clear`, `Set`, `ContainsKey`, `TryGetValues` and `Contains`. `TagEntries` (or any other read of `Entries`) is the picture you enumerate or pass to `Diff`.
@@ -94,7 +94,7 @@ reactor.Add(() =>
 });
 ```
 
-Inside a reaction, `TryGetValues` and `Contains` subscribe to that key's group. The reaction runs again when the key appears or disappears, and when the group under it changes. A different key does not rerun it.
+Inside a reaction, `TryGetValues` and `Contains` subscribe to that key's whole group. The reaction runs again when the key appears or disappears, and when any value under it changes, also a value other than the one `Contains` asked about. A different key does not rerun it.
 
 `TryGetValues` returns the current picture of the group, an `IReactiveSetVersion<TValue>`. Reads on a picture you already hold do not subscribe further.
 
@@ -110,80 +110,82 @@ reactor.Add(() =>
 
 `Entries` records a read on the multiset itself, then returns the current picture. The reaction runs again after any real change: an `Add` or `Remove` that returns true, a `Set` that returns true, a `Clear` that had something to drop, or an `Apply` that returns true.
 
-`Count` is the number of pairs. `KeyCount` is the number of keys. Both record the same kind of whole-multiset read. So does enumerating the multiset (`foreach (var pair in tags)`), and so does `Keys`.
+`Count` is the number of pairs. `KeyCount` is the number of keys. The picture has the same two counts. Both record the same kind of whole-multiset read. So does enumerating the multiset (`foreach (var pair in tags)`), and so does `Keys`.
 
 Outside a reaction, or inside `Reaction.Pause`, a read just reports the current picture and records no dependency ([Pausing](pausing.md)).
 
 ## Pictures: `Entries`
 
-Each successful change publishes a new `Entries` picture: an `IReactiveDictionaryVersion<TKey, IReactiveSetVersion<TValue>>`. The public surface of that picture is `Count`, `ContainsKey`, `TryGetValue`, the indexer, `Keys`, `Values`, enumeration of each key with its group, and `Diff`.
+Each successful change publishes a new `Entries` picture: an `IReactiveMultiSetVersion<TKey, TValue>`. The picture offers `Count` (pairs), `KeyCount`, `Keys`, `ContainsKey`, `Contains(key, value)`, `TryGetValues`, enumeration of its pairs, and `Diff`. `TryGetValues` on a picture gives the group of that key as an `IReactiveSetVersion<TValue>`. Reads on a picture record nothing.
 
 Hold a previous picture in a variable that lives across runs:
 
 ```csharp
 var tags = new ReactiveMultiSet<string, string>();
 var applied = new List<string>();
-IReactiveDictionaryVersion<string, IReactiveSetVersion<string>> seen = null;
+IReactiveMultiSetVersion<string, string> seen = null;
 
 reactor.Add(() =>
 {
     var current = tags.Entries;
     foreach (var change in current.Diff(seen))
-    {
-        applied.Add(change.Kind + ":" + change.Key);
-        if (change.Kind == ChangeKind.Updated)
-        {
-            foreach (var inner in change.Value.Diff(change.PreviousValue))
-                applied.Add("  " + inner.Kind + ":" + inner.Item);
-        }
-    }
+        applied.Add(change.Kind + ":" + change.Key + ":" + change.Value);
     seen = current;
 });
 ```
 
-`Diff` compares two pictures of the same multiset and returns the net `Added`, `Removed` and `Updated` keys as a `DictChange<TKey, IReactiveSetVersion<TValue>>[]`. `previous` is a picture of the same collection; a null `previous` counts as empty; a picture of another collection throws `ReactiveException`. It does not mark either picture as seen; storing `seen = current` is what remembers the picture you applied.
+`Diff` compares two pictures of the same multiset and returns the net pairs that were `Added` or `Removed`, as a `MultiSetChange<TKey, TValue>[]`. Each change has `Kind`, `Key` and `Value`. A pair that was removed and added again between the two pictures is no change. When a value is replaced by an equal value that is another instance, `Diff` reports the old instance as `Removed` and the new one as `Added`. A null `previous` counts as empty; a picture of another multiset throws `ReactiveException`. `Diff` does not mark either picture as seen; storing `seen = current` is what remembers the picture you applied.
 
-For an `Updated` key, `Value` is the new group and `PreviousValue` is the group you kept. `Value.Diff(PreviousValue)` is the change inside that group: the `Added`, `Removed` and `Updated` values.
-
-When keys are sorted, `Entries` and `Diff` yield keys in comparer order. When values are sorted, each group enumerates and `Diff`s in comparer order.
+When keys are sorted, `Keys`, enumeration and `Diff` yield keys in comparer order. When values are sorted, the values of each key come in comparer order.
 
 Writes that happen before the reaction next runs are coalesced into one run ([When reactions run](when-reactions-run.md)). `Diff(seen)` then reports the net change since the last stored picture.
 
 ## Apply
 
-`Apply` takes a sequence of those dictionary changes, such as a `Diff`, and runs them as a recipe on this multiset. `Added` adds the key and the values in its group, `Removed` removes the values in the given group, and `Updated` applies the `Diff` of the new group against `PreviousValue`. Each step uses this multiset's comparers, whatever multiset the changes came from. The `Removed` steps run first, then the `Added` steps, then the `Updated` steps. A `Removed` or `Updated` of an absent key, an `Added` of a present key, or a value step that does not fit the group, throws `ReactiveException` and leaves the multiset unchanged.
+`Apply` takes a sequence of `MultiSetChange<TKey, TValue>`, such as a `Diff`, and runs it as a recipe on this multiset: `Added` adds the pair and `Removed` removes it. Each step uses this multiset's comparers, whatever multiset the changes came from. The `Removed` steps run first, then the `Added` steps. A `Removed` of an absent pair, an `Added` of a present pair, or a change of kind `Updated`, throws `ReactiveException` and leaves the multiset unchanged. A key leaves with its last value.
 
-`Apply` publishes one new picture when the contents change, and returns true in that case. It records no read. A null sequence or a null key throws `ArgumentNullException`.
+`Apply` publishes one new picture when the contents change, and returns true in that case; a recipe with no net change returns false. It records no read. A null sequence or a null key throws `ArgumentNullException`.
 
 ```csharp
 var live = new ReactiveMultiSet<string, string>();
 var mirror = new ReactiveMultiSet<string, string>(keysSorted: true, valuesSorted: true);
-IReactiveDictionaryVersion<string, IReactiveSetVersion<string>> seen = live.Entries;
+IReactiveMultiSetVersion<string, string> seen = live.Entries;
 
 live.Add("maths", "Ada");
 live.Add("maths", "Bea");
 var current = live.Entries;
 mirror.Apply(current.Diff(seen));
 seen = current;
+
+mirror.Apply(new[]
+{
+    new MultiSetChange<string, string>(ChangeKind.Removed, "maths", "Bea"),
+    new MultiSetChange<string, string>(ChangeKind.Added, "physics", "Bea")
+});
 ```
 
 `Apply` can be called from any thread.
 
 ## Pictures as interfaces
 
-`Entries` is an `IReactiveDictionaryVersion<TKey, IReactiveSetVersion<TValue>>`. Each group is an `IReactiveSetVersion<TValue>`. A method that takes those interfaces works with the pictures of any `ReactiveMultiSet<TKey, TValue>`, hashed or sorted:
+`Entries` is an `IReactiveMultiSetVersion<TKey, TValue>`. A method that takes that interface works with the pictures of any `ReactiveMultiSet<TKey, TValue>`, hashed or sorted:
 
 ```csharp
 static void ReportNew(
-    IReactiveDictionaryVersion<string, IReactiveSetVersion<string>> current,
-    IReactiveDictionaryVersion<string, IReactiveSetVersion<string>> seen,
+    IReactiveMultiSetVersion<string, string> current,
+    IReactiveMultiSetVersion<string, string> seen,
     List<string> applied)
 {
     foreach (var change in current.Diff(seen))
-        applied.Add(change.Kind + ":" + change.Key);
+        applied.Add(change.Kind + ":" + change.Key + ":" + change.Value);
 }
 ```
 
 The `Diff` is between two pictures of the same multiset.
+
+
+---
+
+*A pair is present or absent, and a key leaves with its last value (cs 12.38). Matching of keys and of values follows cs 12.39. `ContainsKey` follows cs 12.44 and 12.8; `TryGetValues` and `Contains` record a read on the key's whole group (cs 12.44). Whole-multiset reads and `Entries` follow cs 12.44 and 12.10; writing, including `Set` and `Apply`, follows cs 12.43; pictures and `Diff` follow cs 12.41–12.42 and 12.45. Queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Reactive sorted dictionaries](reactive-sorted-dictionaries.md) · [Topics](../index.md) · [Reactive arrays →](reactive-arrays.md)

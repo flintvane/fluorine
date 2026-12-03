@@ -25,7 +25,7 @@ Format, within each section: `N. [Title](topics/slug.md): description`
 13. [Reactive dictionaries](topics/reactive-dictionaries.md): `ReactiveDictionary<TKey, TValue>` for add, replace and remove; `Entries` is the `Version` you enumerate and `Diff`.
 14. [Reactive sorted sets](topics/reactive-sorted-sets.md): `ReactiveSortedSet<T>` for an ordered set; `Values` enumerates and `Diff` reports changes in comparer order.
 15. [Reactive sorted dictionaries](topics/reactive-sorted-dictionaries.md): `ReactiveSortedDictionary<TKey, TValue>` for an ordered map; `Entries` enumerates and `Diff` reports changes in comparer order.
-16. [Reactive multisets](topics/reactive-multisets.md): `ReactiveMultiSet<TKey, TValue>` for a dictionary of sets; `Entries` is the picture you `Diff`, and each key holds a group of values.
+16. [Reactive multisets](topics/reactive-multisets.md): `ReactiveMultiSet<TKey, TValue>` for a set of values per key; `Entries` is the picture of its pairs that you `Diff`.
 17. [Reactive arrays](topics/reactive-arrays.md): `ReactiveArray<T>` for a fixed row of slots; the indexer watches one slot, and `Version` diffs by index.
 18. [Reactive lists](topics/reactive-lists.md): `ReactiveList<T>` for insert, delete and presence; a position watch follows the index, and `Contains` follows whether a value occurs.
 19. [Reactive queues](topics/reactive-queues.md): `ReactiveQueue<T>` for a first-in, first-out queue; `Pop` and `TryPop` follow the head, and `Push` adds at the tail.

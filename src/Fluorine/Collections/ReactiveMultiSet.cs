@@ -5,13 +5,9 @@ using System.Collections.Generic;
 namespace Fluorine
 {
     /// <summary>
-    /// A dictionary of sets, published as the dictionary's own pictures.
-    /// Each key holds an <see cref="IReactiveSetVersion{T}"/>.
-    /// <see cref="Entries"/> is that dictionary picture: compare two with
-    /// <see cref="IReactiveDictionaryVersion{TKey,TValue}.Diff"/>.
-    /// For an <see cref="ChangeKind.Updated"/> key, the new group and the previous
-    /// group share this multiset as their owner, so the group
-    /// <see cref="IReactiveSetVersion{T}.Diff"/> is the pair change.
+    /// A set of values for each key, published as immutable pictures.
+    /// <see cref="Entries"/> is the picture: compare two with
+    /// <see cref="IReactiveMultiSetVersion{TKey,TValue}.Diff"/>, pair by pair.
     /// <see cref="ContainsKey"/> subscribes to that key's presence.
     /// <see cref="TryGetValues"/> and <see cref="Contains"/> subscribe to that key's group.
     /// <see cref="Count"/> is the number of pairs. <see cref="KeyCount"/> is the number of keys.
@@ -20,20 +16,22 @@ namespace Fluorine
     /// A hash must stay stable while that key or value is present.
     /// A sorted comparison must stay stable in the same way. A null key is rejected.
     /// An equal value already stored under that key is left in place.
+    /// A key leaves with its last value.
     /// </summary>
     public sealed class ReactiveMultiSet<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TValue>>
     {
-        static readonly bool KeyCanBeNull = default(TKey) == null;
+        private static readonly bool KeyCanBeNull = default(TKey) == null;
 
-        readonly bool _keysSorted;
-        readonly bool _valuesSorted;
-        readonly IEqualityComparer<TKey> _keyEquality;
-        readonly IComparer<TKey> _keyOrder;
-        readonly IEqualityComparer<TValue> _valueEquality;
-        readonly IComparer<TValue> _valueOrder;
-        readonly IReactiveSetVersion<TValue> _empty;
-        readonly IReactiveDictionary<TKey, IReactiveSetVersion<TValue>> _map;
-        int _count;
+        private readonly bool _keysSorted;
+        private readonly bool _valuesSorted;
+        private readonly IEqualityComparer<TKey> _keyEquality;
+        private readonly IComparer<TKey> _keyOrder;
+        private readonly IEqualityComparer<TValue> _valueEquality;
+        private readonly IComparer<TValue> _valueOrder;
+        private readonly IReactiveSetVersion<TValue> _empty;
+        private readonly IReactiveDictionary<TKey, IReactiveSetVersion<TValue>> _map;
+        private int _count;
+        private Version _version;
 
         public ReactiveMultiSet(
             bool keysSorted = false,
@@ -58,7 +56,7 @@ namespace Fluorine
         {
         }
 
-        ReactiveMultiSet(
+        private ReactiveMultiSet(
             IEnumerable<KeyValuePair<TKey, TValue>> items,
             bool keysSorted,
             bool valuesSorted,
@@ -94,6 +92,8 @@ namespace Fluorine
             }
 
             _map = CreateMap(seed);
+            using (Reaction.Pause())
+                _version = new Version(_map.Entries, _count, this);
         }
 
         public bool KeysSorted => _keysSorted;
@@ -118,10 +118,22 @@ namespace Fluorine
         public int KeyCount => _map.Count;
 
         /// <summary>
-        /// The current dictionary picture. A whole-multiset read.
+        /// The current picture. A whole-multiset read.
         /// The same published picture is the same instance.
         /// </summary>
-        public IReactiveDictionaryVersion<TKey, IReactiveSetVersion<TValue>> Entries => _map.Entries;
+        public IReactiveMultiSetVersion<TKey, TValue> Entries
+        {
+            get
+            {
+                lock (_map)
+                {
+                    var groups = _map.Entries;
+                    if (!ReferenceEquals(_version.Groups, groups))
+                        _version = new Version(groups, _count, this);
+                    return _version;
+                }
+            }
+        }
 
         /// <summary>The keys of <see cref="Entries"/>, in key order when <see cref="KeysSorted"/> is set.</summary>
         public IEnumerable<TKey> Keys => Entries.Keys;
@@ -220,59 +232,83 @@ namespace Fluorine
             var incoming = Group(items);
             lock (_map)
             {
-                var current = Copy();
-                var final = NewMap();
-                foreach (var entry in current.Entries)
+                var touched = NewMap();
+                using (Reaction.Pause())
                 {
-                    if (!incoming.TryGetValue(entry.Key, out var desired))
-                        continue;
-                    incoming.Remove(entry.Key);
-                    final.Set(entry.Key, Align(entry.Value, desired));
+                    foreach (var entry in _map.Entries)
+                    {
+                        if (incoming.TryGetValue(entry.Key, out var desired))
+                        {
+                            incoming.Remove(entry.Key);
+                            touched.Set(entry.Key, Align(entry.Value, desired));
+                        }
+                        else
+                        {
+                            touched.Set(entry.Key, _empty);
+                        }
+                    }
                 }
 
                 foreach (var entry in incoming.Entries)
-                    final.Set(entry.Key, entry.Value);
-                return Publish(current, final);
+                    touched.Set(entry.Key, entry.Value);
+                return Commit(touched);
             }
         }
 
         /// <summary>
-        /// Replays a dictionary <see cref="IReactiveDictionaryVersion{TKey,TValue}.Diff"/>
-        /// as one picture. <see cref="ChangeKind.Removed"/> runs first, then
-        /// <see cref="ChangeKind.Added"/>, then <see cref="ChangeKind.Updated"/>.
-        /// Groups are rebuilt with this multiset's comparisons.
-        /// A step that does not fit throws <see cref="ReactiveException"/> and leaves
+        /// Executes <paramref name="changes"/>, such as a <see cref="IReactiveMultiSetVersion{TKey,TValue}.Diff"/>,
+        /// as one picture. <see cref="ChangeKind.Removed"/> runs first, then <see cref="ChangeKind.Added"/>,
+        /// with this multiset's comparisons. Removing an absent pair, adding a present one, or a change
+        /// of kind <see cref="ChangeKind.Updated"/>, throws <see cref="ReactiveException"/> and leaves
         /// the multiset unchanged. Records no read.
         /// </summary>
-        public bool Apply(IEnumerable<DictChange<TKey, IReactiveSetVersion<TValue>>> changes)
+        public bool Apply(IEnumerable<MultiSetChange<TKey, TValue>> changes)
         {
             if (changes == null)
                 throw new ArgumentNullException(nameof(changes));
-            var recipe = new List<DictChange<TKey, IReactiveSetVersion<TValue>>>(changes);
+            var recipe = new List<MultiSetChange<TKey, TValue>>(changes);
             foreach (var change in recipe)
                 RequireKey(change.Key);
+            foreach (var change in recipe)
+            {
+                if (change.Kind == ChangeKind.Updated)
+                    throw new ReactiveException("Apply cannot use an Updated change.");
+            }
 
             lock (_map)
             {
-                var current = Copy();
-                var final = current.Branch();
-                ApplyRecipe(final, recipe);
-                return Publish(current, final);
+                var touched = NewMap();
+                foreach (var change in recipe)
+                {
+                    if (change.Kind != ChangeKind.Removed)
+                        continue;
+                    var group = Current(touched, change.Key);
+                    var next = RemoveValue(group, change.Value);
+                    if (ReferenceEquals(next, group))
+                        throw new ReactiveException("Apply cannot remove a pair that is not in the multiset.");
+                    touched.Set(change.Key, next);
+                }
+
+                foreach (var change in recipe)
+                {
+                    if (change.Kind != ChangeKind.Added)
+                        continue;
+                    var group = Current(touched, change.Key);
+                    var next = AddValue(group, change.Value);
+                    if (ReferenceEquals(next, group))
+                        throw new ReactiveException("Apply cannot add a pair that is already in the multiset.");
+                    touched.Set(change.Key, next);
+                }
+
+                return Commit(touched);
             }
         }
 
-        public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
-        {
-            foreach (var entry in Entries)
-            {
-                foreach (var value in entry.Value)
-                    yield return new KeyValuePair<TKey, TValue>(entry.Key, value);
-            }
-        }
+        public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => Entries.GetEnumerator();
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-        IReactiveDictionary<TKey, IReactiveSetVersion<TValue>> CreateMap(
+        private IReactiveDictionary<TKey, IReactiveSetVersion<TValue>> CreateMap(
             List<KeyValuePair<TKey, IReactiveSetVersion<TValue>>> seed)
         {
             if (_keysSorted)
@@ -293,137 +329,55 @@ namespace Fluorine
                 return _map.TryGetValue(key, out group);
         }
 
-        bool Publish(KeyMap current, KeyMap final)
+        // Caller holds the lock.
+        private IReactiveSetVersion<TValue> Current(KeyMap touched, TKey key)
         {
-            var changes = DiffMaps(current, final);
+            if (touched.TryGetValue(key, out var group))
+                return group;
+            if (TryPeek(key, out group))
+                return group;
+            return _empty;
+        }
+
+        // Caller holds the lock. Publishes the touched groups as one picture,
+        // leaving out groups whose contents did not change.
+        private bool Commit(KeyMap touched)
+        {
+            var changes = new List<DictChange<TKey, IReactiveSetVersion<TValue>>>();
+            var count = _count;
+            foreach (var entry in touched.Entries)
+            {
+                var next = entry.Value;
+                if (!TryPeek(entry.Key, out var stored))
+                {
+                    if (next.Count == 0)
+                        continue;
+                    changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
+                        ChangeKind.Added, entry.Key, next, default));
+                    count += next.Count;
+                }
+                else if (next.Count == 0)
+                {
+                    changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
+                        ChangeKind.Removed, entry.Key, stored, default));
+                    count -= stored.Count;
+                }
+                else if (next.Diff(stored).Length != 0)
+                {
+                    changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
+                        ChangeKind.Updated, entry.Key, next, stored));
+                    count += next.Count - stored.Count;
+                }
+            }
+
             if (changes.Count == 0)
                 return false;
-            var total = 0;
-            foreach (var entry in final.Entries)
-                total += entry.Value.Count;
-            _count = total;
+            _count = count;
             _map.Apply(changes);
             return true;
         }
 
-        List<DictChange<TKey, IReactiveSetVersion<TValue>>> DiffMaps(KeyMap current, KeyMap final)
-        {
-            var changes = new List<DictChange<TKey, IReactiveSetVersion<TValue>>>();
-            foreach (var entry in current.Entries)
-            {
-                if (!final.TryGetValue(entry.Key, out var next))
-                    changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
-                        ChangeKind.Removed, entry.Key, entry.Value, default));
-                else if (!ReferenceEquals(next, entry.Value))
-                    changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
-                        ChangeKind.Updated, entry.Key, next, entry.Value));
-            }
-
-            foreach (var entry in final.Entries)
-            {
-                if (!current.Contains(entry.Key))
-                    changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
-                        ChangeKind.Added, entry.Key, entry.Value, default));
-            }
-
-            return changes;
-        }
-
-        void ApplyRecipe(KeyMap final, List<DictChange<TKey, IReactiveSetVersion<TValue>>> recipe)
-        {
-            foreach (var change in recipe)
-            {
-                if (change.Kind != ChangeKind.Removed)
-                    continue;
-                RequireGroup(change.Value);
-                if (!final.TryGetValue(change.Key, out var group))
-                    throw new ReactiveException("Apply cannot remove a key that is not in the multiset.");
-                foreach (var value in change.Value)
-                {
-                    var next = RemoveValue(group, value);
-                    if (ReferenceEquals(next, group))
-                        throw new ReactiveException("Apply cannot remove a value that is not in the multiset.");
-                    group = next;
-                }
-
-                if (group.Count == 0)
-                    final.Remove(change.Key);
-                else
-                    final.Set(change.Key, group);
-            }
-
-            foreach (var change in recipe)
-            {
-                if (change.Kind != ChangeKind.Added)
-                    continue;
-                RequireGroup(change.Value);
-                if (final.Contains(change.Key))
-                    throw new ReactiveException("Apply cannot add a key that is already in the multiset.");
-                var group = _empty;
-                foreach (var value in change.Value)
-                    group = AddValue(group, value);
-                if (group.Count > 0)
-                    final.Set(change.Key, group);
-            }
-
-            foreach (var change in recipe)
-            {
-                if (change.Kind != ChangeKind.Updated)
-                    continue;
-                RequireGroup(change.Value);
-                RequireGroup(change.PreviousValue);
-                if (!final.TryGetValue(change.Key, out var group))
-                    throw new ReactiveException("Apply cannot update a key that is not in the multiset.");
-                var inner = change.Value.Diff(change.PreviousValue);
-                foreach (var step in inner)
-                {
-                    if (step.Kind != ChangeKind.Removed)
-                        continue;
-                    var next = RemoveValue(group, step.Item);
-                    if (ReferenceEquals(next, group))
-                        throw new ReactiveException("Apply cannot remove a value that is not in the multiset.");
-                    group = next;
-                }
-
-                foreach (var step in inner)
-                {
-                    if (step.Kind != ChangeKind.Added)
-                        continue;
-                    var next = AddValue(group, step.Item);
-                    if (ReferenceEquals(next, group))
-                        throw new ReactiveException("Apply cannot add a value that is already in the multiset.");
-                    group = next;
-                }
-
-                foreach (var step in inner)
-                {
-                    if (step.Kind != ChangeKind.Updated)
-                        continue;
-                    if (!group.Contains(step.Item))
-                        throw new ReactiveException("Apply cannot update a value that is not in the multiset.");
-                    group = ReplaceValue(group, step.Item);
-                }
-
-                if (group.Count == 0)
-                    final.Remove(change.Key);
-                else
-                    final.Set(change.Key, group);
-            }
-        }
-
-        KeyMap Copy()
-        {
-            var map = NewMap();
-            using (Reaction.Pause())
-            {
-                foreach (var entry in _map.Entries)
-                    map.Set(entry.Key, entry.Value);
-            }
-
-            return map;
-        }
-
-        KeyMap Group(IEnumerable<KeyValuePair<TKey, TValue>> items)
+        private KeyMap Group(IEnumerable<KeyValuePair<TKey, TValue>> items)
         {
             var map = NewMap();
             foreach (var item in items)
@@ -437,9 +391,9 @@ namespace Fluorine
             return map;
         }
 
-        KeyMap NewMap() => new KeyMap(_keysSorted, _keyEquality, _keyOrder);
+        private KeyMap NewMap() => new KeyMap(_keysSorted, _keyEquality, _keyOrder);
 
-        IReactiveSetVersion<TValue> Align(IReactiveSetVersion<TValue> stored, IReactiveSetVersion<TValue> desired)
+        private IReactiveSetVersion<TValue> Align(IReactiveSetVersion<TValue> stored, IReactiveSetVersion<TValue> desired)
         {
             var next = stored;
             foreach (var old in stored)
@@ -453,52 +407,118 @@ namespace Fluorine
             return next;
         }
 
-        IReactiveSetVersion<TValue> AddValue(IReactiveSetVersion<TValue> group, TValue value)
+        private IReactiveSetVersion<TValue> AddValue(IReactiveSetVersion<TValue> group, TValue value)
         {
             if (_valuesSorted)
                 return ((ReactiveSortedSet<TValue>.Version)group).Added(value);
             return ((ReactiveSet<TValue>.Version)group).Added(value);
         }
 
-        IReactiveSetVersion<TValue> RemoveValue(IReactiveSetVersion<TValue> group, TValue value)
+        private IReactiveSetVersion<TValue> RemoveValue(IReactiveSetVersion<TValue> group, TValue value)
         {
             if (_valuesSorted)
                 return ((ReactiveSortedSet<TValue>.Version)group).Removed(value);
             return ((ReactiveSet<TValue>.Version)group).Removed(value);
         }
 
-        IReactiveSetVersion<TValue> ReplaceValue(IReactiveSetVersion<TValue> group, TValue value)
-        {
-            if (_valuesSorted)
-                return ((ReactiveSortedSet<TValue>.Version)group).Replaced(value);
-            return ((ReactiveSet<TValue>.Version)group).Replaced(value);
-        }
-
-        static void RequireKey(TKey key)
+        private static void RequireKey(TKey key)
         {
             if (KeyCanBeNull && key == null)
                 throw new ArgumentNullException(nameof(key));
         }
 
-        static void RequireGroup(IReactiveSetVersion<TValue> group)
+        /// <summary>
+        /// One published picture of a <see cref="ReactiveMultiSet{TKey,TValue}"/>.
+        /// Reads on it record nothing.
+        /// </summary>
+        public sealed class Version : IReactiveMultiSetVersion<TKey, TValue>
         {
-            if (group == null)
-                throw new ReactiveException("Apply cannot use a change that has no group.");
+            private readonly ReactiveMultiSet<TKey, TValue> _owner;
+
+            internal Version(
+                IReactiveDictionaryVersion<TKey, IReactiveSetVersion<TValue>> groups,
+                int count,
+                ReactiveMultiSet<TKey, TValue> owner)
+            {
+                Groups = groups;
+                Count = count;
+                _owner = owner;
+            }
+
+            internal IReactiveDictionaryVersion<TKey, IReactiveSetVersion<TValue>> Groups { get; }
+
+            public int Count { get; }
+
+            public int KeyCount => Groups.Count;
+
+            public IEnumerable<TKey> Keys => Groups.Keys;
+
+            public bool ContainsKey(TKey key) => Groups.ContainsKey(key);
+
+            public bool Contains(TKey key, TValue value)
+            {
+                if (!Groups.TryGetValue(key, out var group))
+                    return false;
+                return group.Contains(value);
+            }
+
+            public bool TryGetValues(TKey key, out IReactiveSetVersion<TValue> values) =>
+                Groups.TryGetValue(key, out values);
+
+            public MultiSetChange<TKey, TValue>[] Diff(IReactiveMultiSetVersion<TKey, TValue> previous)
+            {
+                var older = previous as Version;
+                if (previous != null && (older == null || !ReferenceEquals(older._owner, _owner)))
+                    throw new ReactiveException("Versions can only be compared if they come from the same multiset.");
+                var changes = new List<MultiSetChange<TKey, TValue>>();
+                foreach (var change in Groups.Diff(older?.Groups))
+                {
+                    if (change.Kind == ChangeKind.Updated)
+                    {
+                        foreach (var step in change.Value.Diff(change.PreviousValue))
+                        {
+                            if (step.Kind == ChangeKind.Updated)
+                            {
+                                changes.Add(new MultiSetChange<TKey, TValue>(ChangeKind.Removed, change.Key, step.Previous));
+                                changes.Add(new MultiSetChange<TKey, TValue>(ChangeKind.Added, change.Key, step.Item));
+                            }
+                            else
+                            {
+                                changes.Add(new MultiSetChange<TKey, TValue>(step.Kind, change.Key, step.Item));
+                            }
+                        }
+                    }
+                    else
+                    {
+                        foreach (var value in change.Value)
+                            changes.Add(new MultiSetChange<TKey, TValue>(change.Kind, change.Key, value));
+                    }
+                }
+
+                return changes.Count == 0 ? [] : [.. changes];
+            }
+
+            public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
+            {
+                foreach (var entry in Groups)
+                {
+                    foreach (var value in entry.Value)
+                        yield return new KeyValuePair<TKey, TValue>(entry.Key, value);
+                }
+            }
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
-        sealed class KeyMap
+        private sealed class KeyMap
         {
-            readonly bool _sorted;
-            readonly IEqualityComparer<TKey> _equality;
-            readonly IComparer<TKey> _order;
-            readonly Dictionary<TKey, IReactiveSetVersion<TValue>> _hash;
-            readonly SortedDictionary<TKey, IReactiveSetVersion<TValue>> _sortedMap;
+            private readonly bool _sorted;
+            private readonly Dictionary<TKey, IReactiveSetVersion<TValue>> _hash;
+            private readonly SortedDictionary<TKey, IReactiveSetVersion<TValue>> _sortedMap;
 
             public KeyMap(bool sorted, IEqualityComparer<TKey> equality, IComparer<TKey> order)
             {
                 _sorted = sorted;
-                _equality = equality;
-                _order = order;
                 if (sorted)
                     _sortedMap = new SortedDictionary<TKey, IReactiveSetVersion<TValue>>(order);
                 else
@@ -514,16 +534,6 @@ namespace Fluorine
                     return _hash;
                 }
             }
-
-            public KeyMap Branch()
-            {
-                var copy = new KeyMap(_sorted, _equality, _order);
-                foreach (var entry in Entries)
-                    copy.Set(entry.Key, entry.Value);
-                return copy;
-            }
-
-            public bool Contains(TKey key) => TryGetValue(key, out _);
 
             public bool TryGetValue(TKey key, out IReactiveSetVersion<TValue> value)
             {
