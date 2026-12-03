@@ -15,7 +15,7 @@ namespace Fluorine
     /// A key's hash code must stay stable while the key is present.
     /// A null key is rejected.
     /// </summary>
-    public sealed class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<KeyValuePair<TKey, TValue>>
+    public sealed class ReactiveDictionary<TKey, TValue> : Register, IReactiveDictionary<TKey, TValue>
     {
         const string MissingKeyMessage = "The given key was not present in the dictionary.";
         static readonly bool KeyCanBeNull = default(TKey) == null;
@@ -59,6 +59,8 @@ namespace Fluorine
         }
 
         public IEqualityComparer<TKey> Comparer => _comparer;
+
+        IReactiveDictionaryVersion<TKey, TValue> IReactiveDictionary<TKey, TValue>.Entries => Entries;
 
         public Version Entries
         {
@@ -449,7 +451,7 @@ namespace Fluorine
         /// One published picture of the dictionary. Diff compares two pictures.
         /// It does not mark either of them as seen.
         /// </summary>
-        public sealed class Version : IEnumerable<KeyValuePair<TKey, TValue>>
+        public sealed class Version : IReactiveDictionaryVersion<TKey, TValue>
         {
             readonly IEqualityComparer<TKey> _comparer;
             readonly Node _root;
@@ -498,6 +500,14 @@ namespace Fluorine
                 }
 
                 return _root.TryGet(_comparer.GetHashCode(key), key, 0, _comparer, out value);
+            }
+
+            DictChange<TKey, TValue>[] IReactiveDictionaryVersion<TKey, TValue>.Diff(IReactiveDictionaryVersion<TKey, TValue> previous)
+            {
+                var older = previous as Version;
+                if (previous != null && older == null)
+                    throw new ReactiveException("Versions can only be compared if they come from the same dictionary.");
+                return Diff(older);
             }
 
             public DictChange<TKey,TValue>[] Diff(Version previous)

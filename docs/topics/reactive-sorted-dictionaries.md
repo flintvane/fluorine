@@ -15,7 +15,7 @@ public ReactiveSortedDictionary<string, int>.Version ScoreEntries => Scores.Entr
 
 `Scores` is where you call `Add`, `SetValue`, `Remove`, `Clear`, `ContainsKey` and `TryGetValue`. `ScoreEntries` (or any other read of `Entries`) is the picture you enumerate or pass to `Diff`.
 
-`ReactiveSortedDictionary<TKey, TValue>` derives from `Register` and implements `IEnumerable<KeyValuePair<TKey, TValue>>`. Creating one does not need a scheduler.
+`ReactiveSortedDictionary<TKey, TValue>` derives from `Register` and implements `IReactiveDictionary<TKey, TValue>`. Creating one does not need a scheduler. A method that takes that interface works with this dictionary or a `ReactiveDictionary<TKey, TValue>` ([`IReactiveDictionary<TKey, TValue>`](reactive-dictionaries.md#ireactivedictionarytkey-tvalue)).
 
 ## Creating a dictionary
 
@@ -112,7 +112,7 @@ Outside a reaction, or inside `Reaction.Pause`, a read just reports the current 
 Each successful change publishes a new `Version`. Unchanged structure is shared with the picture it was built from. A version does not point back at the older one, so a picture nobody holds can be collected. The public surface of a picture is:
 
 ```csharp
-public sealed class Version : IEnumerable<KeyValuePair<TKey, TValue>>
+public sealed class Version : IReactiveDictionaryVersion<TKey, TValue>
 {
     public int Count { get; }
     public bool ContainsKey(TKey key);
@@ -166,6 +166,6 @@ There is no separate "key appeared", "key disappeared" or "value changed" event.
 
 ---
 
-*Key and value reads follow register recording (§7.1, cs 12.8–12.11); versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; construction follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Key and value reads follow register recording (§7.1, cs 12.8–12.11); writing follows cs 12.5; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `IReactiveDictionary<TKey, TValue>` follows cs 12.1; construction follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Reactive sorted sets](reactive-sorted-sets.md) · [Topics](../index.md) · [Reactive arrays →](reactive-arrays.md)

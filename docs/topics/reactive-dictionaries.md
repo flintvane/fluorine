@@ -13,7 +13,7 @@ public ReactiveDictionary<string, int>.Version ScoreEntries => Scores.Entries;
 
 `Scores` is where you call `Add`, `SetValue`, `Remove`, `Clear`, `ContainsKey` and `TryGetValue`. `ScoreEntries` (or any other read of `Entries`) is the picture you enumerate or pass to `Diff`.
 
-`ReactiveDictionary<TKey, TValue>` derives from `Register` and implements `IEnumerable<KeyValuePair<TKey, TValue>>`. Creating one does not need a scheduler.
+`ReactiveDictionary<TKey, TValue>` derives from `Register` and implements `IReactiveDictionary<TKey, TValue>`. Creating one does not need a scheduler.
 
 ## Creating a dictionary
 
@@ -108,7 +108,7 @@ Outside a reaction, or inside `Reaction.Pause`, a read just reports the current 
 Each successful change publishes a new `Version`. Unchanged structure is shared with the picture it was built from. A version does not point back at the older one, so a picture nobody holds can be collected. The public surface of a picture is:
 
 ```csharp
-public sealed class Version : IEnumerable<KeyValuePair<TKey, TValue>>
+public sealed class Version : IReactiveDictionaryVersion<TKey, TValue>
 {
     public int Count { get; }
     public bool ContainsKey(TKey key);
@@ -162,8 +162,30 @@ When the two pictures come from the same dictionary, they share the branches tha
 
 There is no separate "key appeared", "key disappeared" or "value changed" event. Those are `ContainsKey` or `TryGetValue` changing, or `ChangeKind.Added`, `ChangeKind.Removed` and `ChangeKind.Updated` from `Diff`.
 
+## `IReactiveDictionary<TKey, TValue>`
+
+`ReactiveDictionary<TKey, TValue>` and `ReactiveSortedDictionary<TKey, TValue>` both implement `IReactiveDictionary<TKey, TValue>`. A method that takes that interface works with either dictionary: it can call `Add`, `SetValue`, `Remove` and `Clear`, use `ContainsKey`, `TryGetValue` and the indexer, and read `Count`, `Keys`, `Values` and `Entries`.
+
+`Entries` returns an `IReactiveDictionaryVersion<TKey, TValue>`, the current picture. You can enumerate it, ask `Count`, `ContainsKey`, `TryGetValue`, `Keys` and `Values`, use the indexer, and `Diff` it against an earlier picture. `previous` is a picture of the same collection; a null `previous` counts as empty; a picture of another collection throws `ReactiveException`. Each dictionary's `Entries` is its own `Version`.
+
+```csharp
+static void ReportNew(
+    IReactiveDictionary<string, int> scores,
+    IEnumerable<KeyValuePair<string, int>> incoming,
+    List<string> applied)
+{
+    IReactiveDictionaryVersion<string, int> seen = scores.Entries;
+    foreach (var pair in incoming)
+        scores.SetValue(pair.Key, pair.Value);
+    foreach (var change in scores.Entries.Diff(seen))
+        applied.Add(change.Kind + ":" + change.Key);
+}
+```
+
+A `ReactiveDictionary<string, int>` and a `ReactiveSortedDictionary<string, int>` are both valid arguments. The `Diff` is between two pictures of the dictionary that was passed in.
+
 ---
 
-*Key and value reads follow register recording (§7.1, cs 12.8–12.11); versions and `Diff` follow cs 12.12–12.15; construction follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Key and value reads follow register recording (§7.1, cs 12.8–12.11); writing follows cs 12.5; versions and `Diff` follow cs 12.12–12.15; `IReactiveDictionary<TKey, TValue>` follows cs 12.1; construction follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Reactive sets](reactive-sets.md) · [Topics](../index.md) · [Reactive sorted sets →](reactive-sorted-sets.md)
