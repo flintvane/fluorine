@@ -184,6 +184,85 @@ namespace Fluorine
             }
         }
 
+        /// <summary>
+        /// Makes the contents equal to <paramref name="items"/>, keeping the
+        /// stored instance of an element already present. Publishes one new
+        /// <see cref="Version"/> when the contents change, and records no read.
+        /// Returns true when the contents changed.
+        /// </summary>
+        public bool Set(IEnumerable<T> items)
+        {
+            if (items == null)
+                throw new ArgumentNullException(nameof(items));
+
+            var incoming = new SortedSet<T>(items, _comparer);
+            while (true)
+            {
+                Version current;
+                lock (this)
+                    current = _version;
+
+                var next = current;
+                var added = new List<T>();
+                var removed = new List<T>();
+                foreach (var item in incoming)
+                {
+                    if (!current.Contains(item))
+                    {
+                        next = next.Added(item);
+                        added.Add(item);
+                    }
+                }
+
+                foreach (var item in current)
+                {
+                    if (!incoming.Contains(item))
+                    {
+                        next = next.Removed(item);
+                        removed.Add(item);
+                    }
+                }
+
+                if (added.Count == 0 && removed.Count == 0)
+                {
+                    if (Still(current))
+                        return false;
+                    continue;
+                }
+
+                if (next.Count == 0)
+                    next = _empty;
+
+                List<Membership> memberships;
+                lock (this)
+                {
+                    if (!ReferenceEquals(_version, current))
+                        continue;
+                    memberships = new List<Membership>();
+                    foreach (var item in added)
+                    {
+                        TryGetMembership(item, out var membership);
+                        if (membership != null)
+                            memberships.Add(membership);
+                    }
+
+                    foreach (var item in removed)
+                    {
+                        TryGetMembership(item, out var membership);
+                        if (membership != null)
+                            memberships.Add(membership);
+                    }
+
+                    _version = next;
+                }
+
+                TriggerReactions();
+                foreach (var membership in memberships)
+                    membership.TriggerReactions();
+                return true;
+            }
+        }
+
         public IEnumerator<T> GetEnumerator() => Values.GetEnumerator();
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
