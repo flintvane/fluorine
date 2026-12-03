@@ -110,7 +110,7 @@ reactor.Add(() =>
 });
 ```
 
-`Diff` compares two pictures and returns the net `Added`, `Removed` and `Updated` items as a `SetChange<T>[]`. It does not mark either picture as seen; storing `seen = current` is what remembers the picture you applied. A null previous picture is treated as empty.
+`Diff` compares two pictures and returns the net `Added`, `Removed` and `Updated` items as a `SetChange<T>[]`. It does not mark either picture as seen; storing `seen = current` is what remembers the picture you applied. `previous` is a picture of the same collection; a null `previous` counts as empty; a picture of another collection throws `ReactiveException`.
 
 Writes that happen before the reaction next runs are coalesced into one run ([When reactions run](when-reactions-run.md)). `Diff(seen)` then reports the net change since the last stored picture: adding `1` and `2` and then removing `1` appears as `Added: 2`.
 
@@ -129,13 +129,13 @@ public readonly struct SetChange<T>
 
 `ChangeKind` and `SetChange<T>` are shared by `ReactiveSet<T>` and `ReactiveSortedSet<T>`. `Item` is the added instance, the removed instance, or the instance now stored for `Updated`. `Previous` is the instance that was stored for `Updated`, and `default(T)` for `Added` and `Removed`. `Updated` is reported when both pictures hold an equal element as different instances of a reference type: `Item` is the instance in the newer picture, `Previous` the one in the picture you kept.
 
-When the two pictures come from the same set, they share the branches that did not change. `Diff` returns immediately when the structure is identical, and otherwise walks only the branches that differ. Two unrelated pictures with the same members still yield an empty `Diff`, without that shared-structure shortcut.
+When the two pictures come from the same set, they share the branches that did not change. `Diff` returns immediately when the structure is identical, and otherwise walks only the branches that differ.
 
 ## `IReactiveSet<T>`
 
 `ReactiveSet<T>` and `ReactiveSortedSet<T>` both implement `IReactiveSet<T>`. A method that takes that interface works with either set: it can call `Add`, `Remove`, `Clear`, `Set` and `Contains`, read `Count`, and read `Values`.
 
-`Values` returns an `IReactiveSetVersion<T>`, the current picture. You can enumerate it, ask `Count` and `Contains`, and `Diff` it against an earlier picture of the same set. Each set's `Values` is its own `Version`.
+`Values` returns an `IReactiveSetVersion<T>`, the current picture. You can enumerate it, ask `Count` and `Contains`, and `Diff` it against an earlier picture. `previous` is a picture of the same collection; a null `previous` counts as empty; a picture of another collection throws `ReactiveException`. Each set's `Values` is its own `Version`.
 
 ```csharp
 static void ReportNew(

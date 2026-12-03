@@ -33,7 +33,7 @@ namespace Fluorine
         public ReactiveDictionary(IEqualityComparer<TKey> comparer)
         {
             _comparer = comparer ?? EqualityComparer<TKey>.Default;
-            _empty = Version.CreateEmpty(_comparer);
+            _empty = Version.CreateEmpty(_comparer, this);
             _version = _empty;
             _slots = new Dictionary<TKey, Slot>(_comparer);
         }
@@ -453,17 +453,19 @@ namespace Fluorine
         {
             readonly IEqualityComparer<TKey> _comparer;
             readonly Node _root;
+            readonly ReactiveDictionary<TKey, TValue> _owner;
             
-            Version(Node root, int count, IEqualityComparer<TKey> comparer)
+            Version(Node root, int count, IEqualityComparer<TKey> comparer, ReactiveDictionary<TKey, TValue> owner)
             {
                 _root = root;
                 Count = count;
                 _comparer = comparer ?? EqualityComparer<TKey>.Default;
+                _owner = owner;
             }
 
-            internal static Version CreateEmpty(IEqualityComparer<TKey> comparer)
+            internal static Version CreateEmpty(IEqualityComparer<TKey> comparer, ReactiveDictionary<TKey, TValue> owner)
             {
-                return new Version(null, 0, comparer);
+                return new Version(null, 0, comparer, owner);
             }
 
             public int Count { get; }
@@ -500,6 +502,8 @@ namespace Fluorine
 
             public DictChange<TKey,TValue>[] Diff(Version previous)
             {
+                if (previous != null && !ReferenceEquals(previous._owner, _owner))
+                    throw new ReactiveException("Versions can only be compared if they come from the same dictionary.");
                 var older = previous?._root;
                 if (ReferenceEquals(_root, older))
                     return [];
@@ -525,11 +529,11 @@ namespace Fluorine
             {
                 var hash = _comparer.GetHashCode(key);
                 if (_root == null)
-                    return new Version(new Leaf(hash, key, value), 1, _comparer);
+                    return new Version(new Leaf(hash, key, value), 1, _comparer, _owner);
                 var root = _root.Add(hash, key, value, 0, _comparer, out var added);
                 if (!added)
                     return this;
-                return new Version(root, Count + 1, _comparer);
+                return new Version(root, Count + 1, _comparer, _owner);
             }
 
             internal Version Set(TKey key, TValue value, out TValue previous, out bool changed, out bool inserted)
@@ -540,13 +544,13 @@ namespace Fluorine
                     previous = default(TValue);
                     changed = true;
                     inserted = true;
-                    return new Version(new Leaf(hash, key, value), 1, _comparer);
+                    return new Version(new Leaf(hash, key, value), 1, _comparer, _owner);
                 }
 
                 var root = _root.Set(hash, key, value, 0, _comparer, out previous, out changed, out inserted);
                 if (!changed)
                     return this;
-                return new Version(root, Count + (inserted ? 1 : 0), _comparer);
+                return new Version(root, Count + (inserted ? 1 : 0), _comparer, _owner);
             }
 
             internal Version Removed(TKey key, out TValue removedValue, out bool removed)
@@ -563,8 +567,8 @@ namespace Fluorine
                 if (!removed)
                     return this;
                 if (root == null)
-                    return new Version(null, 0, _comparer);
-                return new Version(root, Count - 1, _comparer);
+                    return new Version(null, 0, _comparer, _owner);
+                return new Version(root, Count - 1, _comparer, _owner);
             }
 
             static void DiffNodes(Node older, Node newer, IEqualityComparer<TKey> comparer, List<DictChange<TKey,TValue>> changes)

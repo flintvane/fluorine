@@ -63,8 +63,8 @@ namespace Fluorine
             Assert.Empty(set.Values.Diff(before).Where(c => c.Kind == ChangeKind.Added));
         }
 
-        [Fact]
-        public void SeparatelyBuiltEqualSetsDiffEmpty()
+        [Fact(DisplayName = "cs12.13-09 Diff other collection throws")]
+        public void Rule_12_13_09_DiffOfAnotherSetThrows()
         {
             var first = new ReactiveSet<int>([3, 1, 2]);
             var second = new ReactiveSet<int>
@@ -73,8 +73,16 @@ namespace Fluorine
                 1,
                 3
             };
-            Assert.Empty(first.Values.Diff(second.Values));
-            Assert.False(first.Values == second.Values);
+            var a = first.Values;
+            var b = second.Values;
+            var ex = Assert.Throws<ReactiveException>(() => a.Diff(b));
+            Assert.Equal("Versions can only be compared if they come from the same set.", ex.Message);
+            Assert.Throws<ReactiveException>(() => b.Diff(a));
+            Assert.Equal(3, a.Count);
+            Assert.True(a.Contains(1) && a.Contains(2) && a.Contains(3));
+            Assert.Equal(3, b.Count);
+            Assert.True(b.Contains(1) && b.Contains(2) && b.Contains(3));
+            Assert.Empty(a.Diff(a));
         }
 
         [Fact]

@@ -102,8 +102,8 @@ namespace Fluorine
             Assert.Equal(["Added:2", "Added:3"], Names(set.Values.Diff(null)).ToArray());
         }
 
-        [Fact]
-        public void SeparatelyBuiltEqualSetsDiffEmptyDespiteDifferentShapes()
+        [Fact(DisplayName = "cs12.13-09 Diff other collection throws")]
+        public void Rule_12_13_09_DiffOfAnotherSetThrows()
         {
             var ascending = new ReactiveSortedSet<int>();
             var descending = new ReactiveSortedSet<int>();
@@ -113,10 +113,14 @@ namespace Fluorine
                 descending.Add(29 - i);
             }
 
-            Assert.Equal([.. ascending], descending.ToArray());
-            Assert.Empty(ascending.Values.Diff(descending.Values));
-            Assert.Empty(descending.Values.Diff(ascending.Values));
-            Assert.False(ascending.Values == descending.Values);
+            var a = ascending.Values;
+            var b = descending.Values;
+            var ex = Assert.Throws<ReactiveException>(() => a.Diff(b));
+            Assert.Equal("Versions can only be compared if they come from the same set.", ex.Message);
+            Assert.Throws<ReactiveException>(() => b.Diff(a));
+            Assert.Equal(Enumerable.Range(0, 30), a.ToArray());
+            Assert.Equal(Enumerable.Range(0, 30), b.ToArray());
+            Assert.Empty(a.Diff(a));
         }
 
         [Fact]

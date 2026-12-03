@@ -164,19 +164,31 @@ namespace Fluorine
             Assert.Equal(0, added.PreviousValue);
         }
 
-        [Fact]
-        public void SeparatelyBuiltEqualDictionariesDiffEmpty()
+        [Fact(DisplayName = "cs12.13-09 Diff other collection throws")]
+        public void Rule_12_13_09_DiffOfAnotherDictionaryThrows()
         {
             var first = new ReactiveSortedDictionary<string, int>();
             var second = new ReactiveSortedDictionary<string, int>();
             for (var i = 0; i < 30; i++)
             {
                 first.Add(i.ToString("00"), i);
-                second[ (29 - i).ToString("00") ] = 29 - i;
+                second[(29 - i).ToString("00")] = 29 - i;
             }
 
-            Assert.Empty(first.Entries.Diff(second.Entries));
-            Assert.Equal(first.Select(pair => pair.Key + "=" + pair.Value), second.Select(pair => pair.Key + "=" + pair.Value));
+            var a = first.Entries;
+            var b = second.Entries;
+            var ex = Assert.Throws<ReactiveException>(() => a.Diff(b));
+            Assert.Equal("Versions can only be compared if they come from the same dictionary.", ex.Message);
+            Assert.Throws<ReactiveException>(() => b.Diff(a));
+            Assert.Equal(30, a.Count);
+            Assert.Equal(30, b.Count);
+            for (var i = 0; i < 30; i++)
+            {
+                var key = i.ToString("00");
+                Assert.Equal(i, a[key]);
+                Assert.Equal(i, b[key]);
+            }
+            Assert.Empty(a.Diff(a));
         }
 
         [Fact]

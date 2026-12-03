@@ -162,6 +162,7 @@ The continuation resumes on the captured synchronisation context, usually the UI
 | Starting a reaction while another one runs on the same thread | `Reaction.Run()`, through a nested pump | 3.16 |
 | A null or empty thread name | `ThreadScheduler.CreateNew`, `DispatcherScheduler.CreateNew` | 4.2, 5.2 |
 | Attaching WinForms where there is no WinForms context | `WinFormsScheduler.AttachToCurrent()` | 6.1 |
+| Diffing a collection picture against a picture of another collection | `Version.Diff(previous)` of a set or dictionary | 12.13 |
 
 
 ## 11. AutoNotify (WPF)
@@ -199,7 +200,7 @@ Enumeration order of `ReactiveSet<T>` and `ReactiveDictionary<TKey, TValue>` is 
 
 **Versions**
 12.12 An `IReactiveSetVersion<T>` offers `Count`, `Contains`, enumeration and `Diff(previous)`. A dictionary's `Version` offers `Count` and `Diff(previous)`, plus `ContainsKey`, `TryGetValue` and an indexer. The indexer of a `Version` throws `KeyNotFoundException` for an absent key.
-12.13 `Diff(previous)` returns the net changes from `previous` to this version: an array of `SetChange<T>` for a set, of `DictChange<TKey,TValue>` for a dictionary. For a set, `previous` is an earlier picture of the same kind of set. A null `previous` counts as empty. `Kind` is a `ChangeKind`: `Added`, `Removed` or `Updated`. For a set, a change is `Added` or `Removed` with its `Item`, or `Updated` when both versions hold the element as different instances of a reference type; `Item` is then the instance in this version and `Previous` the one in `previous`. `Previous` is `default(T)` for `Added` and `Removed`. For a dictionary, a change is `Added`, `Removed` or `Updated` with `Key`, `Value` and `PreviousValue`. `Value` is the new value (`Added`, `Updated`) or the value that left (`Removed`). `PreviousValue` is the replaced value for `Updated` and `default(TValue)` otherwise. `Diff` changes neither version.
+12.13 `Diff(previous)` returns the net changes from `previous` to this version: an array of `SetChange<T>` for a set, of `DictChange<TKey,TValue>` for a dictionary. `previous` must be a picture of the same collection; a picture of another collection throws `ReactiveException`. A null `previous` counts as empty. `Kind` is a `ChangeKind`: `Added`, `Removed` or `Updated`. For a set, a change is `Added` or `Removed` with its `Item`, or `Updated` when both versions hold the element as different instances of a reference type; `Item` is then the instance in this version and `Previous` the one in `previous`. `Previous` is `default(T)` for `Added` and `Removed`. For a dictionary, a change is `Added`, `Removed` or `Updated` with `Key`, `Value` and `PreviousValue`. `Value` is the new value (`Added`, `Updated`) or the value that left (`Removed`). `PreviousValue` is the replaced value for `Updated` and `default(TValue)` otherwise. `Diff` changes neither version.
 12.15 A `Version` keeps no older version alive.
 
 **Construction**

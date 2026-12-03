@@ -32,7 +32,7 @@ namespace Fluorine
         public ReactiveSortedSet(IComparer<T> comparer)
         {
             _comparer = comparer ?? Comparer<T>.Default;
-            _empty = Version.CreateEmpty(_comparer);
+            _empty = Version.CreateEmpty(_comparer, this);
             _version = _empty;
             _allowsNull = default(T) == null;
             _memberships = new SortedDictionary<T, Membership>(_comparer);
@@ -373,16 +373,18 @@ namespace Fluorine
         {
             readonly IComparer<T> _comparer;
             readonly BlockTree<T>.Node _root;
+            readonly ReactiveSortedSet<T> _owner;
 
-            Version(BlockTree<T>.Node root, IComparer<T> comparer)
+            Version(BlockTree<T>.Node root, IComparer<T> comparer, ReactiveSortedSet<T> owner)
             {
                 _root = root;
                 _comparer = comparer ?? Comparer<T>.Default;
+                _owner = owner;
             }
 
-            internal static Version CreateEmpty(IComparer<T> comparer)
+            internal static Version CreateEmpty(IComparer<T> comparer, ReactiveSortedSet<T> owner)
             {
-                return new Version(null, comparer);
+                return new Version(null, comparer, owner);
             }
 
             public int Count => _root?.Count ?? 0;
@@ -394,10 +396,18 @@ namespace Fluorine
 
             internal int IndexOf(T item) => BlockTree<T>.IndexOf(_root, item, _comparer);
             
-            SetChange<T>[] IReactiveSetVersion<T>.Diff(IReactiveSetVersion<T> previous) => Diff((Version)previous);
+            SetChange<T>[] IReactiveSetVersion<T>.Diff(IReactiveSetVersion<T> previous)
+            {
+                var older = previous as Version;
+                if (previous != null && older == null)
+                    throw new ReactiveException("Versions can only be compared if they come from the same set.");
+                return Diff(older);
+            }
 
             public SetChange<T>[] Diff(Version previous)
             {
+                if (previous != null && !ReferenceEquals(previous._owner, _owner))
+                    throw new ReactiveException("Versions can only be compared if they come from the same set.");
                 var older = previous?._root;
                 if (ReferenceEquals(_root, older))
                     return [];
@@ -428,7 +438,7 @@ namespace Fluorine
                 var root = BlockTree<T>.Add(_root, item, _comparer, out var added);
                 if (!added)
                     return this;
-                return new Version(root, _comparer);
+                return new Version(root, _comparer, _owner);
             }
 
             internal Version Removed(T item)
@@ -437,8 +447,8 @@ namespace Fluorine
                 if (!removed)
                     return this;
                 if (root == null)
-                    return new Version(null, _comparer);
-                return new Version(root, _comparer);
+                    return new Version(null, _comparer, _owner);
+                return new Version(root, _comparer, _owner);
             }
 
             readonly struct Sink(List<SetChange<T>> changes) : BlockTree<T>.IDiff

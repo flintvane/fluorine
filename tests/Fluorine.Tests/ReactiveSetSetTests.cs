@@ -517,5 +517,30 @@ namespace Fluorine
             Assert.Empty(set.Values.Diff(null));
             Check(set);
         }
+
+        [Fact(DisplayName = "cs12.13-09 Diff other collection throws")]
+        public void Rule_12_13_09_DiffOfAnotherSetOrKindThrows()
+        {
+            var first = NewSet();
+            var second = NewSet();
+            var sorted = NewSortedSet();
+            first.Add(k1);
+            second.Add(k1);
+            sorted.Add(k1);
+            IReactiveSetVersion<K> a = first.Values;
+            IReactiveSetVersion<K> b = second.Values;
+            IReactiveSetVersion<K> c = sorted.Values;
+            var ex = Assert.Throws<ReactiveException>(() => a.Diff(b));
+            Assert.Equal("Versions can only be compared if they come from the same set.", ex.Message);
+            Assert.Throws<ReactiveException>(() => b.Diff(a));
+            Assert.Throws<ReactiveException>(() => a.Diff(c));
+            Assert.Throws<ReactiveException>(() => c.Diff(a));
+            Assert.Equal(1, a.Count);
+            Assert.True(a.Contains(k1));
+            Assert.Equal(1, b.Count);
+            Assert.True(b.Contains(k1));
+            Assert.Equal(1, c.Count);
+            Assert.True(c.Contains(k1));
+        }
     }
 }

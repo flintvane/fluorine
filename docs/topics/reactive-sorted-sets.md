@@ -108,7 +108,7 @@ reactor.Add(() =>
 });
 ```
 
-`Diff` compares two pictures and returns the net `Added`, `Removed` and `Updated` items as a `SetChange<T>[]`, in comparer order. It does not mark either picture as seen; storing `seen = current` is what remembers the picture you applied. A null previous picture is treated as empty, so `Diff(null)` lists every current member as `Added`, still in order.
+`Diff` compares two pictures and returns the net `Added`, `Removed` and `Updated` items as a `SetChange<T>[]`, in comparer order. It does not mark either picture as seen; storing `seen = current` is what remembers the picture you applied. `previous` is a picture of the same collection; a null `previous` counts as empty, so `Diff(null)` lists every current member as `Added`, still in order; a picture of another collection throws `ReactiveException`.
 
 Writes that happen before the reaction next runs are coalesced into one run ([When reactions run](when-reactions-run.md)). `Diff(seen)` then reports the net change since the last stored picture: adding `"Ada"` and `"Byron"` and then removing `"Ada"` appears as `Added: Byron`.
 

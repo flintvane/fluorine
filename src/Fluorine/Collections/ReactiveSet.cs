@@ -32,7 +32,7 @@ namespace Fluorine
         public ReactiveSet(IEqualityComparer<T> comparer)
         {
             _comparer = comparer ?? EqualityComparer<T>.Default;
-            _empty = Version.CreateEmpty(_comparer);
+            _empty = Version.CreateEmpty(_comparer, this);
             _version = _empty;
             _allowsNull = default(T) == null;
             _memberships = new Dictionary<T, Membership>(_comparer);
@@ -351,26 +351,36 @@ namespace Fluorine
         {
             readonly IEqualityComparer<T> _comparer;
             readonly Node _root;
+            readonly ReactiveSet<T> _owner;
 
-            Version(Node root, int count, IEqualityComparer<T> comparer)
+            Version(Node root, int count, IEqualityComparer<T> comparer, ReactiveSet<T> owner)
             {
                 _root = root;
                 Count = count;
                 _comparer = comparer ?? EqualityComparer<T>.Default;
+                _owner = owner;
             }
 
-            internal static Version CreateEmpty(IEqualityComparer<T> comparer) 
-                => new(null, 0, comparer);
+            internal static Version CreateEmpty(IEqualityComparer<T> comparer, ReactiveSet<T> owner) 
+                => new(null, 0, comparer, owner);
 
             public int Count { get; }
             
             public bool Contains(T item) 
                 => _root != null && _root.Contains(_comparer.GetHashCode(item), item, 0, _comparer);
 
-            SetChange<T>[] IReactiveSetVersion<T>.Diff(IReactiveSetVersion<T> previous) => Diff((Version)previous);
+            SetChange<T>[] IReactiveSetVersion<T>.Diff(IReactiveSetVersion<T> previous)
+            {
+                var older = previous as Version;
+                if (previous != null && older == null)
+                    throw new ReactiveException("Versions can only be compared if they come from the same set.");
+                return Diff(older);
+            }
 
             public SetChange<T>[] Diff(Version previous)
             {
+                if (previous != null && !ReferenceEquals(previous._owner, _owner))
+                    throw new ReactiveException("Versions can only be compared if they come from the same set.");
                 var older = previous?._root;
                 if (ReferenceEquals(_root, older))
                     return [];
@@ -393,11 +403,11 @@ namespace Fluorine
             {
                 var hash = _comparer.GetHashCode(item);
                 if (_root == null)
-                    return new Version(new Leaf(hash, item), 1, _comparer);
+                    return new Version(new Leaf(hash, item), 1, _comparer, _owner);
                 var root = _root.Add(hash, item, 0, _comparer, out var added);
                 if (!added)
                     return this;
-                return new Version(root, Count + 1, _comparer);
+                return new Version(root, Count + 1, _comparer, _owner);
             }
 
             internal Version Removed(T item)
@@ -409,8 +419,8 @@ namespace Fluorine
                 if (!removed)
                     return this;
                 if (root == null)
-                    return new Version(null, 0, _comparer);
-                return new Version(root, Count - 1, _comparer);
+                    return new Version(null, 0, _comparer, _owner);
+                return new Version(root, Count - 1, _comparer, _owner);
             }
 
             static void DiffNodes(Node older, Node newer, IEqualityComparer<T> comparer, List<SetChange<T>> changes)

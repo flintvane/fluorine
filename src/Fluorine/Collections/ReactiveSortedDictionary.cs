@@ -37,7 +37,7 @@ namespace Fluorine
         {
             _keys = comparer ?? Comparer<TKey>.Default;
             _order = new KeyOrder(_keys);
-            _empty = Version.CreateEmpty(_order);
+            _empty = Version.CreateEmpty(_order, this);
             _version = _empty;
             _slots = new SortedDictionary<TKey, Slot>(_keys);
         }
@@ -491,16 +491,18 @@ namespace Fluorine
         {
             readonly KeyOrder _order;
             readonly BlockTree<Entry>.Node _root;
+            readonly ReactiveSortedDictionary<TKey, TValue> _owner;
 
-            Version(BlockTree<Entry>.Node root, KeyOrder order)
+            Version(BlockTree<Entry>.Node root, KeyOrder order, ReactiveSortedDictionary<TKey, TValue> owner)
             {
                 _root = root;
                 _order = order;
+                _owner = owner;
             }
 
-            internal static Version CreateEmpty(KeyOrder order)
+            internal static Version CreateEmpty(KeyOrder order, ReactiveSortedDictionary<TKey, TValue> owner)
             {
-                return new Version(null, order);
+                return new Version(null, order, owner);
             }
 
             public int Count => _root?.Count ?? 0;
@@ -538,6 +540,8 @@ namespace Fluorine
 
             public DictChange<TKey,TValue>[] Diff(Version previous)
             {
+                if (previous != null && !ReferenceEquals(previous._owner, _owner))
+                    throw new ReactiveException("Versions can only be compared if they come from the same dictionary.");
                 var older = previous?._root;
                 if (ReferenceEquals(_root, older))
                     return [];
@@ -574,7 +578,7 @@ namespace Fluorine
                 var root = BlockTree<Entry>.Add(_root, new Entry(key, value), _order, out var added);
                 if (!added)
                     return this;
-                return new Version(root, _order);
+                return new Version(root, _order, _owner);
             }
 
             internal Version Set(TKey key, TValue value, out TValue oldValue, out bool changed, out bool inserted)
@@ -584,7 +588,7 @@ namespace Fluorine
                 oldValue = inserted ? default : previous.Value;
                 if (!changed)
                     return this;
-                return new Version(root, _order);
+                return new Version(root, _order, _owner);
             }
 
             internal Version Removed(TKey key)
@@ -593,8 +597,8 @@ namespace Fluorine
                 if (!removed)
                     return this;
                 if (root == null)
-                    return new Version(null, _order);
-                return new Version(root, _order);
+                    return new Version(null, _order, _owner);
+                return new Version(root, _order, _owner);
             }
 
             readonly struct Sink(List<DictChange<TKey,TValue>> changes) : BlockTree<Entry>.IDiff

@@ -124,14 +124,24 @@ namespace Fluorine
             Assert.Same(empty, map.Entries);
         }
 
-        [Fact]
-        public void SeparatelyBuiltEqualDictionariesDiffEmpty()
+        [Fact(DisplayName = "cs12.13-09 Diff other collection throws")]
+        public void Rule_12_13_09_DiffOfAnotherDictionaryThrows()
         {
             var first = new ReactiveDictionary<string, int>([Pair("b", 2), Pair("a", 1)]);
             var second = new ReactiveDictionary<string, int> { { "a", 1 } };
             second["b"] = 2;
-            Assert.Empty(first.Entries.Diff(second.Entries));
-            Assert.False(first.Entries==second.Entries);
+            var a = first.Entries;
+            var b = second.Entries;
+            var ex = Assert.Throws<ReactiveException>(() => a.Diff(b));
+            Assert.Equal("Versions can only be compared if they come from the same dictionary.", ex.Message);
+            Assert.Throws<ReactiveException>(() => b.Diff(a));
+            Assert.Equal(2, a.Count);
+            Assert.Equal(1, a["a"]);
+            Assert.Equal(2, a["b"]);
+            Assert.Equal(2, b.Count);
+            Assert.Equal(1, b["a"]);
+            Assert.Equal(2, b["b"]);
+            Assert.Empty(a.Diff(a));
         }
 
         [Fact]
