@@ -866,7 +866,7 @@ namespace Fluorine
             var group = Assert.Throws<ReactiveException>(() => leftGroup.Diff(rightGroup));
             Assert.Equal("Versions can only be compared if they come from the same set.", group.Message);
             Assert.Throws<ReactiveException>(() => leftGroup.Diff(sortedGroup));
-            var plainSet = new ReactiveSet<int>();
+            var plainSet = new ReactiveHashedSet<int>();
             plainSet.Add(1);
             Assert.Throws<ReactiveException>(() => leftGroup.Diff(plainSet.Values));
 

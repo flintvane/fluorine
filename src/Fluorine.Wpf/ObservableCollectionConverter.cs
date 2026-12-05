@@ -12,7 +12,7 @@ namespace Fluorine
         {
             if (value == null) return null;
             var type = value.GetType();
-            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ReactiveSet<>))
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ReactiveHashedSet<>))
             {
                 Type t = type.GetGenericArguments()[0];
                 Type properType = typeof(ObservableReactiveSet<>).MakeGenericType(t);

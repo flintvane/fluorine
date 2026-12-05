@@ -17,17 +17,17 @@ namespace Fluorine
             return x.Id.CompareTo(y.Id);
         });
 
-        static IReactiveSet<K> NewSet() => new ReactiveSet<K>();
+        static ReactiveSet<K> NewSet() => new ReactiveHashedSet<K>();
 
-        static IReactiveSet<K> NewSortedSet() => new ReactiveSortedSet<K>(ById);
+        static ReactiveSet<K> NewSortedSet() => new ReactiveSortedSet<K>(ById);
 
-        static void Check(IReactiveSet<K> set)
+        static void Check(ReactiveSet<K> set)
         {
             if (set is ReactiveSortedSet<K> sorted)
                 sorted.CheckInvariants();
         }
 
-        static K Stored(IReactiveSet<K> set, K key)
+        static K Stored(ReactiveSet<K> set, K key)
         {
             foreach (var item in set.Values)
             {
@@ -38,13 +38,13 @@ namespace Fluorine
             throw new InvalidOperationException("element not present");
         }
 
-        static (int Count, bool Has1, bool Has2, bool Has3) Picture(IReactiveSet<K> set)
+        static (int Count, bool Has1, bool Has2, bool Has3) Picture(ReactiveSet<K> set)
         {
             var values = set.Values;
             return (values.Count, values.Contains(k1), values.Contains(k2), values.Contains(k3));
         }
 
-        static void AssertPicture(IReactiveSetVersion<K> values, params K[] expected)
+        static void AssertPicture(ReactiveSetVersion<K> values, params K[] expected)
         {
             Assert.Equal(expected.Length, values.Count);
             foreach (var key in expected)
@@ -65,7 +65,7 @@ namespace Fluorine
         public void Rule_12_4_03_SortedSetMakesTheContents() =>
             SetMakesTheContents(NewSortedSet());
 
-        static void SetMakesTheContents(IReactiveSet<K> set)
+        static void SetMakesTheContents(ReactiveSet<K> set)
         {
             set.Add(k1);
             set.Add(k2);
@@ -89,7 +89,7 @@ namespace Fluorine
         public void Rule_12_4_04_SortedSetEqualContentsReturnsFalse() =>
             EqualContentsReturnsFalse(NewSortedSet());
 
-        static void EqualContentsReturnsFalse(IReactiveSet<K> set)
+        static void EqualContentsReturnsFalse(ReactiveSet<K> set)
         {
             set.Add(k1);
             set.Add(k2);
@@ -127,7 +127,7 @@ namespace Fluorine
         public void Rule_12_4_05_SortedSetKeepsTheStoredInstance() =>
             SetKeepsTheStoredInstance(NewSortedSet());
 
-        static void SetKeepsTheStoredInstance(IReactiveSet<K> set)
+        static void SetKeepsTheStoredInstance(ReactiveSet<K> set)
         {
             set.Add(k1);
             set.Add(k2);
@@ -149,7 +149,7 @@ namespace Fluorine
         public void Rule_12_4_06_SortedSetPublishesOneVersion() =>
             OneVersionPerSet(NewSortedSet());
 
-        static void OneVersionPerSet(IReactiveSet<K> set)
+        static void OneVersionPerSet(ReactiveSet<K> set)
         {
             set.Add(k1);
             set.Add(k2);
@@ -187,7 +187,7 @@ namespace Fluorine
         public void Rule_12_4_07_SortedSetRecordsNoRead() =>
             SetRecordsNoRead(NewSortedSet());
 
-        static void SetRecordsNoRead(IReactiveSet<K> set)
+        static void SetRecordsNoRead(ReactiveSet<K> set)
         {
             var scheduler = new ManualScheduler();
             try
@@ -223,7 +223,7 @@ namespace Fluorine
         public void Rule_12_4_08_SortedSetWholeCollectionRerunsOnce() =>
             WholeCollectionRerunsOnce(NewSortedSet());
 
-        static void WholeCollectionRerunsOnce(IReactiveSet<K> set)
+        static void WholeCollectionRerunsOnce(ReactiveSet<K> set)
         {
             set.Add(k1);
             set.Add(k2);
@@ -276,7 +276,7 @@ namespace Fluorine
         public void Rule_12_4_09_SortedSetPresenceReaders() =>
             PresenceReadersForAddAndRemove(NewSortedSet());
 
-        static void PresenceReadersForAddAndRemove(IReactiveSet<K> set)
+        static void PresenceReadersForAddAndRemove(ReactiveSet<K> set)
         {
             set.Add(k1);
             set.Add(k2);
@@ -327,7 +327,7 @@ namespace Fluorine
         public void Rule_12_4_10_SortedSetNullSequenceThrows() =>
             NullSequenceThrows(NewSortedSet());
 
-        static void NullSequenceThrows(IReactiveSet<K> set)
+        static void NullSequenceThrows(ReactiveSet<K> set)
         {
             set.Add(k1);
             var scheduler = new ManualScheduler();
@@ -365,7 +365,7 @@ namespace Fluorine
         public void Rule_12_4_11_SortedSetWritesChangeContentsAndTrigger() =>
             WritesChangeContentsAndTrigger(NewSortedSet());
 
-        static void WritesChangeContentsAndTrigger(IReactiveSet<K> set)
+        static void WritesChangeContentsAndTrigger(ReactiveSet<K> set)
         {
             var scheduler = new ManualScheduler();
             try
@@ -472,7 +472,7 @@ namespace Fluorine
         public void Rule_12_12_03_SortedSetValuesIsAnImmutablePicture() =>
             ValuesIsAnImmutablePicture(NewSortedSet());
 
-        static void ValuesIsAnImmutablePicture(IReactiveSet<K> set)
+        static void ValuesIsAnImmutablePicture(ReactiveSet<K> set)
         {
             set.Add(k1);
             set.Add(k2);
@@ -499,7 +499,7 @@ namespace Fluorine
         public void Rule_12_13_08_SortedSetDiffOfTheSameSet() =>
             DiffOfTheSameSet(NewSortedSet());
 
-        static void DiffOfTheSameSet(IReactiveSet<K> set)
+        static void DiffOfTheSameSet(ReactiveSet<K> set)
         {
             var v0 = set.Values;
             Assert.Empty(v0.Diff(null));
@@ -527,9 +527,9 @@ namespace Fluorine
             first.Add(k1);
             second.Add(k1);
             sorted.Add(k1);
-            IReactiveSetVersion<K> a = first.Values;
-            IReactiveSetVersion<K> b = second.Values;
-            IReactiveSetVersion<K> c = sorted.Values;
+            ReactiveSetVersion<K> a = first.Values;
+            ReactiveSetVersion<K> b = second.Values;
+            ReactiveSetVersion<K> c = sorted.Values;
             var ex = Assert.Throws<ReactiveException>(() => a.Diff(b));
             Assert.Equal("Versions can only be compared if they come from the same set.", ex.Message);
             Assert.Throws<ReactiveException>(() => b.Diff(a));

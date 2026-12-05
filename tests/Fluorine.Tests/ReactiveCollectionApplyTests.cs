@@ -21,13 +21,13 @@ namespace Fluorine
             return x.Id.CompareTo(y.Id);
         });
 
-        static IReactiveSet<K> NewSet() => new ReactiveSet<K>();
+        static ReactiveSet<K> NewSet() => new ReactiveHashedSet<K>();
 
-        static IReactiveSet<K> NewSortedSet() => new ReactiveSortedSet<K>(ById);
+        static ReactiveSet<K> NewSortedSet() => new ReactiveSortedSet<K>(ById);
 
-        static IReactiveSet<string> NewIgnoreCaseSet() => new ReactiveSet<string>(StringComparer.OrdinalIgnoreCase);
+        static ReactiveSet<string> NewIgnoreCaseSet() => new ReactiveHashedSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        static IReactiveSet<string> NewIgnoreCaseSortedSet() => new ReactiveSortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        static ReactiveSet<string> NewIgnoreCaseSortedSet() => new ReactiveSortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
         static IReactiveDictionary<K, string> NewDict() => new ReactiveDictionary<K, string>();
 
@@ -54,7 +54,7 @@ namespace Fluorine
         static DictChange<TKey, TValue> DUpdated<TKey, TValue>(TKey key, TValue value) =>
             new(ChangeKind.Updated, key, value, default);
 
-        static void Check<T>(IReactiveSet<T> set)
+        static void Check<T>(ReactiveSet<T> set)
         {
             if (set is ReactiveSortedSet<T> sorted)
                 sorted.CheckInvariants();
@@ -66,7 +66,7 @@ namespace Fluorine
                 sorted.CheckInvariants();
         }
 
-        static K Stored(IReactiveSetVersion<K> values, K key)
+        static K Stored(ReactiveSetVersion<K> values, K key)
         {
             foreach (var item in values)
             {
@@ -77,9 +77,9 @@ namespace Fluorine
             throw new InvalidOperationException("element not present");
         }
 
-        static K Stored(IReactiveSet<K> set, K key) => Stored(set.Values, key);
+        static K Stored(ReactiveSet<K> set, K key) => Stored(set.Values, key);
 
-        static void AssertPicture(IReactiveSetVersion<K> values, params K[] expected)
+        static void AssertPicture(ReactiveSetVersion<K> values, params K[] expected)
         {
             Assert.Equal(expected.Length, values.Count);
             var seen = new List<K>(values);
@@ -91,7 +91,7 @@ namespace Fluorine
             }
         }
 
-        static void AssertItems(IReactiveSet<string> set, params string[] expected)
+        static void AssertItems(ReactiveSet<string> set, params string[] expected)
         {
             var seen = new List<string>(set.Values);
             seen.Sort(StringComparer.Ordinal);
@@ -144,7 +144,7 @@ namespace Fluorine
         public void Rule_12_16_01_SetDiffAppliedToSortedSet() =>
             SetMirrorFollowsDiff(NewSet(), NewSortedSet());
 
-        static void SetMirrorFollowsDiff(IReactiveSet<K> source, IReactiveSet<K> mirror)
+        static void SetMirrorFollowsDiff(ReactiveSet<K> source, ReactiveSet<K> mirror)
         {
             source.Add(k1);
             source.Add(k2);
@@ -183,7 +183,7 @@ namespace Fluorine
         public void Rule_12_16_02_SortedSetUnfittingStepThrows() =>
             UnfittingStepThrows(NewSortedSet());
 
-        static void UnfittingStepThrows(IReactiveSet<K> set)
+        static void UnfittingStepThrows(ReactiveSet<K> set)
         {
             set.Add(k1);
             set.Add(k2);
@@ -249,7 +249,7 @@ namespace Fluorine
         public void Rule_12_16_03_SortedSetOrderWithCollapsingComparer() =>
             OrderWithCollapsingComparer(NewIgnoreCaseSortedSet());
 
-        static void OrderWithCollapsingComparer(IReactiveSet<string> set)
+        static void OrderWithCollapsingComparer(ReactiveSet<string> set)
         {
             set.Add("a");
 
@@ -281,7 +281,7 @@ namespace Fluorine
         public void Rule_12_16_04_SortedSetUpdatedStoresTheGivenInstance() =>
             UpdatedStoresTheGivenInstance(NewSortedSet());
 
-        static void UpdatedStoresTheGivenInstance(IReactiveSet<K> set)
+        static void UpdatedStoresTheGivenInstance(ReactiveSet<K> set)
         {
             set.Add(k1);
             set.Add(k2);
@@ -311,7 +311,7 @@ namespace Fluorine
         public void Rule_12_16_05_SortedSetNoNetChangeReturnsFalse() =>
             NoNetChangeReturnsFalse(NewSortedSet());
 
-        static void NoNetChangeReturnsFalse(IReactiveSet<K> set)
+        static void NoNetChangeReturnsFalse(ReactiveSet<K> set)
         {
             set.Add(k1);
             set.Add(k2);
@@ -354,7 +354,7 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.16-05 No net change: false, no publish")]
         public void Rule_12_16_05_ValueTypeUpdatedIsNoChange()
         {
-            foreach (IReactiveSet<int> set in new IReactiveSet<int>[] { new ReactiveSet<int>(), new ReactiveSortedSet<int>() })
+            foreach (ReactiveSet<int> set in new ReactiveSet<int>[] { new ReactiveHashedSet<int>(), new ReactiveSortedSet<int>() })
             {
                 set.Add(1);
                 var before = set.Values;
@@ -373,7 +373,7 @@ namespace Fluorine
         public void Rule_12_16_06_SortedSetApplyPublishesOneVersion() =>
             ApplyPublishesOneVersion(NewSortedSet());
 
-        static void ApplyPublishesOneVersion(IReactiveSet<K> set)
+        static void ApplyPublishesOneVersion(ReactiveSet<K> set)
         {
             set.Add(k1);
             set.Add(k2);
@@ -413,7 +413,7 @@ namespace Fluorine
         public void Rule_12_16_07_SortedSetApplyRecordsNoRead() =>
             ApplyRecordsNoRead(NewSortedSet());
 
-        static void ApplyRecordsNoRead(IReactiveSet<K> set)
+        static void ApplyRecordsNoRead(ReactiveSet<K> set)
         {
             var scheduler = new ManualScheduler();
             try
@@ -449,7 +449,7 @@ namespace Fluorine
         public void Rule_12_16_08_SortedSetApplyTriggers() =>
             ApplyTriggers(NewSortedSet());
 
-        static void ApplyTriggers(IReactiveSet<K> set)
+        static void ApplyTriggers(ReactiveSet<K> set)
         {
             set.Add(k1);
             set.Add(k2);
@@ -528,7 +528,7 @@ namespace Fluorine
         public void Rule_12_16_09_SortedSetNullCases() =>
             NullCases(NewSortedSet());
 
-        static void NullCases(IReactiveSet<K> set)
+        static void NullCases(ReactiveSet<K> set)
         {
             set.Add(k1);
             var before = set.Values;

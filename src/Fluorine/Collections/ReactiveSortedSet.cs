@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 
 namespace Fluorine
@@ -16,7 +15,7 @@ namespace Fluorine
     /// of the same member. Enumeration and <see cref="Version.Diff"/> run in
     /// comparer order. Comparison results must stay stable while an element is in the set.
     /// </summary>
-    public sealed class ReactiveSortedSet<T> : Register, IReactiveSet<T>
+    public sealed class ReactiveSortedSet<T> : ReactiveSet<T>
     {
         readonly IComparer<T> _comparer;
         readonly SortedDictionary<T, Membership> _memberships;
@@ -25,7 +24,7 @@ namespace Fluorine
         Version _version;
         Membership _nullMembership;
 
-        public ReactiveSortedSet(): this(null)
+        public ReactiveSortedSet() : this(null)
         {
         }
 
@@ -38,8 +37,7 @@ namespace Fluorine
             _memberships = new SortedDictionary<T, Membership>(_comparer);
         }
 
-        public ReactiveSortedSet(IEnumerable<T> items, IComparer<T> comparer = null)
-            : this(comparer)
+        public ReactiveSortedSet(IEnumerable<T> items, IComparer<T> comparer = null): this(comparer)
         {
             if (items == null)
                 throw new ArgumentNullException(nameof(items));
@@ -51,9 +49,7 @@ namespace Fluorine
 
         public IComparer<T> Comparer => _comparer;
 
-        IReactiveSetVersion<T> IReactiveSet<T>.Values => Values;
-
-        public Version Values
+        public override ReactiveSetVersion<T> Values
         {
             get
             {
@@ -62,8 +58,8 @@ namespace Fluorine
                     return _version;
             }
         }
-
-        public int Count
+        
+        public override int Count
         {
             get
             {
@@ -73,7 +69,7 @@ namespace Fluorine
             }
         }
 
-        public bool Contains(T item)
+        public override bool Contains(T item)
         {
             Version version;
             if (!Reaction.IsRecording)
@@ -99,7 +95,7 @@ namespace Fluorine
             return version.Contains(item);
         }
 
-        public bool Add(T item)
+        public override bool Add(T item)
         {
             while (true)
             {
@@ -130,7 +126,7 @@ namespace Fluorine
             }
         }
 
-        public bool Remove(T item)
+        public override bool Remove(T item)
         {
             while (true)
             {
@@ -164,7 +160,7 @@ namespace Fluorine
             }
         }
 
-        public void Clear()
+        public override void Clear()
         {
             Version previous;
             lock (SyncRoot)
@@ -192,7 +188,7 @@ namespace Fluorine
         /// <see cref="Version"/> when the contents change, and records no read.
         /// Returns true when the contents changed.
         /// </summary>
-        public bool Set(IEnumerable<T> items)
+        public override bool Set(IEnumerable<T> items)
         {
             if (items == null)
                 throw new ArgumentNullException(nameof(items));
@@ -273,7 +269,7 @@ namespace Fluorine
         /// A step that does not fit the current contents throws <see cref="ReactiveException"/>
         /// and leaves the set unchanged.
         /// </summary>
-        public bool Apply(IEnumerable<SetChange<T>> changes)
+        public override bool Apply(IEnumerable<SetChange<T>> changes)
         {
             if (changes == null)
                 throw new ArgumentNullException(nameof(changes));
@@ -353,9 +349,7 @@ namespace Fluorine
             }
         }
 
-        public IEnumerator<T> GetEnumerator() => Values.GetEnumerator();
-
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        public override IEnumerator<T> GetEnumerator() => Values.GetEnumerator();
 
         internal int WatchedMemberships
         {
@@ -457,7 +451,7 @@ namespace Fluorine
         /// run in comparer order. Diff compares two pictures. It does not mark
         /// either of them as seen.
         /// </summary>
-        public sealed class Version : IReactiveSetVersion<T>
+        public sealed class Version : ReactiveSetVersion<T>
         {
             readonly IComparer<T> _comparer;
             readonly BlockTree<T>.Node _root;
@@ -475,16 +469,16 @@ namespace Fluorine
                 return new Version(null, comparer, owner);
             }
 
-            public int Count => _root?.Count ?? 0;
+            public override int Count => _root?.Count ?? 0;
 
-            public bool Contains(T item)
+            public override bool Contains(T item)
             {
                 return BlockTree<T>.TryGet(_root, item, _comparer, out _);
             }
 
             internal int IndexOf(T item) => BlockTree<T>.IndexOf(_root, item, _comparer);
-            
-            SetChange<T>[] IReactiveSetVersion<T>.Diff(IReactiveSetVersion<T> previous)
+
+            public override SetChange<T>[] Diff(ReactiveSetVersion<T> previous)
             {
                 var older = previous as Version;
                 if (previous != null && older == null)
@@ -505,9 +499,7 @@ namespace Fluorine
             }
 
 
-            public IEnumerator<T> GetEnumerator() => new BlockTree<T>.Enumerator(_root);
-
-            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            public override IEnumerator<T> GetEnumerator() => new BlockTree<T>.Enumerator(_root);
 
             internal int NodeCount => BlockTree<T>.CountNodes(_root);
 

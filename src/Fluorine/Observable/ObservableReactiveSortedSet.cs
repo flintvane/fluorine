@@ -14,7 +14,7 @@ class ObservableReactiveSortedSet<T>(ReactiveSortedSet<T> set) : ObservableReact
 
     protected override void Refresh()
     {
-        var current = set.Values;
+        var current = (ReactiveSortedSet<T>.Version)set.Values;
         var changes = current.Diff(_applied);
         Write(() =>
         {

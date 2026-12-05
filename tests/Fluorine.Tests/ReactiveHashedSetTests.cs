@@ -8,12 +8,12 @@ using Xunit;
 
 namespace Fluorine
 {
-    public class ReactiveSetTests : CollectionAcceptanceTest
+    public class ReactiveHashedSetTests : CollectionAcceptanceTest
     {
         [Fact(DisplayName = "cs12.4-01 Set Add/Remove return values")]
         public void AddRemoveAndContainsFollowEqualsAndHashCode()
         {
-            var set = new ReactiveSet<string>(StringComparer.OrdinalIgnoreCase);
+            var set = new ReactiveHashedSet<string>(StringComparer.OrdinalIgnoreCase);
             Assert.True(set.Add("Ada"));
             Assert.False(set.Add("ada"));
             Assert.True(set.Contains("ADA"));
@@ -33,7 +33,7 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.3-01 Set accepts null as an element")]
         public void NullElementIsAMember()
         {
-            var set = new ReactiveSet<string>();
+            var set = new ReactiveHashedSet<string>();
             Assert.True(set.Add(null));
             Assert.True(set.Contains(null));
             Assert.False(set.Add(null));
@@ -44,16 +44,16 @@ namespace Fluorine
         [Fact]
         public void ConstructorKeepsDistinctItemsAndDoesNotRequireAScheduler()
         {
-            var set = new ReactiveSet<int>([1, 2, 2, 3]);
+            var set = new ReactiveHashedSet<int>([1, 2, 2, 3]);
             Assert.Equal(3, set.Count);
             Assert.Equal([1, 2, 3], set.OrderBy(x => x).ToArray());
-            Assert.Throws<ArgumentNullException>(() => new ReactiveSet<int>((IEnumerable<int>)null));
+            Assert.Throws<ArgumentNullException>(() => new ReactiveHashedSet<int>((IEnumerable<int>)null));
         }
 
         [Fact(DisplayName = "cs12.4-02 Set Clear empties the set")]
         public void ClearDropsEveryMember()
         {
-            var set = new ReactiveSet<int>([1, 2, 3]);
+            var set = new ReactiveHashedSet<int>([1, 2, 3]);
             var before = set.Values;
             set.Clear();
             Assert.Equal(0, set.Count);
@@ -66,8 +66,8 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.13-09 Diff other collection throws")]
         public void Rule_12_13_09_DiffOfAnotherSetThrows()
         {
-            var first = new ReactiveSet<int>([3, 1, 2]);
-            var second = new ReactiveSet<int>
+            var first = new ReactiveHashedSet<int>([3, 1, 2]);
+            var second = new ReactiveHashedSet<int>
             {
                 2,
                 1,
@@ -88,7 +88,7 @@ namespace Fluorine
         [Fact]
         public void ConstantHashAndNegativeHashesMatchAHashSet()
         {
-            var set = new ReactiveSet<int>(new ConstantHash());
+            var set = new ReactiveHashedSet<int>(new ConstantHash());
             var mirror = new HashSet<int>(new ConstantHash());
             var values = new[] { int.MinValue, -1, 0, 1, 31, 32, 1024, -1024 };
             foreach (var value in values)
@@ -102,9 +102,9 @@ namespace Fluorine
             AssertSameMembers(mirror, set);
 
             var random = new Random(1);
-            var plain = new ReactiveSet<int>();
+            var plain = new ReactiveHashedSet<int>();
             var plainMirror = new HashSet<int>();
-            ReactiveSet<int>.Version marked = null;
+            ReactiveHashedSet<int>.Version marked = null;
             for (var i = 0; i < 2000; i++)
             {
                 var value = random.Next(int.MinValue, int.MaxValue);
@@ -113,7 +113,7 @@ namespace Fluorine
                 else
                     Assert.Equal(plainMirror.Add(value), plain.Add(value));
                 if (i == 1000)
-                    marked = plain.Values;
+                    marked = (ReactiveHashedSet<int>.Version)plain.Values;
             }
 
             Assert.Equal(plainMirror.Count, plain.Count);
@@ -129,7 +129,7 @@ namespace Fluorine
         [Fact]
         public void ConcurrentAddsKeepEveryDistinctElement()
         {
-            var set = new ReactiveSet<int>();
+            var set = new ReactiveHashedSet<int>();
             const int count = 1000;
             var first = new Thread(() =>
             {
@@ -156,7 +156,7 @@ namespace Fluorine
             var scheduler = new ManualScheduler();
             try
             {
-                var set = new ReactiveSet<int>();
+                var set = new ReactiveHashedSet<int>();
                 var runs = 0;
                 var count = 0;
                 new Reactor(scheduler).Add(() =>
@@ -197,7 +197,7 @@ namespace Fluorine
             var scheduler = new ManualScheduler();
             try
             {
-                var set = new ReactiveSet<int>();
+                var set = new ReactiveHashedSet<int>();
                 var runs = 0;
                 var present = false;
                 new Reactor(scheduler).Add(() =>
@@ -240,7 +240,7 @@ namespace Fluorine
             var scheduler = new ManualScheduler();
             try
             {
-                var set = new ReactiveSet<int>();
+                var set = new ReactiveHashedSet<int>();
                 var runs = 0;
                 new Reactor(scheduler).Add(() =>
                 {
@@ -266,7 +266,7 @@ namespace Fluorine
             var scheduler = new ManualScheduler();
             try
             {
-                var set = new ReactiveSet<int>();
+                var set = new ReactiveHashedSet<int>();
                 var first = 0;
                 var second = 0;
                 var one = new Reactor(scheduler).Add(() =>
@@ -308,9 +308,9 @@ namespace Fluorine
             var scheduler = new ManualScheduler();
             try
             {
-                var set = new ReactiveSet<int>();
+                var set = new ReactiveHashedSet<int>();
                 var ready = new Register<bool>(false);
-                ReactiveSet<int>.Version seen = null;
+                ReactiveHashedSet<int>.Version seen = null;
                 var applied = new List<string>();
                 new Reactor(scheduler).Add(() =>
                 {
@@ -319,7 +319,7 @@ namespace Fluorine
                         return;
                     foreach (var change in current.Diff(seen))
                         applied.Add(change.Kind + ":" + change.Item);
-                    seen = current;
+                    seen = (ReactiveHashedSet<int>.Version)current;
                 });
                 scheduler.Pump();
 
@@ -347,7 +347,7 @@ namespace Fluorine
         [Fact]
         public void EqualReferenceReplacesTheStoredInstance()
         {
-            var set = new ReactiveSet<Entity>();
+            var set = new ReactiveHashedSet<Entity>();
             var first = new Entity(1, "Ada");
             var other = new Entity(2, "Grace");
             var second = new Entity(1, "Augusta");
@@ -373,7 +373,7 @@ namespace Fluorine
             var scheduler = new ManualScheduler();
             try
             {
-                var set = new ReactiveSet<Entity>();
+                var set = new ReactiveHashedSet<Entity>();
                 var first = new Entity(1, "Ada");
                 var second = new Entity(1, "Augusta");
                 set.Add(first);
@@ -417,7 +417,7 @@ namespace Fluorine
             }
         }
 
-        static void AssertSameMembers(HashSet<int> expected, ReactiveSet<int> actual)
+        static void AssertSameMembers(HashSet<int> expected, ReactiveHashedSet<int> actual)
         {
             Assert.Equal(expected.Count, actual.Count);
             foreach (var item in expected)
@@ -442,7 +442,7 @@ namespace Fluorine
         void ObservableSet()
         {
             object result = null;
-            var set = new ReactiveSet<Entity>();
+            var set = new ReactiveHashedSet<Entity>();
             ObservableCollectionConverter converter = new ObservableCollectionConverter();
             var scheduler = DispatcherScheduler.CreateNew("observable-set");
             scheduler.Queue(() => result = converter.Convert(set, typeof(ObservableCollection<Entity>), null, null));
@@ -458,7 +458,7 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.13-01 Set Diff reports net Added/Removed")]
         public void Rule_12_13_01_SetDiffReportsNetAddedAndRemoved()
         {
-            var sc = new ReactiveSet<K>();
+            var sc = new ReactiveHashedSet<K>();
             var v0 = sc.Values;
             sc.Add(k1);
             sc.Add(k2);
@@ -480,7 +480,7 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.13-06 Set Diff: other equal instance=Updated")]
         public void Rule_12_13_06_SetDiffReportsReplacedForOtherInstance()
         {
-            var sc = new ReactiveSet<K> { k1 };
+            var sc = new ReactiveHashedSet<K> { k1 };
             var v1 = sc.Values;
             sc.Remove(k1);
             sc.Add(k1p);
@@ -496,7 +496,7 @@ namespace Fluorine
             Assert.True(ReferenceEquals(back[0].Item, k1));
             Assert.True(ReferenceEquals(back[0].Previous, k1p));
 
-            var ints = new ReactiveSet<int> { 1 };
+            var ints = new ReactiveHashedSet<int> { 1 };
             var w1 = ints.Values;
             ints.Remove(1);
             ints.Add(1);

@@ -166,10 +166,10 @@ namespace Fluorine
             var set = new ReactiveSortedSet<int>();
             for (var i = 0; i < 80; i++)
                 set.Add(i);
-            var before = set.Values;
+            var before = (ReactiveSortedSet<int>.Version)set.Values;
             set.CheckInvariants();
             Assert.True(set.Add(1000));
-            var after = set.Values;
+            var after = (ReactiveSortedSet<int>.Version)set.Values;
             set.CheckInvariants();
             var added = Assert.Single(after.Diff(before));
             Assert.Equal(ChangeKind.Added, added.Kind);
@@ -179,7 +179,7 @@ namespace Fluorine
 
             before = after;
             Assert.True(set.Remove(40));
-            after = set.Values;
+            after = (ReactiveSortedSet<int>.Version)set.Values;
             set.CheckInvariants();
             var removed = Assert.Single(after.Diff(before));
             Assert.Equal(ChangeKind.Removed, removed.Kind);
@@ -417,7 +417,7 @@ namespace Fluorine
                         return;
                     foreach (var change in current.Diff(seen))
                         applied.Add(change.Kind + ":" + change.Item);
-                    seen = current;
+                    seen = (ReactiveSortedSet<int>.Version)current;
                 });
                 scheduler.Pump();
 
@@ -502,7 +502,7 @@ namespace Fluorine
                 set.CheckInvariants();
                 if (i == 1000)
                 {
-                    marked = set.Values;
+                    marked = (ReactiveSortedSet<int>.Version)set.Values;
                     markedMirror = new SortedSet<int>(mirror, comparer);
                 }
             }

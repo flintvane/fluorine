@@ -17,7 +17,7 @@ namespace Fluorine
         IEnumerable<TKey> Keys { get; }
         bool ContainsKey(TKey key);
         bool Contains(TKey key, TValue value);
-        bool TryGetValues(TKey key, out IReactiveSetVersion<TValue> values);
+        bool TryGetValues(TKey key, out ReactiveSetVersion<TValue> values);
         MultiSetChange<TKey, TValue>[] Diff(IReactiveMultiSetVersion<TKey, TValue> previous);
     }
 }

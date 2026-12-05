@@ -4,13 +4,13 @@ namespace Fluorine;
 
 // WPF view of a ReactiveSet. The set has no order, so the view keeps the
 // position of each item in its own index and fills holes from the end.
-class ObservableReactiveSet<T>(ReactiveSet<T> set) : ObservableReactiveCollection<T>
+class ObservableReactiveSet<T>(ReactiveHashedSet<T> set) : ObservableReactiveCollection<T>
 {
-    private ReactiveSet<T>.Version _applied;
+    private ReactiveHashedSet<T>.Version _applied;
 
     protected override void Refresh()
     {
-        var current = set.Values;
+        var current = (ReactiveHashedSet<T>.Version) set.Values;
         Write(() =>
         {
             foreach (var change in current.Diff(_applied))

@@ -734,7 +734,7 @@ namespace Fluorine
 
         protected static void RunAnyThreadStress(bool set)
         {
-            var sc = new ReactiveSet<K>();
+            var sc = new ReactiveHashedSet<K>();
             var dc = new ReactiveDictionary<K, string>();
             var errors = new Exception[8];
             var mirrors = new HashSet<int>[8];
@@ -853,7 +853,7 @@ namespace Fluorine
 
         protected static void AssertAtomicClear(bool set)
         {
-            var sc = new ReactiveSet<K>();
+            var sc = new ReactiveHashedSet<K>();
             var dc = new ReactiveDictionary<K, string>();
             int stop = 0;
             int mismatch = 0;
@@ -913,10 +913,10 @@ namespace Fluorine
             Assert.Equal(0, mismatch);
         }
 
-        protected static void PresenceAddRemove(Action<ReactiveSet<K>> add)
+        protected static void PresenceAddRemove(Action<ReactiveHashedSet<K>> add)
         {
             var s = Harness.Create();
-            var sc = new ReactiveSet<K>();
+            var sc = new ReactiveHashedSet<K>();
             int n = 0;
             var seen = new List<bool>();
             new Reactor(s).Add(() => { seen.Add(sc.Contains(k1)); n++; });
@@ -979,16 +979,16 @@ namespace Fluorine
         }
         
         [MethodImpl(MethodImplOptions.NoInlining)]
-        protected static WeakReference MakeSetVersion(out ReactiveSet<K>.Version v1)
+        protected static WeakReference MakeSetVersion(out ReactiveHashedSet<K>.Version v1)
         {
-            var c = new ReactiveSet<K>();
+            var c = new ReactiveHashedSet<K>();
             for (int i = 0; i < 100; i++)
                 c.Add(new K(i));
             var v0 = c.Values;
             var wr = new WeakReference(v0);
             c.Add(new K(100));
             c.Remove(new K(0));
-            v1 = c.Values;
+            v1 = (ReactiveHashedSet<K>.Version)c.Values;
             return wr;
         }
 

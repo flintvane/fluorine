@@ -585,7 +585,7 @@ namespace Fluorine
         public void Rule_12_1_03_ForeignThreadWriteTriggersReaction()
         {
             var s = Harness.Create();
-            var sc = new ReactiveSet<K>();
+            var sc = new ReactiveHashedSet<K>();
             int sn = 0;
             new Reactor(s).Add(() => { var unused = sc.Values; sn++; });
             Harness.Barrier(s);
@@ -615,7 +615,7 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.1-04 Version is an immutable picture")]
         public void Rule_12_1_04_VersionIsImmutablePicture()
         {
-            var sc = new ReactiveSet<K> { k1 };
+            var sc = new ReactiveHashedSet<K> { k1 };
             var sv = sc.Values;
             sc.Add(k2);
             sc.Remove(k1);
@@ -638,7 +638,7 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.2-01 Matching uses the collection Comparer")]
         public void Rule_12_2_01_MatchingUsesCollectionComparer()
         {
-            var sc = new ReactiveSet<K>();
+            var sc = new ReactiveHashedSet<K>();
             Assert.True(sc.Add(k1));
             Assert.False(sc.Add(k1p));
             Assert.True(sc.Contains(k1p));
@@ -764,7 +764,7 @@ namespace Fluorine
         {
             using var log = new Log();
             var s = Harness.Create();
-            var sc = new ReactiveSet<K> { k1 };
+            var sc = new ReactiveHashedSet<K> { k1 };
             int sv = 0, scount = 0, scontains = 0;
             new Reactor(s).Add(() => { var unused = sc.Values; sv++; });
             new Reactor(s).Add(() => { var unused = sc.Count; scount++; });
@@ -803,7 +803,7 @@ namespace Fluorine
             Assert.Empty(dc.Entries.Diff(dv0));
             Assert.Equal("a", dc[k1]);
 
-            var emptySet = new ReactiveSet<K>();
+            var emptySet = new ReactiveHashedSet<K>();
             int emptySetN = 0;
             new Reactor(s).Add(() => { var unused = emptySet.Values; emptySetN++; });
             Harness.Barrier(s);
@@ -895,7 +895,7 @@ namespace Fluorine
         public void Rule_12_8_02_ClearTriggersPresenceReader()
         {
             var s = Harness.Create();
-            var sc = new ReactiveSet<K>
+            var sc = new ReactiveHashedSet<K>
             {
                 k1,
                 k2
@@ -928,7 +928,7 @@ namespace Fluorine
         public void Rule_12_8_03_OtherKeysDoNotTriggerPresenceReader()
         {
             var s = Harness.Create();
-            var sc = new ReactiveSet<K>();
+            var sc = new ReactiveHashedSet<K>();
             int sn = 0;
             new Reactor(s).Add(() => { var unused = sc.Contains(k1); sn++; });
             Harness.Barrier(s);
@@ -1057,7 +1057,7 @@ namespace Fluorine
         public void Rule_12_10_01_ValueRecordsWholeCollection()
         {
             var s = Harness.Create();
-            var sc = new ReactiveSet<K>();
+            var sc = new ReactiveHashedSet<K>();
             int sn = 0;
             new Reactor(s).Add(() => { var unused = sc.Values; sn++; });
             Harness.Barrier(s);
@@ -1084,7 +1084,7 @@ namespace Fluorine
         public void Rule_12_10_02_CountRecordsWholeCollection()
         {
             var s = Harness.Create();
-            var sc = new ReactiveSet<K>();
+            var sc = new ReactiveHashedSet<K>();
             int sn = 0;
             new Reactor(s).Add(() => { var unused = sc.Count; sn++; });
             Harness.Barrier(s);
@@ -1112,7 +1112,7 @@ namespace Fluorine
         {
             using var log = new Log();
             var s = Harness.Create();
-            var sc = new ReactiveSet<K> { k1 };
+            var sc = new ReactiveHashedSet<K> { k1 };
             var sv = sc.Values;
             var sw = sc.Values;
             int sn = 0;
@@ -1248,7 +1248,7 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.13-03 Diff is the net change")]
         public void Rule_12_13_03_DiffIsNetChange()
         {
-            var sc = new ReactiveSet<K> { k1 };
+            var sc = new ReactiveHashedSet<K> { k1 };
             var sv0 = sc.Values;
             sc.Add(k2);
             sc.Remove(k2);
@@ -1272,7 +1272,7 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.13-04 Diff(null) treats previous as empty")]
         public void Rule_12_13_04_NullPreviousCountsAsEmpty()
         {
-            var sc = new ReactiveSet<K>
+            var sc = new ReactiveHashedSet<K>
             {
                 k1,
                 k2
@@ -1281,7 +1281,7 @@ namespace Fluorine
             foreach (var change in setFromNull)
                 Assert.Equal(ChangeKind.Added, change.Kind);
             AssertSetTags(setFromNull, "Added:1:null", "Added:2:null");
-            Assert.Empty(new ReactiveSet<K>().Values.Diff(null));
+            Assert.Empty(new ReactiveHashedSet<K>().Values.Diff(null));
 
             var dc = new ReactiveDictionary<K, string>
             {
@@ -1319,7 +1319,7 @@ namespace Fluorine
             Assert.Equal("c", dv2[k1]);
             Assert.Equal("d", dv2[k3]);
 
-            var sc = new ReactiveSet<K>();
+            var sc = new ReactiveHashedSet<K>();
             var sv0 = sc.Values;
             sc.Add(k1);
             sc.Add(k2);
@@ -1365,10 +1365,10 @@ namespace Fluorine
         public void Rule_12_23_01_AllFourConstructorsWork()
         {
             var cmp = StringComparer.OrdinalIgnoreCase;
-            var setEmpty = new ReactiveSet<string>();
-            var setCmp = new ReactiveSet<string>(cmp);
-            var setItems = new ReactiveSet<string>(["Ada", "Grace"]);
-            var setBoth = new ReactiveSet<string>(["Ada", "Grace"], cmp);
+            var setEmpty = new ReactiveHashedSet<string>();
+            var setCmp = new ReactiveHashedSet<string>(cmp);
+            var setItems = new ReactiveHashedSet<string>(["Ada", "Grace"]);
+            var setBoth = new ReactiveHashedSet<string>(["Ada", "Grace"], cmp);
             Assert.NotNull(setEmpty);
             Assert.NotNull(setCmp);
             Assert.Equal(2, setItems.Values.Count);
@@ -1405,8 +1405,8 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.23-02 Null comparer means default comparer")]
         public void Rule_12_23_02_NullComparerMeansDefault()
         {
-            var setCmp = new ReactiveSet<string>(null);
-            var setItems = new ReactiveSet<string>(["a"]);
+            var setCmp = new ReactiveHashedSet<string>(null);
+            var setItems = new ReactiveHashedSet<string>(["a"]);
             Assert.True(setCmp.Add("a"));
             Assert.True(setCmp.Add("A"));
             Assert.Equal(2, setCmp.Count);
@@ -1428,8 +1428,8 @@ namespace Fluorine
         public void Rule_12_23_03_NullInitialContentsThrow()
         {
             var cmp = StringComparer.OrdinalIgnoreCase;
-            Assert.Throws<ArgumentNullException>(() => new ReactiveSet<string>((IEnumerable<string>)null));
-            Assert.Throws<ArgumentNullException>(() => new ReactiveSet<string>(null, cmp));
+            Assert.Throws<ArgumentNullException>(() => new ReactiveHashedSet<string>((IEnumerable<string>)null));
+            Assert.Throws<ArgumentNullException>(() => new ReactiveHashedSet<string>(null, cmp));
             Assert.Throws<ArgumentNullException>(() => new ReactiveDictionary<string, string>((IEnumerable<KeyValuePair<string, string>>)null));
             Assert.Throws<ArgumentNullException>(() => new ReactiveDictionary<string, string>(null, cmp));
         }

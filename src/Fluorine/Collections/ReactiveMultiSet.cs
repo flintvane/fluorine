@@ -30,8 +30,8 @@ namespace Fluorine
         private readonly IComparer<TKey> _keyOrder;
         private readonly IEqualityComparer<TValue> _valueEquality;
         private readonly IComparer<TValue> _valueOrder;
-        private readonly IReactiveSetVersion<TValue> _empty;
-        private readonly IReactiveDictionary<TKey, IReactiveSetVersion<TValue>> _map;
+        private readonly ReactiveSetVersion<TValue> _empty;
+        private readonly IReactiveDictionary<TKey, ReactiveSetVersion<TValue>> _map;
         private int _count;
         private Version _version;
 
@@ -79,15 +79,15 @@ namespace Fluorine
             if (valuesSorted)
                 _empty = ReactiveSortedSet<TValue>.Version.CreateEmpty(_valueOrder, this);
             else
-                _empty = ReactiveSet<TValue>.Version.CreateEmpty(_valueEquality, this);
+                _empty = ReactiveHashedSet<TValue>.Version.CreateEmpty(_valueEquality, this);
 
             _map = CreateMap();
             if (items != null)
             {
-                var seed = new List<DictChange<TKey, IReactiveSetVersion<TValue>>>();
+                var seed = new List<DictChange<TKey, ReactiveSetVersion<TValue>>>();
                 foreach (var entry in Group(items))
                 {
-                    seed.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(ChangeKind.Added, entry.Key, entry.Value, default));
+                    seed.Add(new DictChange<TKey, ReactiveSetVersion<TValue>>(ChangeKind.Added, entry.Key, entry.Value, default));
                     _count += entry.Value.Count;
                 }
 
@@ -147,7 +147,7 @@ namespace Fluorine
             return _map.ContainsKey(key);
         }
 
-        public bool TryGetValues(TKey key, out IReactiveSetVersion<TValue> values)
+        public bool TryGetValues(TKey key, out ReactiveSetVersion<TValue> values)
         {
             RequireKey(key);
             return _map.TryGetValue(key, out values);
@@ -242,7 +242,7 @@ namespace Fluorine
             var incoming = Group(items);
             lock (SyncRoot)
             {
-                var changes = new List<DictChange<TKey, IReactiveSetVersion<TValue>>>();
+                var changes = new List<DictChange<TKey, ReactiveSetVersion<TValue>>>();
                 var count = _count;
                 using (Reaction.Pause())
                 {
@@ -250,7 +250,7 @@ namespace Fluorine
                     {
                         if (!incoming.TryGetValue(entry.Key, out var desired))
                         {
-                            changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
+                            changes.Add(new DictChange<TKey, ReactiveSetVersion<TValue>>(
                                 ChangeKind.Removed, entry.Key, entry.Value, default));
                             count -= entry.Value.Count;
                             continue;
@@ -260,7 +260,7 @@ namespace Fluorine
                         var aligned = Align(entry.Value, desired);
                         if (ReferenceEquals(aligned, entry.Value))
                             continue;
-                        changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
+                        changes.Add(new DictChange<TKey, ReactiveSetVersion<TValue>>(
                             ChangeKind.Updated, entry.Key, aligned, entry.Value));
                         count += aligned.Count - entry.Value.Count;
                     }
@@ -268,7 +268,7 @@ namespace Fluorine
 
                 foreach (var entry in incoming)
                 {
-                    changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
+                    changes.Add(new DictChange<TKey, ReactiveSetVersion<TValue>>(
                         ChangeKind.Added, entry.Key, entry.Value, default));
                     count += entry.Value.Count;
                 }
@@ -336,17 +336,15 @@ namespace Fluorine
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
         // The inner dictionary shares this multiset's lock.
-        private IReactiveDictionary<TKey, IReactiveSetVersion<TValue>> CreateMap()
-        {
-            if (_keysSorted)
-                return new ReactiveSortedDictionary<TKey, IReactiveSetVersion<TValue>>(_keyOrder, SyncRoot);
-            return new ReactiveDictionary<TKey, IReactiveSetVersion<TValue>>(_keyEquality, SyncRoot);
-        }
+        private IReactiveDictionary<TKey, ReactiveSetVersion<TValue>> CreateMap() =>
+            _keysSorted
+                ? new ReactiveSortedDictionary<TKey, ReactiveSetVersion<TValue>>(_keyOrder, SyncRoot)
+                : new ReactiveDictionary<TKey, ReactiveSetVersion<TValue>>(_keyEquality, SyncRoot);
 
         // Caller holds the lock.
         private Version CurrentLocked()
         {
-            IReactiveDictionaryVersion<TKey, IReactiveSetVersion<TValue>> groups;
+            IReactiveDictionaryVersion<TKey, ReactiveSetVersion<TValue>> groups;
             using (Reaction.Pause())
                 groups = _map.Entries;
             if (!ReferenceEquals(_version.Groups, groups))
@@ -354,14 +352,14 @@ namespace Fluorine
             return _version;
         }
 
-        private bool TryPeek(TKey key, out IReactiveSetVersion<TValue> group)
+        private bool TryPeek(TKey key, out ReactiveSetVersion<TValue> group)
         {
             using (Reaction.Pause())
                 return _map.TryGetValue(key, out group);
         }
 
         // Caller holds the lock.
-        private IReactiveSetVersion<TValue> Current(IDictionary<TKey, IReactiveSetVersion<TValue>> touched, TKey key)
+        private ReactiveSetVersion<TValue> Current(IDictionary<TKey, ReactiveSetVersion<TValue>> touched, TKey key)
         {
             if (touched.TryGetValue(key, out var group))
                 return group;
@@ -372,9 +370,9 @@ namespace Fluorine
 
         // Caller holds the lock. Publishes the touched groups as one picture,
         // leaving out groups whose contents did not change.
-        private bool Commit(IDictionary<TKey, IReactiveSetVersion<TValue>> touched)
+        private bool Commit(IDictionary<TKey, ReactiveSetVersion<TValue>> touched)
         {
-            var changes = new List<DictChange<TKey, IReactiveSetVersion<TValue>>>();
+            var changes = new List<DictChange<TKey, ReactiveSetVersion<TValue>>>();
             var count = _count;
             foreach (var entry in touched)
             {
@@ -383,19 +381,19 @@ namespace Fluorine
                 {
                     if (next.Count == 0)
                         continue;
-                    changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
+                    changes.Add(new DictChange<TKey, ReactiveSetVersion<TValue>>(
                         ChangeKind.Added, entry.Key, next, default));
                     count += next.Count;
                 }
                 else if (next.Count == 0)
                 {
-                    changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
+                    changes.Add(new DictChange<TKey, ReactiveSetVersion<TValue>>(
                         ChangeKind.Removed, entry.Key, stored, default));
                     count -= stored.Count;
                 }
                 else if (next.Diff(stored).Length != 0)
                 {
-                    changes.Add(new DictChange<TKey, IReactiveSetVersion<TValue>>(
+                    changes.Add(new DictChange<TKey, ReactiveSetVersion<TValue>>(
                         ChangeKind.Updated, entry.Key, next, stored));
                     count += next.Count - stored.Count;
                 }
@@ -409,7 +407,7 @@ namespace Fluorine
             return true;
         }
 
-        private IDictionary<TKey, IReactiveSetVersion<TValue>> Group(IEnumerable<KeyValuePair<TKey, TValue>> items)
+        private IDictionary<TKey, ReactiveSetVersion<TValue>> Group(IEnumerable<KeyValuePair<TKey, TValue>> items)
         {
             var map = NewGroups();
             foreach (var item in items)
@@ -424,14 +422,14 @@ namespace Fluorine
         }
 
         // A scratch map from key to group, in the key comparison of this multiset.
-        private IDictionary<TKey, IReactiveSetVersion<TValue>> NewGroups()
+        private IDictionary<TKey, ReactiveSetVersion<TValue>> NewGroups()
         {
             if (_keysSorted)
-                return new SortedDictionary<TKey, IReactiveSetVersion<TValue>>(_keyOrder);
-            return new Dictionary<TKey, IReactiveSetVersion<TValue>>(_keyEquality);
+                return new SortedDictionary<TKey, ReactiveSetVersion<TValue>>(_keyOrder);
+            return new Dictionary<TKey, ReactiveSetVersion<TValue>>(_keyEquality);
         }
 
-        private IReactiveSetVersion<TValue> Align(IReactiveSetVersion<TValue> stored, IReactiveSetVersion<TValue> desired)
+        private ReactiveSetVersion<TValue> Align(ReactiveSetVersion<TValue> stored, ReactiveSetVersion<TValue> desired)
         {
             var next = stored;
             foreach (var old in stored)
@@ -445,18 +443,18 @@ namespace Fluorine
             return next;
         }
 
-        private IReactiveSetVersion<TValue> AddValue(IReactiveSetVersion<TValue> group, TValue value)
+        private ReactiveSetVersion<TValue> AddValue(ReactiveSetVersion<TValue> group, TValue value)
         {
             if (_valuesSorted)
                 return ((ReactiveSortedSet<TValue>.Version)group).Added(value);
-            return ((ReactiveSet<TValue>.Version)group).Added(value);
+            return ((ReactiveHashedSet<TValue>.Version)group).Added(value);
         }
 
-        private IReactiveSetVersion<TValue> RemoveValue(IReactiveSetVersion<TValue> group, TValue value)
+        private ReactiveSetVersion<TValue> RemoveValue(ReactiveSetVersion<TValue> group, TValue value)
         {
             if (_valuesSorted)
                 return ((ReactiveSortedSet<TValue>.Version)group).Removed(value);
-            return ((ReactiveSet<TValue>.Version)group).Removed(value);
+            return ((ReactiveHashedSet<TValue>.Version)group).Removed(value);
         }
 
         private static void RequireKey(TKey key)
@@ -474,7 +472,7 @@ namespace Fluorine
             private readonly ReactiveMultiSet<TKey, TValue> _owner;
 
             internal Version(
-                IReactiveDictionaryVersion<TKey, IReactiveSetVersion<TValue>> groups,
+                IReactiveDictionaryVersion<TKey, ReactiveSetVersion<TValue>> groups,
                 int count,
                 ReactiveMultiSet<TKey, TValue> owner)
             {
@@ -483,7 +481,7 @@ namespace Fluorine
                 _owner = owner;
             }
 
-            internal IReactiveDictionaryVersion<TKey, IReactiveSetVersion<TValue>> Groups { get; }
+            internal IReactiveDictionaryVersion<TKey, ReactiveSetVersion<TValue>> Groups { get; }
 
             public int Count { get; }
 
@@ -500,7 +498,7 @@ namespace Fluorine
                 return group.Contains(value);
             }
 
-            public bool TryGetValues(TKey key, out IReactiveSetVersion<TValue> values) =>
+            public bool TryGetValues(TKey key, out ReactiveSetVersion<TValue> values) =>
                 Groups.TryGetValue(key, out values);
 
             public MultiSetChange<TKey, TValue>[] Diff(IReactiveMultiSetVersion<TKey, TValue> previous)
