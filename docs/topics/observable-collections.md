@@ -21,8 +21,8 @@ Put the converter in the window resources and bind the set through it:
 The bound property is the set itself, as a get-only property so WPF can bind it. The `Version` property stays the picture you use in reactions:
 
 ```csharp
-public ReactiveSet<string> Tags { get; } = new ReactiveSet<string>();
-public ReactiveSet<string>.Version TagValues => Tags.Values;
+public ReactiveSet<string> Tags { get; } = ReactiveSet<string>.Create();
+public ReactiveSetVersion<string> TagValues => Tags.Values;
 ```
 
 Add and remove on the set, from any thread:

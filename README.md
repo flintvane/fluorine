@@ -27,9 +27,9 @@ The documentation is in four sections. Read the Guide in order; each topic build
 9. [Threads and consistency](docs/topics/threads-and-consistency.md): Writing from any thread, what reactions on other threads see, and aggregate values for consistent state.
 10. [Pausing: reads that do not subscribe](docs/topics/pausing.md): `Reaction.Pause` in its three shapes, and `Reaction.Current` / `Reaction.IsRecording`.
 11. [Signal registers and shadow registers](docs/topics/signal-registers.md): A `Register` without a value, `TriggerReactions()`, and wrapping controls that hold their own data.
-12. [Reactive sets](docs/topics/reactive-sets.md): `ReactiveSet<T>` for add, remove and membership; `Values` is the `Version` you enumerate and `Diff`.
+12. [Reactive sets](docs/topics/reactive-sets.md): `ReactiveSet<T>` for add, remove and membership; `Create` makes a hashed or sorted set; `Values` is the `ReactiveSetVersion<T>` you enumerate and `Diff`.
 13. [Reactive dictionaries](docs/topics/reactive-dictionaries.md): `ReactiveDictionary<TKey, TValue>` for add, replace and remove; `Entries` is the `Version` you enumerate and `Diff`.
-14. [Reactive sorted sets](docs/topics/reactive-sorted-sets.md): `ReactiveSortedSet<T>` for an ordered set; `Values` enumerates and `Diff` reports changes in comparer order.
+14. [Reactive sorted sets](docs/topics/reactive-sorted-sets.md): `ReactiveSortedSet<T>` is the ordered kind of `ReactiveSet<T>`; `Create(preferSorting: true)` or `Create(IComparer<T>)` makes one; `Values` enumerates and `Diff` reports changes in comparer order.
 15. [Reactive sorted dictionaries](docs/topics/reactive-sorted-dictionaries.md): `ReactiveSortedDictionary<TKey, TValue>` for an ordered map; `Entries` enumerates and `Diff` reports changes in comparer order.
 16. [Reactive multisets](docs/topics/reactive-multisets.md): `ReactiveMultiSet<TKey, TValue>` for a set of values per key; `Entries` is the picture of its pairs that you `Diff`.
 17. [Reactive arrays](docs/topics/reactive-arrays.md): `ReactiveArray<T>` for a fixed row of slots; the indexer watches one slot, and `Version` diffs by index.
