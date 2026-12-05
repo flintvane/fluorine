@@ -184,15 +184,15 @@ namespace Fluorine
             Assert.Equal(new[] { "b:1" }, Pairs(multi));
         }
 
-        [Fact(DisplayName = "cs12.43-02 Clear empties the multiset")]
-        public void Rule_12_43_02_ClearEmptiesTheMultiset() =>
-            ClearEmptiesTheMultiset(false);
+        [Fact(DisplayName = "cs12.43-02 Clear empties the multi-dictionary")]
+        public void Rule_12_43_02_ClearEmptiesTheMultiDictionary() =>
+            ClearEmptiesTheMultiDictionary(false);
 
-        [Fact(DisplayName = "cs12.43-02 Clear empties the multiset")]
-        public void Rule_12_43_02_SortedClearEmptiesTheMultiset() =>
-            ClearEmptiesTheMultiset(true);
+        [Fact(DisplayName = "cs12.43-02 Clear empties the multi-dictionary")]
+        public void Rule_12_43_02_SortedClearEmptiesTheMultiDictionary() =>
+            ClearEmptiesTheMultiDictionary(true);
 
-        static void ClearEmptiesTheMultiset(bool sorted)
+        static void ClearEmptiesTheMultiDictionary(bool sorted)
         {
             var scheduler = new ManualScheduler();
             try
@@ -715,11 +715,11 @@ namespace Fluorine
 
                 var steps = new[]
                 {
-                    (Recipe: new[] { Removed("c", 1) }, Message: "Apply cannot remove a pair that is not in the multiset."),
-                    (Recipe: new[] { Removed("a", 9) }, Message: "Apply cannot remove a pair that is not in the multiset."),
-                    (Recipe: new[] { Removed("a", 1), Removed("a", 1) }, Message: "Apply cannot remove a pair that is not in the multiset."),
-                    (Recipe: new[] { Added("a", 1) }, Message: "Apply cannot add a pair that is already in the multiset."),
-                    (Recipe: new[] { Added("c", 7), Added("c", 7) }, Message: "Apply cannot add a pair that is already in the multiset.")
+                    (Recipe: new[] { Removed("c", 1) }, Message: "Apply cannot remove a pair that is not in the multi-dictionary."),
+                    (Recipe: new[] { Removed("a", 9) }, Message: "Apply cannot remove a pair that is not in the multi-dictionary."),
+                    (Recipe: new[] { Removed("a", 1), Removed("a", 1) }, Message: "Apply cannot remove a pair that is not in the multi-dictionary."),
+                    (Recipe: new[] { Added("a", 1) }, Message: "Apply cannot add a pair that is already in the multi-dictionary."),
+                    (Recipe: new[] { Added("c", 7), Added("c", 7) }, Message: "Apply cannot add a pair that is already in the multi-dictionary.")
                 };
                 foreach (var step in steps)
                 {
@@ -909,8 +909,8 @@ namespace Fluorine
             Assert.Same(second, group.Single());
         }
 
-        [Fact(DisplayName = "cs12.42-03 Diff only against the same multiset")]
-        public void Rule_12_42_03_DiffOnlyAgainstTheSameMultiset()
+        [Fact(DisplayName = "cs12.42-03 Diff only against the same multi-dictionary")]
+        public void Rule_12_42_03_DiffOnlyAgainstTheSameMultiDictionary()
         {
             var left = New<string, int>(false);
             var right = New<string, int>(false);
@@ -920,7 +920,7 @@ namespace Fluorine
             sortedRight.Add("a", 1);
 
             var ex = Assert.Throws<ReactiveException>(() => left.Entries.Diff(right.Entries));
-            Assert.Equal("Versions can only be compared if they come from the same multiset.", ex.Message);
+            Assert.Equal("Versions can only be compared if they come from the same multi-dictionary.", ex.Message);
             Assert.Throws<ReactiveException>(() => right.Entries.Diff(left.Entries));
             Assert.Throws<ReactiveException>(() => left.Entries.Diff(sortedRight.Entries));
             Assert.Throws<ReactiveException>(() => sortedRight.Entries.Diff(left.Entries));
@@ -1110,11 +1110,11 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.44-04 Whole-multiset reads rerun per change")]
+        [Fact(DisplayName = "cs12.44-04 Whole-multi-dictionary reads rerun per change")]
         public void Rule_12_44_04_WholeReadsRerunPerChange() =>
             WholeReadsRerunPerChange(false);
 
-        [Fact(DisplayName = "cs12.44-04 Whole-multiset reads rerun per change")]
+        [Fact(DisplayName = "cs12.44-04 Whole-multi-dictionary reads rerun per change")]
         public void Rule_12_44_04_SortedWholeReadsRerunPerChange() =>
             WholeReadsRerunPerChange(true);
 
@@ -1481,11 +1481,11 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.38-03 A multiset is a register with a Name")]
+        [Fact(DisplayName = "cs12.38-03 A multi-dictionary is a register with a Name")]
         public void Rule_12_38_03_MultiDictionaryIsARegisterWithAName() =>
             MultiDictionaryIsARegisterWithAName(false);
 
-        [Fact(DisplayName = "cs12.38-03 A multiset is a register with a Name")]
+        [Fact(DisplayName = "cs12.38-03 A multi-dictionary is a register with a Name")]
         public void Rule_12_38_03_SortedMultiDictionaryIsARegisterWithAName() =>
             MultiDictionaryIsARegisterWithAName(true);
 
@@ -1513,11 +1513,11 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.44-05 Every changing write triggers the multiset itself")]
+        [Fact(DisplayName = "cs12.44-05 Every changing write triggers the multi-dictionary itself")]
         public void Rule_12_44_05_ChangingWritesTriggerTheMultiDictionary() =>
             ChangingWritesTriggerTheMultiDictionary(false);
 
-        [Fact(DisplayName = "cs12.44-05 Every changing write triggers the multiset itself")]
+        [Fact(DisplayName = "cs12.44-05 Every changing write triggers the multi-dictionary itself")]
         public void Rule_12_44_05_SortedChangingWritesTriggerTheMultiDictionary() =>
             ChangingWritesTriggerTheMultiDictionary(true);
 

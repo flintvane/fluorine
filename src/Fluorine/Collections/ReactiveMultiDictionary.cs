@@ -337,7 +337,7 @@ namespace Fluorine
                     var group = Current(touched, change.Key);
                     var next = RemoveValue(group, change.Value);
                     if (ReferenceEquals(next, group))
-                        throw new ReactiveException("Apply cannot remove a pair that is not in the multiset.");
+                        throw new ReactiveException("Apply cannot remove a pair that is not in the multi-dictionary.");
                     touched[change.Key] = next;
                 }
 
@@ -348,7 +348,7 @@ namespace Fluorine
                     var group = Current(touched, change.Key);
                     var next = AddValue(group, change.Value);
                     if (ReferenceEquals(next, group))
-                        throw new ReactiveException("Apply cannot add a pair that is already in the multiset.");
+                        throw new ReactiveException("Apply cannot add a pair that is already in the multi-dictionary.");
                     touched[change.Key] = next;
                 }
 
@@ -360,7 +360,7 @@ namespace Fluorine
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-        // The inner dictionary shares this multiset's lock.
+        // The inner dictionary shares this multi-dictionary's lock.
         private ReactiveDictionary<TKey, SetVersion<TValue>> CreateMap() =>
             _keysSorted
                 ? new ReactiveSortedDictionary<TKey, SetVersion<TValue>>(_keyOrder, SyncRoot)
@@ -446,7 +446,7 @@ namespace Fluorine
             return map;
         }
 
-        // A scratch map from key to group, in the key comparison of this multiset.
+        // A scratch map from key to group, in the key comparison of this multi-dictionary.
         private IDictionary<TKey, SetVersion<TValue>> NewGroups()
         {
             if (_keysSorted)
@@ -531,7 +531,7 @@ namespace Fluorine
         public MultiDictChange<TKey, TValue>[] Diff(MultiDictVersion<TKey, TValue> previous)
         {
             if (previous != null && !ReferenceEquals(previous._owner, _owner))
-                throw new ReactiveException("Versions can only be compared if they come from the same multiset.");
+                throw new ReactiveException("Versions can only be compared if they come from the same multi-dictionary.");
             var changes = new List<MultiDictChange<TKey, TValue>>();
             foreach (var change in Groups.Diff(previous?.Groups))
             {
