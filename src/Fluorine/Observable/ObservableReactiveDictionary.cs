@@ -8,17 +8,17 @@ namespace Fluorine;
 // the position of each key and fills holes from the end. Positions are tracked
 // by key, never by item: values may repeat, keys never do.
 class ObservableReactiveDictionary<TKey, TValue, TItem>(
-    ReactiveDictionary<TKey, TValue> dictionary,
+    ReactiveHashedDictionary<TKey, TValue> dictionary,
     Func<TKey, TValue, TItem> project,
     bool followsValues) : ObservableReactiveCollection<TItem>
 {
     private readonly Dictionary<TKey, int> _index = new(dictionary.Comparer);
     private readonly List<TKey> _keys = [];
-    private ReactiveDictionary<TKey, TValue>.Version _applied;
+    private ReactiveHashedDictionary<TKey, TValue>.Version _applied;
 
     protected override void Refresh()
     {
-        var current = (ReactiveDictionary<TKey, TValue>.Version)dictionary.Entries;
+        var current = (ReactiveHashedDictionary<TKey, TValue>.Version)dictionary.Entries;
         Write(() =>
         {
             foreach (var change in current.Diff(_applied))

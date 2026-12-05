@@ -17,17 +17,17 @@ namespace Fluorine
             return x.Id.CompareTo(y.Id);
         });
 
-        static IReactiveDictionary<K, string> NewDict() => new ReactiveDictionary<K, string>();
+        static ReactiveDictionary<K, string> NewDict() => new ReactiveHashedDictionary<K, string>();
 
-        static IReactiveDictionary<K, string> NewSortedDict() => new ReactiveSortedDictionary<K, string>(ById);
+        static ReactiveDictionary<K, string> NewSortedDict() => new ReactiveSortedDictionary<K, string>(ById);
 
-        static void Check(IReactiveDictionary<K, string> map)
+        static void Check(ReactiveDictionary<K, string> map)
         {
             if (map is ReactiveSortedDictionary<K, string> sorted)
                 sorted.CheckInvariants();
         }
 
-        static void AssertPicture(IReactiveDictionaryVersion<K, string> entries, params (K Key, string Value)[] expected)
+        static void AssertPicture(ReactiveDictionaryVersion<K, string> entries, params (K Key, string Value)[] expected)
         {
             Assert.Equal(expected.Length, entries.Count);
             foreach (var (key, value) in expected)
@@ -64,7 +64,7 @@ namespace Fluorine
         public void Rule_12_5_07_SortedWritesChangeContentsAndTrigger() =>
             WritesChangeContentsAndTrigger(NewSortedDict());
 
-        static void WritesChangeContentsAndTrigger(IReactiveDictionary<K, string> map)
+        static void WritesChangeContentsAndTrigger(ReactiveDictionary<K, string> map)
         {
             var scheduler = new ManualScheduler();
             try
@@ -214,7 +214,7 @@ namespace Fluorine
         public void Rule_12_12_04_SortedEntriesIsAnImmutablePicture() =>
             EntriesIsAnImmutablePicture(NewSortedDict());
 
-        static void EntriesIsAnImmutablePicture(IReactiveDictionary<K, string> map)
+        static void EntriesIsAnImmutablePicture(ReactiveDictionary<K, string> map)
         {
             Assert.True(map.Add(k1, "a"));
             Assert.True(map.Add(k2, "b"));
@@ -247,7 +247,7 @@ namespace Fluorine
         public void Rule_12_13_10_SortedDiffOfTheSameDictionary() =>
             DiffOfTheSameDictionary(NewSortedDict());
 
-        static void DiffOfTheSameDictionary(IReactiveDictionary<K, string> map)
+        static void DiffOfTheSameDictionary(ReactiveDictionary<K, string> map)
         {
             var v0 = map.Entries;
             Assert.Empty(v0.Diff(null));
@@ -276,9 +276,9 @@ namespace Fluorine
             first.Add(k1, "a");
             second.Add(k1, "a");
             sorted.Add(k1, "a");
-            IReactiveDictionaryVersion<K, string> a = first.Entries;
-            IReactiveDictionaryVersion<K, string> b = second.Entries;
-            IReactiveDictionaryVersion<K, string> c = sorted.Entries;
+            ReactiveDictionaryVersion<K, string> a = first.Entries;
+            ReactiveDictionaryVersion<K, string> b = second.Entries;
+            ReactiveDictionaryVersion<K, string> c = sorted.Entries;
             var ex = Assert.Throws<ReactiveException>(() => a.Diff(b));
             Assert.Equal("Versions can only be compared if they come from the same dictionary.", ex.Message);
             Assert.Throws<ReactiveException>(() => b.Diff(a));

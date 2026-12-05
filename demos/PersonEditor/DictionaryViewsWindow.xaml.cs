@@ -8,7 +8,7 @@ namespace PersonDemo
         // The dictionaries are created on this dispatcher thread. The six
         // bindings go through ObservableCollectionConverter, which builds a
         // view for each mode on the same thread and keeps it in step.
-        public ReactiveDictionary<string, int> Unsorted { get; } = [];
+        public ReactiveHashedDictionary<string, int> Unsorted { get; } = [];
 
         public ReactiveSortedDictionary<string, int> Sorted { get; } = [];
 

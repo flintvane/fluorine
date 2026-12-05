@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using System.Collections.Generic;
 
@@ -15,6 +14,28 @@ namespace Fluorine
         public abstract int Count { get; }
         public abstract IEnumerator<T> GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+    
+    public enum ChangeKind
+    {
+        Added,
+        Removed,
+        Updated
+    }
+
+    public readonly struct SetChange<T>(ChangeKind kind, T item, T previous)
+    {
+        public SetChange(ChangeKind kind, T item) : this(kind, item, default)
+        {
+        }
+
+        public ChangeKind Kind { get; } = kind;
+
+        /// <summary>The added instance, the removed instance, or the instance now stored.</summary>
+        public T Item { get; } = item;
+
+        /// <summary>The instance that was stored, when <see cref="Kind"/> is <see cref="ChangeKind.Updated"/>.</summary>
+        public T Previous { get; } = previous;
     }
     
     /// <summary>
@@ -39,26 +60,8 @@ namespace Fluorine
         public static ReactiveSet<T> Create(IComparer<T> comparer) => new ReactiveSortedSet<T>(comparer);
 
         public static ReactiveSet<T> Create(bool preferSorting=false) 
-            => preferSorting && IsComparable(typeof(T)) 
+            => preferSorting && TypeHelpers.IsComparable(typeof(T)) 
                 ? new ReactiveSortedSet<T>() 
                 : new ReactiveHashedSet<T>();
-
-        public static bool IsComparable(Type type)
-        {
-            if (type is null) return false;
-
-            // Preferred generic interface
-            if (typeof(IComparable<>).MakeGenericType(type).IsAssignableFrom(type)) return true;
-
-            // Non-generic fallback
-            if (typeof(IComparable).IsAssignableFrom(type)) return true;
-
-            // Enums are comparable
-            if (type.IsEnum) return true;
-
-            // Nullable<T>
-            var underlying = Nullable.GetUnderlyingType(type);
-            return underlying != null && IsComparable(underlying);
-        }
     }
 }

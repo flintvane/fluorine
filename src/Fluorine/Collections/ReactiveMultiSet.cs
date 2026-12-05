@@ -31,7 +31,7 @@ namespace Fluorine
         private readonly IEqualityComparer<TValue> _valueEquality;
         private readonly IComparer<TValue> _valueOrder;
         private readonly ReactiveSetVersion<TValue> _empty;
-        private readonly IReactiveDictionary<TKey, ReactiveSetVersion<TValue>> _map;
+        private readonly ReactiveDictionary<TKey, ReactiveSetVersion<TValue>> _map;
         private int _count;
         private Version _version;
 
@@ -336,15 +336,15 @@ namespace Fluorine
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
         // The inner dictionary shares this multiset's lock.
-        private IReactiveDictionary<TKey, ReactiveSetVersion<TValue>> CreateMap() =>
+        private ReactiveDictionary<TKey, ReactiveSetVersion<TValue>> CreateMap() =>
             _keysSorted
                 ? new ReactiveSortedDictionary<TKey, ReactiveSetVersion<TValue>>(_keyOrder, SyncRoot)
-                : new ReactiveDictionary<TKey, ReactiveSetVersion<TValue>>(_keyEquality, SyncRoot);
+                : new ReactiveHashedDictionary<TKey, ReactiveSetVersion<TValue>>(_keyEquality, SyncRoot);
 
         // Caller holds the lock.
         private Version CurrentLocked()
         {
-            IReactiveDictionaryVersion<TKey, ReactiveSetVersion<TValue>> groups;
+            ReactiveDictionaryVersion<TKey, ReactiveSetVersion<TValue>> groups;
             using (Reaction.Pause())
                 groups = _map.Entries;
             if (!ReferenceEquals(_version.Groups, groups))
@@ -472,7 +472,7 @@ namespace Fluorine
             private readonly ReactiveMultiSet<TKey, TValue> _owner;
 
             internal Version(
-                IReactiveDictionaryVersion<TKey, ReactiveSetVersion<TValue>> groups,
+                ReactiveDictionaryVersion<TKey, ReactiveSetVersion<TValue>> groups,
                 int count,
                 ReactiveMultiSet<TKey, TValue> owner)
             {
@@ -481,7 +481,7 @@ namespace Fluorine
                 _owner = owner;
             }
 
-            internal IReactiveDictionaryVersion<TKey, ReactiveSetVersion<TValue>> Groups { get; }
+            internal ReactiveDictionaryVersion<TKey, ReactiveSetVersion<TValue>> Groups { get; }
 
             public int Count { get; }
 

@@ -29,14 +29,14 @@ namespace Fluorine
 
         static ReactiveSet<string> NewIgnoreCaseSortedSet() => new ReactiveSortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        static IReactiveDictionary<K, string> NewDict() => new ReactiveDictionary<K, string>();
+        static ReactiveDictionary<K, string> NewDict() => new ReactiveHashedDictionary<K, string>();
 
-        static IReactiveDictionary<K, string> NewSortedDict() => new ReactiveSortedDictionary<K, string>(ById);
+        static ReactiveDictionary<K, string> NewSortedDict() => new ReactiveSortedDictionary<K, string>(ById);
 
-        static IReactiveDictionary<string, string> NewIgnoreCaseDict() =>
-            new ReactiveDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        static ReactiveDictionary<string, string> NewIgnoreCaseDict() =>
+            new ReactiveHashedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        static IReactiveDictionary<string, string> NewIgnoreCaseSortedDict() =>
+        static ReactiveDictionary<string, string> NewIgnoreCaseSortedDict() =>
             new ReactiveSortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         static SetChange<T> Added<T>(T item) => new(ChangeKind.Added, item);
@@ -60,7 +60,7 @@ namespace Fluorine
                 sorted.CheckInvariants();
         }
 
-        static void Check<TKey, TValue>(IReactiveDictionary<TKey, TValue> map)
+        static void Check<TKey, TValue>(ReactiveDictionary<TKey, TValue> map)
         {
             if (map is ReactiveSortedDictionary<TKey, TValue> sorted)
                 sorted.CheckInvariants();
@@ -101,7 +101,7 @@ namespace Fluorine
             Assert.Equal(expected.Length, set.Count);
         }
 
-        static void AssertPicture(IReactiveDictionaryVersion<K, string> entries, params (K Key, string Value)[] expected)
+        static void AssertPicture(ReactiveDictionaryVersion<K, string> entries, params (K Key, string Value)[] expected)
         {
             Assert.Equal(expected.Length, entries.Count);
             var pairs = new List<KeyValuePair<K, string>>(entries);
@@ -116,7 +116,7 @@ namespace Fluorine
             }
         }
 
-        static void AssertKeys(IReactiveDictionary<string, string> map, params string[] expected)
+        static void AssertKeys(ReactiveDictionary<string, string> map, params string[] expected)
         {
             var seen = new List<string>(map.Entries.Keys);
             seen.Sort(StringComparer.Ordinal);
@@ -563,7 +563,7 @@ namespace Fluorine
         public void Rule_12_17_01_DictionaryDiffAppliedToSortedDictionary() =>
             DictionaryMirrorFollowsDiff(NewDict(), NewSortedDict());
 
-        static void DictionaryMirrorFollowsDiff(IReactiveDictionary<K, string> source, IReactiveDictionary<K, string> mirror)
+        static void DictionaryMirrorFollowsDiff(ReactiveDictionary<K, string> source, ReactiveDictionary<K, string> mirror)
         {
             source.Add(k1, "a");
             source.Add(k2, "b");
@@ -598,7 +598,7 @@ namespace Fluorine
         public void Rule_12_17_02_SortedDictionaryUnfittingStepThrows() =>
             DictionaryUnfittingStepThrows(NewSortedDict());
 
-        static void DictionaryUnfittingStepThrows(IReactiveDictionary<K, string> map)
+        static void DictionaryUnfittingStepThrows(ReactiveDictionary<K, string> map)
         {
             map.Add(k1, "a");
             map.Add(k2, "b");
@@ -670,7 +670,7 @@ namespace Fluorine
         public void Rule_12_17_03_SortedDictionaryOrderWithCollapsingComparer() =>
             DictionaryOrderWithCollapsingComparer(NewIgnoreCaseSortedDict());
 
-        static void DictionaryOrderWithCollapsingComparer(IReactiveDictionary<string, string> map)
+        static void DictionaryOrderWithCollapsingComparer(ReactiveDictionary<string, string> map)
         {
             map.Add("a", "1");
 
@@ -706,7 +706,7 @@ namespace Fluorine
         public void Rule_12_17_04_SortedDictionaryUpdatedStoresTheGivenValue() =>
             UpdatedStoresTheGivenValue(NewSortedDict());
 
-        static void UpdatedStoresTheGivenValue(IReactiveDictionary<K, string> map)
+        static void UpdatedStoresTheGivenValue(ReactiveDictionary<K, string> map)
         {
             map.Add(k1, "a");
             map.Add(k2, "b");
@@ -736,7 +736,7 @@ namespace Fluorine
         public void Rule_12_17_05_SortedDictionaryNoNetChangeReturnsFalse() =>
             DictionaryNoNetChangeReturnsFalse(NewSortedDict());
 
-        static void DictionaryNoNetChangeReturnsFalse(IReactiveDictionary<K, string> map)
+        static void DictionaryNoNetChangeReturnsFalse(ReactiveDictionary<K, string> map)
         {
             map.Add(k1, "a");
             map.Add(k2, "b");
@@ -784,7 +784,7 @@ namespace Fluorine
         public void Rule_12_17_06_SortedDictionaryApplyPublishesOneVersion() =>
             DictionaryApplyPublishesOneVersion(NewSortedDict());
 
-        static void DictionaryApplyPublishesOneVersion(IReactiveDictionary<K, string> map)
+        static void DictionaryApplyPublishesOneVersion(ReactiveDictionary<K, string> map)
         {
             map.Add(k1, "a");
             map.Add(k2, "b");
@@ -828,7 +828,7 @@ namespace Fluorine
         public void Rule_12_17_07_SortedDictionaryApplyRecordsNoRead() =>
             DictionaryApplyRecordsNoRead(NewSortedDict());
 
-        static void DictionaryApplyRecordsNoRead(IReactiveDictionary<K, string> map)
+        static void DictionaryApplyRecordsNoRead(ReactiveDictionary<K, string> map)
         {
             var scheduler = new ManualScheduler();
             try
@@ -865,7 +865,7 @@ namespace Fluorine
         public void Rule_12_17_08_SortedDictionaryApplyTriggers() =>
             DictionaryApplyTriggers(NewSortedDict());
 
-        static void DictionaryApplyTriggers(IReactiveDictionary<K, string> map)
+        static void DictionaryApplyTriggers(ReactiveDictionary<K, string> map)
         {
             map.Add(k1, "a");
             map.Add(k2, "b");
@@ -933,7 +933,7 @@ namespace Fluorine
         public void Rule_12_17_09_SortedDictionaryNullCases() =>
             DictionaryNullCases(NewSortedDict());
 
-        static void DictionaryNullCases(IReactiveDictionary<K, string> map)
+        static void DictionaryNullCases(ReactiveDictionary<K, string> map)
         {
             map.Add(k1, "a");
             var before = map.Entries;

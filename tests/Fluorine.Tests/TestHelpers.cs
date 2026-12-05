@@ -735,7 +735,7 @@ namespace Fluorine
         protected static void RunAnyThreadStress(bool set)
         {
             var sc = new ReactiveHashedSet<K>();
-            var dc = new ReactiveDictionary<K, string>();
+            var dc = new ReactiveHashedDictionary<K, string>();
             var errors = new Exception[8];
             var mirrors = new HashSet<int>[8];
             var values = new Dictionary<int, string>[8];
@@ -854,7 +854,7 @@ namespace Fluorine
         protected static void AssertAtomicClear(bool set)
         {
             var sc = new ReactiveHashedSet<K>();
-            var dc = new ReactiveDictionary<K, string>();
+            var dc = new ReactiveHashedDictionary<K, string>();
             int stop = 0;
             int mismatch = 0;
             var writer = new Thread(() =>
@@ -929,10 +929,10 @@ namespace Fluorine
             Assert.Equal([false, true, false], seen.ToArray());
         }
 
-        protected static void PresenceAddRemoveDict(Action<ReactiveDictionary<K, string>> add)
+        protected static void PresenceAddRemoveDict(Action<ReactiveHashedDictionary<K, string>> add)
         {
             var s = Harness.Create();
-            var dc = new ReactiveDictionary<K, string>();
+            var dc = new ReactiveHashedDictionary<K, string>();
             int n = 0;
             var seen = new List<bool>();
             new Reactor(s).Add(() => { seen.Add(dc.ContainsKey(k1)); n++; });
@@ -993,9 +993,9 @@ namespace Fluorine
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        protected static WeakReference MakeDictVersion(out ReactiveDictionary<K, string>.Version v1)
+        protected static WeakReference MakeDictVersion(out ReactiveHashedDictionary<K, string>.Version v1)
         {
-            var c = new ReactiveDictionary<K, string>();
+            var c = new ReactiveHashedDictionary<K, string>();
             for (int i = 0; i < 100; i++)
                 c.Add(new K(i), "v" + i);
             var v0 = c.Entries;
@@ -1003,7 +1003,7 @@ namespace Fluorine
             c.Add(new K(100), "x");
             c.Remove(new K(0));
             c[new K(1)] = "z";
-            v1 = (ReactiveDictionary<K, string>.Version)c.Entries;
+            v1 = (ReactiveHashedDictionary<K, string>.Version)c.Entries;
             return wr;
         }
 

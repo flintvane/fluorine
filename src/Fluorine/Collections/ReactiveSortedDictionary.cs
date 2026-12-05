@@ -17,7 +17,7 @@ namespace Fluorine
     /// Comparison results must stay stable while a key is present.
     /// A null key is rejected. Replacing a value keeps the stored key instance.
     /// </summary>
-    public sealed class ReactiveSortedDictionary<TKey, TValue> : IReactiveDictionary<TKey, TValue>
+    public sealed class ReactiveSortedDictionary<TKey, TValue> : ReactiveDictionary<TKey, TValue>
     {
         const string MissingKeyMessage = "The given key was not present in the dictionary.";
         static readonly bool KeyCanBeNull = default(TKey) == null;
@@ -75,7 +75,7 @@ namespace Fluorine
 
         public IComparer<TKey> Comparer => _keys;
         
-        public override IReactiveDictionaryVersion<TKey, TValue> Entries
+        public override ReactiveDictionaryVersion<TKey, TValue> Entries
         {
             get
             {
@@ -580,7 +580,7 @@ namespace Fluorine
         /// run in comparer order. Diff compares two pictures. It does not mark
         /// either of them as seen.
         /// </summary>
-        public sealed class Version : IReactiveDictionaryVersion<TKey, TValue>
+        public sealed class Version : ReactiveDictionaryVersion<TKey, TValue>
         {
             readonly KeyOrder _order;
             readonly BlockTree<Entry>.Node _root;
@@ -631,7 +631,7 @@ namespace Fluorine
 
             internal int IndexOf(TKey key) => BlockTree<Entry>.IndexOf(_root, new Entry(key, default), _order);
 
-            public override DictChange<TKey, TValue>[] Diff(IReactiveDictionaryVersion<TKey, TValue> previous)
+            public override DictChange<TKey, TValue>[] Diff(ReactiveDictionaryVersion<TKey, TValue> previous)
             {
                 var older = previous as Version;
                 if (previous != null && older == null 

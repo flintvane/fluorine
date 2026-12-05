@@ -24,7 +24,7 @@ namespace Fluorine
                 Type properType = typeof(ObservableReactiveSortedSet<>).MakeGenericType(t);
                 return Activator.CreateInstance(properType, value);
             }
-            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ReactiveDictionary<,>))
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ReactiveHashedDictionary<,>))
                 return CreateGeneric(nameof(ForDictionary), type, value, parameter);
             if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ReactiveSortedDictionary<,>))
                 return CreateGeneric(nameof(ForSortedDictionary), type, value, parameter);
@@ -46,7 +46,7 @@ namespace Fluorine
                 .MakeGenericMethod(type.GetGenericArguments())
                 .Invoke(null, [value, Mode(parameter)]);
 
-        static object ForDictionary<TKey, TValue>(ReactiveDictionary<TKey, TValue> dictionary, DictionaryViewMode mode) => mode switch
+        static object ForDictionary<TKey, TValue>(ReactiveHashedDictionary<TKey, TValue> dictionary, DictionaryViewMode mode) => mode switch
         {
             DictionaryViewMode.Keys => new ObservableReactiveDictionary<TKey, TValue, TKey>(dictionary, (k, _) => k, false),
             DictionaryViewMode.Values => new ObservableReactiveDictionary<TKey, TValue, TValue>(dictionary, (_, v) => v, true),
