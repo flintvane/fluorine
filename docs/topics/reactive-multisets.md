@@ -98,7 +98,7 @@ reactor.Add(() =>
 
 Inside a reaction, `TryGetValues` and `Contains` subscribe to that key's whole group. The reaction runs again when the key appears or disappears, and when any value under it changes, also a value other than the one `Contains` asked about. A different key does not rerun it.
 
-`TryGetValues` returns the current picture of the group, an `IReactiveSetVersion<TValue>`. Reads on a picture you already hold do not subscribe further.
+`TryGetValues` returns the current picture of the group, a `ReactiveSetVersion<TValue>`. Reads on a picture you already hold do not subscribe further.
 
 ### The whole multiset: `Entries`, `Count`, `KeyCount` and enumeration
 
@@ -118,7 +118,7 @@ Outside a reaction, or inside `Reaction.Pause`, a read just reports the current 
 
 ## Pictures: `Entries`
 
-Each successful change publishes a new `Entries` picture: an `IReactiveMultiSetVersion<TKey, TValue>`. The picture offers `Count` (pairs), `KeyCount`, `Keys`, `ContainsKey`, `Contains(key, value)`, `TryGetValues`, enumeration of its pairs, and `Diff`. `TryGetValues` on a picture gives the group of that key as an `IReactiveSetVersion<TValue>`. Reads on a picture record nothing.
+Each successful change publishes a new `Entries` picture: an `IReactiveMultiSetVersion<TKey, TValue>`. The picture offers `Count` (pairs), `KeyCount`, `Keys`, `ContainsKey`, `Contains(key, value)`, `TryGetValues`, enumeration of its pairs, and `Diff`. `TryGetValues` on a picture gives the group of that key as a `ReactiveSetVersion<TValue>`. Reads on a picture record nothing.
 
 Hold a previous picture in a variable that lives across runs:
 

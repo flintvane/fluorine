@@ -44,7 +44,7 @@ The comparison is user code and runs outside any lock. An exception from it reac
 
 Two threads writing the same register at once can cause at most one extra run, or a write that compares equal to a value that is being replaced. That is equivalent to the writes happening in the other order. No change is lost (§3.1b).
 
-`ReactiveSet<T>` uses an `IEqualityComparer<T>` for membership ([Reactive sets](reactive-sets.md)). Hash codes must stay stable while an element is in the set.
+A hashed set (`ReactiveHashedSet<T>`) uses an `IEqualityComparer<T>` for membership ([Reactive sets](reactive-sets.md)). Hash codes must stay stable while an element is in the set.
 
 `ReactiveDictionary<TKey, TValue>` uses an `IEqualityComparer<TKey>` for its keys and `object.Equals` for its values ([Reactive dictionaries](reactive-dictionaries.md)). A key's hash code must stay stable while the key is present. An equal value is not stored again.
 
