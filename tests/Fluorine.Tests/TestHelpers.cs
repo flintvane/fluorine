@@ -1003,7 +1003,7 @@ namespace Fluorine
             c.Add(new K(100), "x");
             c.Remove(new K(0));
             c[new K(1)] = "z";
-            v1 = c.Entries;
+            v1 = (ReactiveDictionary<K, string>.Version)c.Entries;
             return wr;
         }
 

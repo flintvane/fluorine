@@ -15,7 +15,7 @@ namespace Fluorine
     /// A key's hash code must stay stable while the key is present.
     /// A null key is rejected.
     /// </summary>
-    public sealed class ReactiveDictionary<TKey, TValue> : Register, IReactiveDictionary<TKey, TValue>
+    public sealed class ReactiveDictionary<TKey, TValue> : IReactiveDictionary<TKey, TValue>
     {
         const string MissingKeyMessage = "The given key was not present in the dictionary.";
         static readonly bool KeyCanBeNull = default(TKey) == null;
@@ -70,10 +70,8 @@ namespace Fluorine
         }
 
         public IEqualityComparer<TKey> Comparer => _comparer;
-
-        IReactiveDictionaryVersion<TKey, TValue> IReactiveDictionary<TKey, TValue>.Entries => Entries;
-
-        public Version Entries
+        
+        public override IReactiveDictionaryVersion<TKey, TValue> Entries
         {
             get
             {
@@ -83,7 +81,7 @@ namespace Fluorine
             }
         }
 
-        public int Count
+        public override int Count
         {
             get
             {
@@ -93,7 +91,7 @@ namespace Fluorine
             }
         }
 
-        public TValue this[TKey key]
+        public override TValue this[TKey key]
         {
             get
             {
@@ -104,7 +102,7 @@ namespace Fluorine
             set => SetValue(key, value);
         }
 
-        public bool ContainsKey(TKey key)
+        public override bool ContainsKey(TKey key)
         {
             RequireKey(key);
             Version version;
@@ -125,7 +123,7 @@ namespace Fluorine
             return version.ContainsKey(key);
         }
 
-        public bool TryGetValue(TKey key, out TValue value)
+        public override bool TryGetValue(TKey key, out TValue value)
         {
             RequireKey(key);
             Version version;
@@ -145,7 +143,7 @@ namespace Fluorine
             return version.TryGetValue(key, out value);
         }
 
-        public bool Add(TKey key, TValue value)
+        public override bool Add(TKey key, TValue value)
         {
             RequireKey(key);
             while (true)
@@ -166,12 +164,12 @@ namespace Fluorine
             }
         }
 
-        public bool SetValue(TKey key, TValue value)
+        public override bool SetValue(TKey key, TValue value)
         {
             return SetValue(key, value, out _);
         }
 
-        public bool SetValue(TKey key, TValue value, out TValue oldValue)
+        public override bool SetValue(TKey key, TValue value, out TValue oldValue)
         {
             RequireKey(key);
             while (true)
@@ -192,7 +190,7 @@ namespace Fluorine
             }
         }
 
-        public bool Remove(TKey key)
+        public override bool Remove(TKey key)
         {
             RequireKey(key);
             while (true)
@@ -223,7 +221,7 @@ namespace Fluorine
         /// A step that does not fit the current contents throws <see cref="ReactiveException"/>
         /// and leaves the dictionary unchanged.
         /// </summary>
-        public bool Apply(IEnumerable<DictChange<TKey, TValue>> changes)
+        public override bool Apply(IEnumerable<DictChange<TKey, TValue>> changes)
         {
             if (changes == null)
                 throw new ArgumentNullException(nameof(changes));
@@ -308,7 +306,7 @@ namespace Fluorine
             }
         }
 
-        public void Clear()
+        public override void Clear()
         {
             Version previous;
             lock (SyncRoot)
@@ -333,19 +331,14 @@ namespace Fluorine
             }
         }
 
-        public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
+        public override IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
         {
             return Entries.GetEnumerator();
         }
 
-        public IEnumerable<TKey> Keys => Entries.Keys;
-        public IEnumerable<TValue> Values => Entries.Values;
-
-        IEnumerator IEnumerable.GetEnumerator()
-        {
-            return GetEnumerator();
-        }
-
+        public override IEnumerable<TKey> Keys => Entries.Keys;
+        public override IEnumerable<TValue> Values => Entries.Values;
+        
         internal int WatchedPresences
         {
             get
@@ -574,9 +567,9 @@ namespace Fluorine
                 return new Version(null, 0, comparer, owner);
             }
 
-            public int Count { get; }
+            public override int Count { get; }
 
-            public TValue this[TKey key]
+            public override TValue this[TKey key]
             {
                 get
                 {
@@ -586,7 +579,7 @@ namespace Fluorine
                 }
             }
 
-            public bool ContainsKey(TKey key)
+            public override bool ContainsKey(TKey key)
             {
                 RequireKey(key);
                 if (_root == null)
@@ -594,7 +587,7 @@ namespace Fluorine
                 return _root.Contains(_comparer.GetHashCode(key), key, 0, _comparer);
             }
 
-            public bool TryGetValue(TKey key, out TValue value)
+            public override bool TryGetValue(TKey key, out TValue value)
             {
                 RequireKey(key);
                 if (_root == null)
@@ -605,18 +598,12 @@ namespace Fluorine
 
                 return _root.TryGet(_comparer.GetHashCode(key), key, 0, _comparer, out value);
             }
-
-            DictChange<TKey, TValue>[] IReactiveDictionaryVersion<TKey, TValue>.Diff(IReactiveDictionaryVersion<TKey, TValue> previous)
+            
+            public override DictChange<TKey,TValue>[] Diff(IReactiveDictionaryVersion<TKey, TValue> previous0)
             {
-                var older = previous as Version;
-                if (previous != null && older == null)
-                    throw new ReactiveException("Versions can only be compared if they come from the same dictionary.");
-                return Diff(older);
-            }
-
-            public DictChange<TKey,TValue>[] Diff(Version previous)
-            {
-                if (previous != null && !ReferenceEquals(previous._owner, _owner))
+                var previous = previous0 as Version;
+                if (previous0 != null && previous == null 
+                    || previous != null && !ReferenceEquals(previous._owner, _owner))
                     throw new ReactiveException("Versions can only be compared if they come from the same dictionary.");
                 var older = previous?._root;
                 if (ReferenceEquals(_root, older))
@@ -628,16 +615,15 @@ namespace Fluorine
                 return [.. changes];
             }
 
-            public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => _root == null ? Empty() : _root.GetEnumerator();
-            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            public override IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => _root == null ? Empty() : _root.GetEnumerator();
 
             static IEnumerator<KeyValuePair<TKey, TValue>> Empty()
             {
                 yield break;
             }
 
-            public IEnumerable<TKey> Keys => new KeyView(_root);
-            public IEnumerable<TValue> Values => new ValueView(_root);
+            public override IEnumerable<TKey> Keys => new KeyView(_root);
+            public override IEnumerable<TValue> Values => new ValueView(_root);
 
             internal Version Added(TKey key, TValue value)
             {

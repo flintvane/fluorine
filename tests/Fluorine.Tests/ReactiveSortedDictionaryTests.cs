@@ -197,7 +197,7 @@ namespace Fluorine
             var map = new ReactiveSortedDictionary<int, int>();
             for (var i = 0; i < 200; i++)
                 map.Add(i, i);
-            var before = map.Entries;
+            var before = (ReactiveSortedDictionary<int, int>.Version)map.Entries;
             map.CheckInvariants();
             map.SetValue(50, -1);
             var updated = Assert.Single(map.Entries.Diff(before));
@@ -205,16 +205,17 @@ namespace Fluorine
             Assert.Equal(50, updated.Key);
             Assert.Equal(50, updated.PreviousValue);
             Assert.Equal(-1, updated.Value);
-            Assert.True(map.Entries.SharedWith(before) >= map.Entries.NodeCount - 12);
+            Assert.True(((ReactiveSortedDictionary<int, int>.Version)map.Entries).SharedWith(before) 
+                        >= ((ReactiveSortedDictionary<int, int>.Version)map.Entries).NodeCount - 12);
 
-            before = map.Entries;
+            before = (ReactiveSortedDictionary<int, int>.Version)map.Entries;
             Assert.True(map.Remove(32));
             var removed = Assert.Single(map.Entries.Diff(before));
             Assert.Equal(ChangeKind.Removed, removed.Kind);
             Assert.Equal(32, removed.Key);
             Assert.Equal(32, removed.Value);
 
-            before = map.Entries;
+            before = (ReactiveSortedDictionary<int, int>.Version)map.Entries;
             map[1000] = 7;
             var added = Assert.Single(map.Entries.Diff(before));
             Assert.Equal(ChangeKind.Added, added.Kind);
@@ -490,7 +491,7 @@ namespace Fluorine
                 var applied = new List<string>();
                 new Reactor(scheduler).Add(() =>
                 {
-                    var current = map.Entries;
+                    var current = (ReactiveSortedDictionary<string, int>.Version)map.Entries;
                     if (!ready.Value)
                         return;
                     foreach (var change in current.Diff(seen))
@@ -570,7 +571,7 @@ namespace Fluorine
                 map.CheckInvariants();
                 if (i == 1000)
                 {
-                    marked = map.Entries;
+                    marked = (ReactiveSortedDictionary<int, int>.Version)map.Entries;
                     markedMirror = new Dictionary<int, int>(mirror);
                 }
             }

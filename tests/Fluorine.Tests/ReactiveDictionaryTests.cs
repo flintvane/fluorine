@@ -541,7 +541,7 @@ namespace Fluorine
                 var applied = new List<string>();
                 new Reactor(scheduler).Add(() =>
                 {
-                    var current = map.Entries;
+                    var current = (ReactiveDictionary<string, int>.Version)map.Entries;
                     if (!ready.Value)
                         return;
                     foreach (var change in current.Diff(seen))
@@ -1472,7 +1472,7 @@ namespace Fluorine
                 AssertSame(mirror, map);
                 if (i == steps / 2)
                 {
-                    marked = map.Entries;
+                    marked = (ReactiveDictionary<int, int>.Version)map.Entries;
                     markedMirror = new Dictionary<int, int>(mirror, comparer);
                 }
             }

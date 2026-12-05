@@ -17,7 +17,7 @@ namespace Fluorine
     /// Comparison results must stay stable while a key is present.
     /// A null key is rejected. Replacing a value keeps the stored key instance.
     /// </summary>
-    public sealed class ReactiveSortedDictionary<TKey, TValue> : Register, IReactiveDictionary<TKey, TValue>
+    public sealed class ReactiveSortedDictionary<TKey, TValue> : IReactiveDictionary<TKey, TValue>
     {
         const string MissingKeyMessage = "The given key was not present in the dictionary.";
         static readonly bool KeyCanBeNull = default(TKey) == null;
@@ -74,10 +74,8 @@ namespace Fluorine
         }
 
         public IComparer<TKey> Comparer => _keys;
-
-        IReactiveDictionaryVersion<TKey, TValue> IReactiveDictionary<TKey, TValue>.Entries => Entries;
-
-        public Version Entries
+        
+        public override IReactiveDictionaryVersion<TKey, TValue> Entries
         {
             get
             {
@@ -87,7 +85,7 @@ namespace Fluorine
             }
         }
 
-        public int Count
+        public override int Count
         {
             get
             {
@@ -97,7 +95,7 @@ namespace Fluorine
             }
         }
 
-        public TValue this[TKey key]
+        public override TValue this[TKey key]
         {
             get
             {
@@ -108,7 +106,7 @@ namespace Fluorine
             set => SetValue(key, value);
         }
 
-        public bool ContainsKey(TKey key)
+        public override bool ContainsKey(TKey key)
         {
             RequireKey(key);
             Version version;
@@ -129,7 +127,7 @@ namespace Fluorine
             return version.ContainsKey(key);
         }
 
-        public bool TryGetValue(TKey key, out TValue value)
+        public override bool TryGetValue(TKey key, out TValue value)
         {
             RequireKey(key);
             Version version;
@@ -149,7 +147,7 @@ namespace Fluorine
             return version.TryGetValue(key, out value);
         }
 
-        public bool Add(TKey key, TValue value)
+        public override bool Add(TKey key, TValue value)
         {
             RequireKey(key);
             while (true)
@@ -170,12 +168,9 @@ namespace Fluorine
             }
         }
 
-        public bool SetValue(TKey key, TValue value)
-        {
-            return SetValue(key, value, out _);
-        }
+        public override bool SetValue(TKey key, TValue value) => SetValue(key, value, out _);
 
-        public bool SetValue(TKey key, TValue value, out TValue oldValue)
+        public override bool SetValue(TKey key, TValue value, out TValue oldValue)
         {
             RequireKey(key);
             while (true)
@@ -196,7 +191,7 @@ namespace Fluorine
             }
         }
 
-        public bool Remove(TKey key)
+        public override bool Remove(TKey key)
         {
             RequireKey(key);
             while (true)
@@ -227,7 +222,7 @@ namespace Fluorine
         /// A step that does not fit the current contents throws <see cref="ReactiveException"/>
         /// and leaves the dictionary unchanged.
         /// </summary>
-        public bool Apply(IEnumerable<DictChange<TKey, TValue>> changes)
+        public override bool Apply(IEnumerable<DictChange<TKey, TValue>> changes)
         {
             if (changes == null)
                 throw new ArgumentNullException(nameof(changes));
@@ -312,7 +307,7 @@ namespace Fluorine
             }
         }
 
-        public void Clear()
+        public override void Clear()
         {
             Version previous;
             lock (SyncRoot)
@@ -337,19 +332,11 @@ namespace Fluorine
             }
         }
 
-        public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
-        {
-            return Entries.GetEnumerator();
-        }
+        public override IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => Entries.GetEnumerator();
 
-        public IEnumerable<TKey> Keys => Entries.Keys;
+        public override IEnumerable<TKey> Keys => Entries.Keys;
 
-        public IEnumerable<TValue> Values => Entries.Values;
-
-        IEnumerator IEnumerable.GetEnumerator()
-        {
-            return GetEnumerator();
-        }
+        public override IEnumerable<TValue> Values => Entries.Values;
 
         internal int WatchedPresences
         {
@@ -611,9 +598,9 @@ namespace Fluorine
                 return new Version(null, order, owner);
             }
 
-            public int Count => _root?.Count ?? 0;
+            public override int Count => _root?.Count ?? 0;
 
-            public TValue this[TKey key]
+            public override TValue this[TKey key]
             {
                 get
                 {
@@ -623,13 +610,13 @@ namespace Fluorine
                 }
             }
 
-            public bool ContainsKey(TKey key)
+            public override bool ContainsKey(TKey key)
             {
                 RequireKey(key);
                 return BlockTree<Entry>.TryGet(_root, new Entry(key, default), _order, out _);
             }
 
-            public bool TryGetValue(TKey key, out TValue value)
+            public override bool TryGetValue(TKey key, out TValue value)
             {
                 RequireKey(key);
                 if (!BlockTree<Entry>.TryGet(_root, new Entry(key, default), _order, out var stored))
@@ -644,48 +631,34 @@ namespace Fluorine
 
             internal int IndexOf(TKey key) => BlockTree<Entry>.IndexOf(_root, new Entry(key, default), _order);
 
-            DictChange<TKey, TValue>[] IReactiveDictionaryVersion<TKey, TValue>.Diff(IReactiveDictionaryVersion<TKey, TValue> previous)
+            public override DictChange<TKey, TValue>[] Diff(IReactiveDictionaryVersion<TKey, TValue> previous)
             {
                 var older = previous as Version;
-                if (previous != null && older == null)
+                if (previous != null && older == null 
+                    || older != null && !ReferenceEquals(older._owner, _owner))
                     throw new ReactiveException("Versions can only be compared if they come from the same dictionary.");
-                return Diff(older);
-            }
-
-            public DictChange<TKey,TValue>[] Diff(Version previous)
-            {
-                if (previous != null && !ReferenceEquals(previous._owner, _owner))
-                    throw new ReactiveException("Versions can only be compared if they come from the same dictionary.");
-                var older = previous?._root;
-                if (ReferenceEquals(_root, older))
+                var older1 = older?._root;
+                if (ReferenceEquals(_root, older1))
                     return [];
                 var changes = new List<DictChange<TKey,TValue>>();
-                BlockTree<Entry>.Diff(older, _root, _order, new Sink(changes));
+                BlockTree<Entry>.Diff(older1, _root, _order, new Sink(changes));
                 return changes.Count == 0 ? [] : [.. changes];
             }
 
-            public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
-            {
-                return new PairEnumerator(new BlockTree<Entry>.Enumerator(_root));
-            }
+            public override IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() 
+                => new PairEnumerator(new BlockTree<Entry>.Enumerator(_root));
 
-            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            public override IEnumerable<TKey> Keys => new KeyView(_root);
 
-            public IEnumerable<TKey> Keys => new KeyView(_root);
-
-            public IEnumerable<TValue> Values => new ValueView(_root);
+            public override IEnumerable<TValue> Values => new ValueView(_root);
 
             internal int NodeCount => BlockTree<Entry>.CountNodes(_root);
 
-            internal int SharedWith(Version other)
-            {
-                return BlockTree<Entry>.CountShared(_root, other?._root);
-            }
+            internal int SharedWith(Version other) 
+                => BlockTree<Entry>.CountShared(_root, other?._root);
 
-            internal void Check()
-            {
-                BlockTree<Entry>.Check(_root, _order);
-            }
+            internal void Check() 
+                => BlockTree<Entry>.Check(_root, _order);
 
             internal Version Added(TKey key, TValue value)
             {
