@@ -66,7 +66,7 @@ namespace Fluorine
                 sorted.CheckInvariants();
         }
 
-        static K Stored(ReactiveSetVersion<K> values, K key)
+        static K Stored(SetVersion<K> values, K key)
         {
             foreach (var item in values)
             {
@@ -79,7 +79,7 @@ namespace Fluorine
 
         static K Stored(ReactiveSet<K> set, K key) => Stored(set.Values, key);
 
-        static void AssertPicture(ReactiveSetVersion<K> values, params K[] expected)
+        static void AssertPicture(SetVersion<K> values, params K[] expected)
         {
             Assert.Equal(expected.Length, values.Count);
             var seen = new List<K>(values);
@@ -101,7 +101,7 @@ namespace Fluorine
             Assert.Equal(expected.Length, set.Count);
         }
 
-        static void AssertPicture(ReactiveDictionaryVersion<K, string> entries, params (K Key, string Value)[] expected)
+        static void AssertPicture(DictionaryVersion<K, string> entries, params (K Key, string Value)[] expected)
         {
             Assert.Equal(expected.Length, entries.Count);
             var pairs = new List<KeyValuePair<K, string>>(entries);

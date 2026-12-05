@@ -44,7 +44,7 @@ namespace Fluorine
             return (values.Count, values.Contains(k1), values.Contains(k2), values.Contains(k3));
         }
 
-        static void AssertPicture(ReactiveSetVersion<K> values, params K[] expected)
+        static void AssertPicture(SetVersion<K> values, params K[] expected)
         {
             Assert.Equal(expected.Length, values.Count);
             foreach (var key in expected)
@@ -527,9 +527,9 @@ namespace Fluorine
             first.Add(k1);
             second.Add(k1);
             sorted.Add(k1);
-            ReactiveSetVersion<K> a = first.Values;
-            ReactiveSetVersion<K> b = second.Values;
-            ReactiveSetVersion<K> c = sorted.Values;
+            SetVersion<K> a = first.Values;
+            SetVersion<K> b = second.Values;
+            SetVersion<K> c = sorted.Values;
             var ex = Assert.Throws<ReactiveException>(() => a.Diff(b));
             Assert.Equal("Versions can only be compared if they come from the same set.", ex.Message);
             Assert.Throws<ReactiveException>(() => b.Diff(a));

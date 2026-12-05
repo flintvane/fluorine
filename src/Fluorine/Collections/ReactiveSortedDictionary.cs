@@ -75,7 +75,7 @@ namespace Fluorine
 
         public IComparer<TKey> Comparer => _keys;
         
-        public override ReactiveDictionaryVersion<TKey, TValue> Entries
+        public override DictionaryVersion<TKey, TValue> Entries
         {
             get
             {
@@ -580,7 +580,7 @@ namespace Fluorine
         /// run in comparer order. Diff compares two pictures. It does not mark
         /// either of them as seen.
         /// </summary>
-        public sealed class Version : ReactiveDictionaryVersion<TKey, TValue>
+        public sealed class Version : DictionaryVersion<TKey, TValue>
         {
             readonly KeyOrder _order;
             readonly BlockTree<Entry>.Node _root;
@@ -631,7 +631,7 @@ namespace Fluorine
 
             internal int IndexOf(TKey key) => BlockTree<Entry>.IndexOf(_root, new Entry(key, default), _order);
 
-            public override DictChange<TKey, TValue>[] Diff(ReactiveDictionaryVersion<TKey, TValue> previous)
+            public override DictChange<TKey, TValue>[] Diff(DictionaryVersion<TKey, TValue> previous)
             {
                 var older = previous as Version;
                 if (previous != null && older == null 

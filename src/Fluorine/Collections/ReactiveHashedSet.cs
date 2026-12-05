@@ -49,7 +49,7 @@ namespace Fluorine
 
         public IEqualityComparer<T> Comparer => _comparer;
 
-        public override ReactiveSetVersion<T> Values
+        public override SetVersion<T> Values
         {
             get
             {
@@ -434,7 +434,7 @@ namespace Fluorine
         /// One published picture of the set. Diff compares two pictures.
         /// It does not mark either of them as seen.
         /// </summary>
-        public sealed class Version : ReactiveSetVersion<T>
+        public sealed class Version : SetVersion<T>
         {
             readonly IEqualityComparer<T> _comparer;
             readonly Node _root;
@@ -456,7 +456,7 @@ namespace Fluorine
             public override bool Contains(T item) 
                 => _root != null && _root.Contains(_comparer.GetHashCode(item), item, 0, _comparer);
 
-            public override SetChange<T>[] Diff(ReactiveSetVersion<T> previous)
+            public override SetChange<T>[] Diff(SetVersion<T> previous)
             {
                 var older = previous as Version;
                 if (previous != null && older == null)

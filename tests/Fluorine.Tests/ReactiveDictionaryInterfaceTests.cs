@@ -27,7 +27,7 @@ namespace Fluorine
                 sorted.CheckInvariants();
         }
 
-        static void AssertPicture(ReactiveDictionaryVersion<K, string> entries, params (K Key, string Value)[] expected)
+        static void AssertPicture(DictionaryVersion<K, string> entries, params (K Key, string Value)[] expected)
         {
             Assert.Equal(expected.Length, entries.Count);
             foreach (var (key, value) in expected)
@@ -276,9 +276,9 @@ namespace Fluorine
             first.Add(k1, "a");
             second.Add(k1, "a");
             sorted.Add(k1, "a");
-            ReactiveDictionaryVersion<K, string> a = first.Entries;
-            ReactiveDictionaryVersion<K, string> b = second.Entries;
-            ReactiveDictionaryVersion<K, string> c = sorted.Entries;
+            DictionaryVersion<K, string> a = first.Entries;
+            DictionaryVersion<K, string> b = second.Entries;
+            DictionaryVersion<K, string> c = sorted.Entries;
             var ex = Assert.Throws<ReactiveException>(() => a.Diff(b));
             Assert.Equal("Versions can only be compared if they come from the same dictionary.", ex.Message);
             Assert.Throws<ReactiveException>(() => b.Diff(a));

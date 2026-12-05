@@ -70,7 +70,7 @@ namespace Fluorine
 
         public IEqualityComparer<TKey> Comparer => _comparer;
         
-        public override ReactiveDictionaryVersion<TKey, TValue> Entries
+        public override DictionaryVersion<TKey, TValue> Entries
         {
             get
             {
@@ -547,7 +547,7 @@ namespace Fluorine
         /// One published picture of the dictionary. Diff compares two pictures.
         /// It does not mark either of them as seen.
         /// </summary>
-        public sealed class Version : ReactiveDictionaryVersion<TKey, TValue>
+        public sealed class Version : DictionaryVersion<TKey, TValue>
         {
             readonly IEqualityComparer<TKey> _comparer;
             readonly Node _root;
@@ -598,7 +598,7 @@ namespace Fluorine
                 return _root.TryGet(_comparer.GetHashCode(key), key, 0, _comparer, out value);
             }
             
-            public override DictChange<TKey,TValue>[] Diff(ReactiveDictionaryVersion<TKey, TValue> previous0)
+            public override DictChange<TKey,TValue>[] Diff(DictionaryVersion<TKey, TValue> previous0)
             {
                 var previous = previous0 as Version;
                 if (previous0 != null && previous == null 

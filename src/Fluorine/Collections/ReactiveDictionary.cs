@@ -9,7 +9,7 @@ namespace Fluorine
     /// </summary>
     public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<KeyValuePair<TKey, TValue>>
     {
-        public abstract ReactiveDictionaryVersion<TKey, TValue> Entries { get; }
+        public abstract DictionaryVersion<TKey, TValue> Entries { get; }
         public abstract int Count { get; }
         public abstract TValue this[TKey key] { get; set; }
         public abstract IEnumerable<TKey> Keys { get; }
@@ -38,9 +38,9 @@ namespace Fluorine
     /// One published picture of an <see cref="ReactiveDictionary{TKey,TValue}"/>.
     /// Diff compares it with an earlier picture of the same dictionary.
     /// </summary>
-    public abstract class ReactiveDictionaryVersion<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>
+    public abstract class DictionaryVersion<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>
     {
-        public abstract DictChange<TKey, TValue>[] Diff(ReactiveDictionaryVersion<TKey, TValue> previous);
+        public abstract DictChange<TKey, TValue>[] Diff(DictionaryVersion<TKey, TValue> previous);
         public abstract IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 

@@ -8,7 +8,7 @@ namespace Fluorine
 {
     // Rows cs12.38-01.. follow spec/semantics-cs.md 12.38–12.45.
     // Each fact exists for the hash configuration and for the sorted one (keys and values both sorted), unless a row is only about a sorted side.
-    public class ReactiveMultiSetTests
+    public class ReactiveMultiDictionaryTests
     {
         static readonly KeyValuePair<string, int>[] Start =
         {
@@ -23,41 +23,41 @@ namespace Fluorine
         static KeyValuePair<TKey, TValue> P<TKey, TValue>(TKey key, TValue value) =>
             new KeyValuePair<TKey, TValue>(key, value);
 
-        static ReactiveMultiSet<TKey, TValue> New<TKey, TValue>(bool sorted) =>
-            new ReactiveMultiSet<TKey, TValue>(keysSorted: sorted, valuesSorted: sorted);
+        static ReactiveMultiDictionary<TKey, TValue> New<TKey, TValue>(bool sorted) =>
+            new ReactiveMultiDictionary<TKey, TValue>(keysSorted: sorted, valuesSorted: sorted);
 
-        static ReactiveMultiSet<TKey, TValue> New<TKey, TValue>(bool sorted, IEnumerable<KeyValuePair<TKey, TValue>> items) =>
-            new ReactiveMultiSet<TKey, TValue>(items, keysSorted: sorted, valuesSorted: sorted);
+        static ReactiveMultiDictionary<TKey, TValue> New<TKey, TValue>(bool sorted, IEnumerable<KeyValuePair<TKey, TValue>> items) =>
+            new ReactiveMultiDictionary<TKey, TValue>(items, keysSorted: sorted, valuesSorted: sorted);
 
-        static ReactiveMultiSet<string, string> IgnoreCase(bool sorted) =>
+        static ReactiveMultiDictionary<string, string> IgnoreCase(bool sorted) =>
             sorted
-                ? new ReactiveMultiSet<string, string>(
+                ? new ReactiveMultiDictionary<string, string>(
                     keysSorted: true,
                     valuesSorted: true,
                     keyOrder: StringComparer.OrdinalIgnoreCase,
                     valueOrder: StringComparer.OrdinalIgnoreCase)
-                : new ReactiveMultiSet<string, string>(
+                : new ReactiveMultiDictionary<string, string>(
                     keyEquality: StringComparer.OrdinalIgnoreCase,
                     valueEquality: StringComparer.OrdinalIgnoreCase);
 
-        static string[] Pairs<TKey, TValue>(ReactiveMultiSet<TKey, TValue> multi) =>
+        static string[] Pairs<TKey, TValue>(ReactiveMultiDictionary<TKey, TValue> multi) =>
             multi.Select(pair => pair.Key + ":" + pair.Value).OrderBy(x => x, StringComparer.Ordinal).ToArray();
 
-        static string Summary(IReactiveMultiSetVersion<string, int> picture) =>
+        static string Summary(MultiDictVersion<string, int> picture) =>
             string.Join(",", picture
                 .GroupBy(pair => pair.Key)
                 .OrderBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group => group.Key + "=" + string.Join("+", group.Select(pair => pair.Value).OrderBy(v => v))));
 
-        static string[] Kinds<TKey, TValue>(MultiSetChange<TKey, TValue>[] changes) =>
+        static string[] Kinds<TKey, TValue>(MultiDictChange<TKey, TValue>[] changes) =>
             changes.Select(change => change.Kind + ":" + change.Key + ":" + change.Value)
                 .OrderBy(x => x, StringComparer.Ordinal).ToArray();
 
-        static MultiSetChange<string, T> Added<T>(string key, T value) =>
-            new MultiSetChange<string, T>(ChangeKind.Added, key, value);
+        static MultiDictChange<string, T> Added<T>(string key, T value) =>
+            new MultiDictChange<string, T>(ChangeKind.Added, key, value);
 
-        static MultiSetChange<string, T> Removed<T>(string key, T value) =>
-            new MultiSetChange<string, T>(ChangeKind.Removed, key, value);
+        static MultiDictChange<string, T> Removed<T>(string key, T value) =>
+            new MultiDictChange<string, T>(ChangeKind.Removed, key, value);
 
         static Runs Watch(Scheduler scheduler, Action read)
         {
@@ -70,7 +70,7 @@ namespace Fluorine
             return runs;
         }
 
-        static bool ApplyFromSource(ReactiveMultiSet<string, int> target, bool sorted)
+        static bool ApplyFromSource(ReactiveMultiDictionary<string, int> target, bool sorted)
         {
             var source = New(sorted, Start);
             var before = source.Entries;
@@ -275,7 +275,7 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.44-01 Sorted keys come in key order")]
         public void Rule_12_44_01_SortedKeysComeInKeyOrder()
         {
-            var multi = new ReactiveMultiSet<int, string>(keysSorted: true);
+            var multi = new ReactiveMultiDictionary<int, string>(keysSorted: true);
             multi.Add(3, "x");
             multi.Add(1, "y");
             multi.Add(2, "z");
@@ -285,7 +285,7 @@ namespace Fluorine
             Assert.Equal(new[] { 1, 2, 3 }, multi.Select(pair => pair.Key).Distinct().ToArray());
             Assert.Equal(new[] { 1, 2, 3 }, multi.Entries.Diff(null).Select(change => change.Key).Distinct().ToArray());
 
-            var descending = new ReactiveMultiSet<int, string>(
+            var descending = new ReactiveMultiDictionary<int, string>(
                 keysSorted: true,
                 keyOrder: Comparer<int>.Create((x, y) => y.CompareTo(x)));
             descending.Add(1, "a");
@@ -298,7 +298,7 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.44-01 Sorted values come in value order")]
         public void Rule_12_44_01_SortedValuesComeInValueOrder()
         {
-            var multi = new ReactiveMultiSet<string, int>(valuesSorted: true);
+            var multi = new ReactiveMultiDictionary<string, int>(valuesSorted: true);
             multi.Add("a", 2);
             multi.Add("a", 3);
             multi.Add("a", 1);
@@ -307,7 +307,7 @@ namespace Fluorine
             Assert.Equal(new[] { 1, 2, 3 }, multi.Select(pair => pair.Value).ToArray());
             Assert.Equal(new[] { 1, 2, 3 }, group.Diff(null).Select(change => change.Item).ToArray());
 
-            var descending = new ReactiveMultiSet<string, int>(
+            var descending = new ReactiveMultiDictionary<string, int>(
                 valuesSorted: true,
                 valueOrder: Comparer<int>.Create((x, y) => y.CompareTo(x)));
             descending.Add("a", 2);
@@ -321,7 +321,7 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.44-01 Sorted both: keys then values in order")]
         public void Rule_12_44_01_SortedKeysThenValuesInOrder()
         {
-            var multi = new ReactiveMultiSet<int, string>(keysSorted: true, valuesSorted: true);
+            var multi = new ReactiveMultiDictionary<int, string>(keysSorted: true, valuesSorted: true);
             multi.Add(2, "b");
             multi.Add(1, "c");
             multi.Add(1, "a");
@@ -445,7 +445,7 @@ namespace Fluorine
         public void Rule_12_43_06_SortedApplyPublishesOnePicture() =>
             PublishesOnePicture(true, multi => ApplyFromSource(multi, true));
 
-        static void PublishesOnePicture(bool sorted, Func<ReactiveMultiSet<string, int>, bool> change)
+        static void PublishesOnePicture(bool sorted, Func<ReactiveMultiDictionary<string, int>, bool> change)
         {
             var scheduler = new ManualScheduler();
             try
@@ -543,7 +543,7 @@ namespace Fluorine
         public void Rule_12_43_08_SortedApplyTriggersOnlyWhatChanged() =>
             TriggersOnlyWhatChanged(true, multi => ApplyFromSource(multi, true));
 
-        static void TriggersOnlyWhatChanged(bool sorted, Func<ReactiveMultiSet<string, int>, bool> change)
+        static void TriggersOnlyWhatChanged(bool sorted, Func<ReactiveMultiDictionary<string, int>, bool> change)
         {
             var scheduler = new ManualScheduler();
             try
@@ -732,7 +732,7 @@ namespace Fluorine
             Assert.Throws<ReactiveException>(() => target.Apply(new[] { Added("bea", "q") }));
             Assert.Same(before, target.Entries);
 
-            var source = new ReactiveMultiSet<string, string>(keysSorted: sorted, valuesSorted: sorted);
+            var source = new ReactiveMultiDictionary<string, string>(keysSorted: sorted, valuesSorted: sorted);
             var empty = source.Entries;
             source.Add("ADA", "Y");
             source.Add("ada", "z");
@@ -762,7 +762,7 @@ namespace Fluorine
                 scheduler.Pump();
                 var before = multi.Entries;
 
-                Assert.False(multi.Apply(new MultiSetChange<string, int>[0]));
+                Assert.False(multi.Apply(new MultiDictChange<string, int>[0]));
                 Assert.False(multi.Apply(multi.Entries.Diff(multi.Entries)));
                 Assert.False(multi.Apply(new[] { Removed("a", 1), Added("a", 1) }));
                 Assert.False(multi.Apply(new[] { Removed("b", 3), Added("b", 3) }));
@@ -918,7 +918,7 @@ namespace Fluorine
             Assert.False(multi.Remove("z"));
             Assert.False(multi.Remove("z", 1));
             Assert.False(multi.Set(Start));
-            Assert.False(multi.Apply(new MultiSetChange<string, int>[0]));
+            Assert.False(multi.Apply(new MultiDictChange<string, int>[0]));
             Assert.Same(before, multi.Entries);
 
             Assert.True(multi.Add("a", 3));
@@ -1181,7 +1181,7 @@ namespace Fluorine
             Assert.Throws<ArgumentNullException>(() => multi.TryGetValues(null, out _));
             Assert.Throws<ArgumentNullException>(() => multi.Contains(null, 1));
             Assert.Throws<ArgumentNullException>(() =>
-                new ReactiveMultiSet<string, int>(new[] { P("x", 1), P((string)null, 1) }));
+                new ReactiveMultiDictionary<string, int>(new[] { P("x", 1), P((string)null, 1) }));
             Assert.Throws<ArgumentNullException>(() => multi.Set(new[] { P("x", 1), P((string)null, 1) }));
             Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Added((string)null, 1) }));
             Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Removed((string)null, 1) }));
@@ -1239,7 +1239,7 @@ namespace Fluorine
             var multi = New(sorted, Start);
             var before = multi.Entries;
             Assert.Throws<ArgumentNullException>(() =>
-                new ReactiveMultiSet<string, int>((IEnumerable<KeyValuePair<string, int>>)null, keysSorted: sorted, valuesSorted: sorted));
+                new ReactiveMultiDictionary<string, int>((IEnumerable<KeyValuePair<string, int>>)null, keysSorted: sorted, valuesSorted: sorted));
             Assert.Throws<ArgumentNullException>(() => multi.Set(null));
             Assert.Throws<ArgumentNullException>(() => multi.Apply(null));
             Assert.Same(before, multi.Entries);
@@ -1390,12 +1390,12 @@ namespace Fluorine
 
                 var steps = new[]
                 {
-                    new[] { new MultiSetChange<string, int>(ChangeKind.Updated, "a", 1) },
-                    new[] { new MultiSetChange<string, int>(ChangeKind.Updated, "z", 9) },
+                    new[] { new MultiDictChange<string, int>(ChangeKind.Updated, "a", 1) },
+                    new[] { new MultiDictChange<string, int>(ChangeKind.Updated, "z", 9) },
                     new[]
                     {
                         Removed("b", 3),
-                        new MultiSetChange<string, int>(ChangeKind.Updated, "a", 1),
+                        new MultiDictChange<string, int>(ChangeKind.Updated, "a", 1),
                         Added("c", 7)
                     }
                 };
@@ -1484,7 +1484,7 @@ namespace Fluorine
                 Step(() => multi.Set(Start), true, 5);
                 Step(() => multi.Set(Start), false, 5);
                 Step(() => ApplyFromSource(multi, sorted), true, 6);
-                Step(() => multi.Apply(Array.Empty<MultiSetChange<string, int>>()), false, 6);
+                Step(() => multi.Apply(Array.Empty<MultiDictChange<string, int>>()), false, 6);
                 Step(() => multi.Apply(new[] { Removed("c", 7), Added("c", 7) }), false, 6);
                 Step(() => { multi.Clear(); return true; }, true, 7);
                 Step(() => { multi.Clear(); return false; }, false, 7);

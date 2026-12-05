@@ -49,7 +49,7 @@ namespace Fluorine
 
         public IComparer<T> Comparer => _comparer;
 
-        public override ReactiveSetVersion<T> Values
+        public override SetVersion<T> Values
         {
             get
             {
@@ -451,7 +451,7 @@ namespace Fluorine
         /// run in comparer order. Diff compares two pictures. It does not mark
         /// either of them as seen.
         /// </summary>
-        public sealed class Version : ReactiveSetVersion<T>
+        public sealed class Version : SetVersion<T>
         {
             readonly IComparer<T> _comparer;
             readonly BlockTree<T>.Node _root;
@@ -478,7 +478,7 @@ namespace Fluorine
 
             internal int IndexOf(T item) => BlockTree<T>.IndexOf(_root, item, _comparer);
 
-            public override SetChange<T>[] Diff(ReactiveSetVersion<T> previous)
+            public override SetChange<T>[] Diff(SetVersion<T> previous)
             {
                 var older = previous as Version;
                 if (previous != null && older == null)

@@ -7,10 +7,10 @@ namespace Fluorine
     /// One published picture of an <see cref="ReactiveSet{T}"/>.
     /// Diff compares it with an earlier picture of the same kind of set.
     /// </summary>
-    public abstract class ReactiveSetVersion<T>: IReadOnlyCollection<T>
+    public abstract class SetVersion<T>: IReadOnlyCollection<T>
     {
         public abstract bool Contains(T item);
-        public abstract SetChange<T>[] Diff(ReactiveSetVersion<T> previous);
+        public abstract SetChange<T>[] Diff(SetVersion<T> previous);
         public abstract int Count { get; }
         public abstract IEnumerator<T> GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -44,7 +44,7 @@ namespace Fluorine
     /// </summary>
     public abstract class ReactiveSet<T> : Register,  IEnumerable<T>
     {
-        public abstract ReactiveSetVersion<T> Values { get; }
+        public abstract SetVersion<T> Values { get; }
         public abstract int Count { get; }
         public abstract bool Contains(T item);
         public abstract bool Add(T item);
