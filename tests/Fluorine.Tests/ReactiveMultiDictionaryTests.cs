@@ -272,6 +272,71 @@ namespace Fluorine
             Assert.True(multi.ContainsKey("b"));
         }
 
+        [Fact(DisplayName = "cs12.39-03 Create flags pick key/value order")]
+        public void Rule_12_39_03_CreateFlagsPickKeyAndValueOrder()
+        {
+            var bothSorted = ReactiveMultiDictionary<int, int>.Create(true, true);
+            var keysSorted = ReactiveMultiDictionary<int, int>.Create(true, false);
+            var valuesSorted = ReactiveMultiDictionary<int, int>.Create(false, true);
+            var hashed = ReactiveMultiDictionary<int, int>.Create();
+
+            Assert.True(bothSorted.KeysSorted);
+            Assert.True(bothSorted.ValuesSorted);
+            Assert.True(keysSorted.KeysSorted);
+            Assert.False(keysSorted.ValuesSorted);
+            Assert.False(valuesSorted.KeysSorted);
+            Assert.True(valuesSorted.ValuesSorted);
+            Assert.False(hashed.KeysSorted);
+            Assert.False(hashed.ValuesSorted);
+
+            var added = new[] { (3, 9), (1, 5), (3, 2), (2, 7), (1, 1), (2, 4) };
+            foreach (var (key, value) in added)
+            {
+                Assert.True(bothSorted.Add(key, value));
+                Assert.True(keysSorted.Add(key, value));
+                Assert.True(valuesSorted.Add(key, value));
+                Assert.True(hashed.Add(key, value));
+            }
+
+            Assert.Equal(
+                new[] { (1, 1), (1, 5), (2, 4), (2, 7), (3, 2), (3, 9) },
+                bothSorted.Entries.Select(p => (p.Key, p.Value)).ToArray());
+            foreach (var key in new[] { 1, 2, 3 })
+            {
+                Assert.True(bothSorted.Entries.TryGetValues(key, out var group));
+                Assert.IsType<ReactiveSortedSet<int>.Version>(group);
+            }
+
+            Assert.Equal(new[] { 1, 2, 3 }, keysSorted.Keys.ToArray());
+            AssertHasValues(keysSorted, 1, 1, 5);
+            AssertHasValues(keysSorted, 2, 4, 7);
+            AssertHasValues(keysSorted, 3, 2, 9);
+            Assert.IsType<ReactiveHashedSet<int>.Version>(Group(keysSorted, 1));
+
+            Assert.Equal(new[] { 1, 5 }, Group(valuesSorted, 1).ToArray());
+            Assert.Equal(new[] { 4, 7 }, Group(valuesSorted, 2).ToArray());
+            Assert.Equal(new[] { 2, 9 }, Group(valuesSorted, 3).ToArray());
+            Assert.IsType<ReactiveSortedSet<int>.Version>(Group(valuesSorted, 1));
+
+            var expected = new HashSet<(int, int)> { (3, 9), (1, 5), (3, 2), (2, 7), (1, 1), (2, 4) };
+            Assert.True(new HashSet<(int, int)>(hashed.Entries.Select(p => (p.Key, p.Value))).SetEquals(expected));
+            Assert.Equal(expected.Count, hashed.Entries.Count);
+            Assert.IsType<ReactiveHashedSet<int>.Version>(Group(hashed, 1));
+        }
+
+        static SetVersion<int> Group(ReactiveMultiDictionary<int, int> multi, int key)
+        {
+            Assert.True(multi.TryGetValues(key, out var group));
+            return group;
+        }
+
+        static void AssertHasValues(ReactiveMultiDictionary<int, int> multi, int key, params int[] expected)
+        {
+            var group = Group(multi, key);
+            Assert.True(new HashSet<int>(group).SetEquals(expected));
+            Assert.Equal(expected.Length, group.Count);
+        }
+
         [Fact(DisplayName = "cs12.44-01 Sorted keys come in key order")]
         public void Rule_12_44_01_SortedKeysComeInKeyOrder()
         {
@@ -1417,14 +1482,14 @@ namespace Fluorine
         }
 
         [Fact(DisplayName = "cs12.38-03 A multiset is a register with a Name")]
-        public void Rule_12_38_03_MultiSetIsARegisterWithAName() =>
-            MultiSetIsARegisterWithAName(false);
+        public void Rule_12_38_03_MultiDictionaryIsARegisterWithAName() =>
+            MultiDictionaryIsARegisterWithAName(false);
 
         [Fact(DisplayName = "cs12.38-03 A multiset is a register with a Name")]
-        public void Rule_12_38_03_SortedMultiSetIsARegisterWithAName() =>
-            MultiSetIsARegisterWithAName(true);
+        public void Rule_12_38_03_SortedMultiDictionaryIsARegisterWithAName() =>
+            MultiDictionaryIsARegisterWithAName(true);
 
-        static void MultiSetIsARegisterWithAName(bool sorted)
+        static void MultiDictionaryIsARegisterWithAName(bool sorted)
         {
             var scheduler = new ManualScheduler();
             try
@@ -1449,14 +1514,14 @@ namespace Fluorine
         }
 
         [Fact(DisplayName = "cs12.44-05 Every changing write triggers the multiset itself")]
-        public void Rule_12_44_05_ChangingWritesTriggerTheMultiSet() =>
-            ChangingWritesTriggerTheMultiSet(false);
+        public void Rule_12_44_05_ChangingWritesTriggerTheMultiDictionary() =>
+            ChangingWritesTriggerTheMultiDictionary(false);
 
         [Fact(DisplayName = "cs12.44-05 Every changing write triggers the multiset itself")]
-        public void Rule_12_44_05_SortedChangingWritesTriggerTheMultiSet() =>
-            ChangingWritesTriggerTheMultiSet(true);
+        public void Rule_12_44_05_SortedChangingWritesTriggerTheMultiDictionary() =>
+            ChangingWritesTriggerTheMultiDictionary(true);
 
-        static void ChangingWritesTriggerTheMultiSet(bool sorted)
+        static void ChangingWritesTriggerTheMultiDictionary(bool sorted)
         {
             var scheduler = new ManualScheduler();
             try

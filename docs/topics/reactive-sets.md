@@ -2,13 +2,13 @@
 
 # 12. Reactive sets
 
-`ReactiveSet<T>` is a mutable set that publishes immutable pictures of its members. Fluorine has two kinds: `ReactiveHashedSet<T>`, with no order, and `ReactiveSortedSet<T>`, in comparer order. Create a set with `ReactiveSet<T>.Create`. Use the set to add, remove and test membership. Use a `ReactiveSetVersion<T>` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
+`ReactiveSet<T>` is a mutable set that publishes immutable pictures of its members. Fluorine has two kinds: `ReactiveHashedSet<T>`, with no order, and `ReactiveSortedSet<T>`, in comparer order. Create a set with `ReactiveSet<T>.Create`. Use the set to add, remove and test membership. Use a `SetVersion<T>` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
 
 A common way to expose both is a field for the set and a property for the current picture:
 
 ```csharp
 public ReactiveSet<string> Tags = ReactiveSet<string>.Create();
-public ReactiveSetVersion<string> TagValues => Tags.Values;
+public SetVersion<string> TagValues => Tags.Values;
 ```
 
 `Tags` is where you call `Add`, `Remove`, `Clear` and `Contains`. `TagValues` (or any other read of `Values`) is the picture you enumerate or pass to `Diff`.
@@ -29,6 +29,7 @@ names.Set(new[] { "Ada", "Byron" });
 - `Create(IEqualityComparer<T>)` starts empty as a hashed set with that comparer.
 - `Create(IComparer<T>)` starts empty as a sorted set with that comparer.
 - `Create(preferSorting: true)` starts empty as a sorted set when `T` is comparable, with `Comparer<T>.Default`.
+- `Create(preferSorting: true)` returns a `ReactiveSortedSet<T>` when `T` is comparable, and a `ReactiveHashedSet<T>` otherwise.
 - Membership on a hashed set uses that comparer's `Equals` and `GetHashCode`. Hash codes must stay stable while an element is in the set.
 - A null element is a valid member when `T` can be null.
 
@@ -76,22 +77,22 @@ reactor.Add(() =>
 });
 ```
 
-`Values` records a read on the set itself, then returns the current `ReactiveSetVersion<T>`. The reaction runs again after any membership change: an `Add` or `Remove` that returns `true`, a `Clear` that had something to drop, or an `Apply` that returns true.
+`Values` records a read on the set itself, then returns the current `SetVersion<T>`. The reaction runs again after any membership change: an `Add` or `Remove` that returns `true`, a `Clear` that had something to drop, or an `Apply` that returns true.
 
 `Count` records the same kind of read. So does enumerating the set (`foreach (var tag in tags)`), because that enumerator is `Values`'s enumerator.
 
 The picture itself is a snapshot. `version.Contains`, `version.Count` and `foreach` over a picture you already hold do not subscribe further.
 
-## Pictures: `ReactiveSetVersion<T>`
+## Pictures: `SetVersion<T>`
 
-Each successful change publishes a new `ReactiveSetVersion<T>`. Unchanged structure is shared with the picture it was built from. A version does not point back at the older one, so a picture nobody holds can be collected. The public surface of a picture is:
+Each successful change publishes a new `SetVersion<T>`. Unchanged structure is shared with the picture it was built from. A version does not point back at the older one, so a picture nobody holds can be collected. The public surface of a picture is:
 
 ```csharp
-public abstract class ReactiveSetVersion<T> : IReadOnlyCollection<T>
+public abstract class SetVersion<T> : IReadOnlyCollection<T>
 {
     public int Count { get; }
     public bool Contains(T item);
-    public SetChange<T>[] Diff(ReactiveSetVersion<T> previous);
+    public SetChange<T>[] Diff(SetVersion<T> previous);
 }
 ```
 
@@ -100,7 +101,7 @@ Hold a previous picture in a variable that lives across runs:
 ```csharp
 var numbers = ReactiveSet<int>.Create();
 var applied = new List<string>();
-ReactiveSetVersion<int> seen = null;
+SetVersion<int> seen = null;
 
 reactor.Add(() =>
 {
@@ -141,7 +142,7 @@ When the two pictures come from the same set, they share the branches that did n
 ```csharp
 var live = ReactiveSet<string>.Create();
 var mirror = ReactiveSet<string>.Create((IComparer<string>)StringComparer.OrdinalIgnoreCase);
-ReactiveSetVersion<string> seen = live.Values;
+SetVersion<string> seen = live.Values;
 
 live.Add("Ada");
 live.Add("Byron");
@@ -156,7 +157,7 @@ seen = current;
 
 `ReactiveSet<T>` is the shared surface for a hashed set and a sorted set. A method that takes that type works with either kind: it can call `Add`, `Remove`, `Clear`, `Set`, `Apply` and `Contains`, read `Count`, and read `Values`.
 
-`Values` returns a `ReactiveSetVersion<T>`, the current picture. You can enumerate it, ask `Count` and `Contains`, and `Diff` it against an earlier picture. `previous` is a picture of the same collection; a null `previous` counts as empty; a picture of another collection throws `ReactiveException`.
+`Values` returns a `SetVersion<T>`, the current picture. You can enumerate it, ask `Count` and `Contains`, and `Diff` it against an earlier picture. `previous` is a picture of the same collection; a null `previous` counts as empty; a picture of another collection throws `ReactiveException`.
 
 ```csharp
 static void ReportNew(
@@ -164,7 +165,7 @@ static void ReportNew(
     IEnumerable<string> incoming,
     List<string> applied)
 {
-    ReactiveSetVersion<string> seen = tags.Values;
+    SetVersion<string> seen = tags.Values;
     tags.Set(incoming);
     foreach (var change in tags.Values.Diff(seen))
         applied.Add(change.Kind + ":" + change.Item);
@@ -177,6 +178,6 @@ To show a set in a WPF `ItemsControl` or `ListBox`, use `ObservableCollectionCon
 
 ---
 
-*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; `Apply` follows cs 12.16; versions and `Diff` follow cs 12.12–12.15; `ReactiveSet<T>` follows cs 12.1; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; `Apply` follows cs 12.16; versions and `Diff` follow cs 12.12–12.15; `ReactiveSet<T>` follows cs 12.1; `Create` follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Signal registers and shadow registers](signal-registers.md) · [Topics](../index.md) · [Reactive dictionaries →](reactive-dictionaries.md)

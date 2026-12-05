@@ -2,7 +2,7 @@
 
 # 14. Reactive sorted sets
 
-`ReactiveSortedSet<T>` is the ordered kind of [`ReactiveSet<T>`](reactive-sets.md): a mutable set that publishes immutable pictures of its members, kept in comparer order. Create one with `ReactiveSet<T>.Create(IComparer<T>)`, or with `Create(preferSorting: true)` when `T` is comparable. Use the set to add, remove and test membership. Use a `ReactiveSetVersion<T>` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
+`ReactiveSortedSet<T>` is the ordered kind of [`ReactiveSet<T>`](reactive-sets.md): a mutable set that publishes immutable pictures of its members, kept in comparer order. Create one with `ReactiveSet<T>.Create(IComparer<T>)`, or with `Create(preferSorting: true)` when `T` is comparable. Use the set to add, remove and test membership. Use a `SetVersion<T>` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
 
 It follows the same rules as a [reactive set](reactive-sets.md). The difference is the order. Membership uses `IComparer<T>` instead of an equality comparer, and enumeration and `Diff` both run in that order. A picture shares unchanged structure with the picture it was built from.
 
@@ -10,7 +10,7 @@ A common way to expose both is a field for the set and a property for the curren
 
 ```csharp
 public ReactiveSet<string> Names = ReactiveSet<string>.Create(preferSorting: true);
-public ReactiveSetVersion<string> NameValues => Names.Values;
+public SetVersion<string> NameValues => Names.Values;
 ```
 
 `Names` is where you call `Add`, `Remove`, `Clear` and `Contains`. `NameValues` (or any other read of `Values`) is the picture you enumerate or pass to `Diff`.
@@ -27,6 +27,7 @@ names.Set(new[] { "Ada", "Byron" });
 
 - `Create(IComparer<T>)` starts empty as a sorted set with that comparer.
 - `Create(preferSorting: true)` starts empty as a sorted set when `T` is comparable, with `Comparer<T>.Default`.
+- `Create(preferSorting: true)` returns a `ReactiveSortedSet<T>` when `T` is comparable, and a `ReactiveHashedSet<T>` otherwise.
 - Membership uses that comparer. Compare returning zero means the same element. A comparison result must stay stable while the element is in the set.
 - A null element is a valid member when `T` can be null and the comparer accepts it. `Comparer<string>.Default` sorts null before every string.
 
@@ -72,22 +73,22 @@ reactor.Add(() =>
 });
 ```
 
-`Values` records a read on the set itself, then returns the current `ReactiveSetVersion<T>`. The reaction runs again after any membership change: an `Add` or `Remove` that returns `true`, a `Clear` that had something to drop, or an `Apply` that returns true.
+`Values` records a read on the set itself, then returns the current `SetVersion<T>`. The reaction runs again after any membership change: an `Add` or `Remove` that returns `true`, a `Clear` that had something to drop, or an `Apply` that returns true.
 
 `Count` records the same kind of read. So does enumerating the set (`foreach (var name in names)`), because that enumerator is `Values`'s enumerator.
 
 The picture itself is a snapshot. `version.Contains`, `version.Count` and `foreach` over a picture you already hold do not subscribe further. A held picture stays as it was when later writes publish a new one.
 
-## Pictures: `ReactiveSetVersion<T>`
+## Pictures: `SetVersion<T>`
 
-Each successful change publishes a new `ReactiveSetVersion<T>`. Unchanged structure is shared with the picture it was built from. A version does not point back at the older one, so a picture nobody holds can be collected. The public surface of a picture is:
+Each successful change publishes a new `SetVersion<T>`. Unchanged structure is shared with the picture it was built from. A version does not point back at the older one, so a picture nobody holds can be collected. The public surface of a picture is:
 
 ```csharp
-public abstract class ReactiveSetVersion<T> : IReadOnlyCollection<T>
+public abstract class SetVersion<T> : IReadOnlyCollection<T>
 {
     public int Count { get; }
     public bool Contains(T item);
-    public SetChange<T>[] Diff(ReactiveSetVersion<T> previous);
+    public SetChange<T>[] Diff(SetVersion<T> previous);
 }
 ```
 
@@ -96,7 +97,7 @@ Hold a previous picture in a variable that lives across runs:
 ```csharp
 var names = ReactiveSet<string>.Create(preferSorting: true);
 var applied = new List<string>();
-ReactiveSetVersion<string> seen = null;
+SetVersion<string> seen = null;
 
 reactor.Add(() =>
 {
@@ -128,6 +129,6 @@ public readonly struct SetChange<T>
 
 ---
 
-*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; `Apply` follows cs 12.16; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `ReactiveSet<T>` follows cs 12.1. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; `Apply` follows cs 12.16; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `ReactiveSet<T>` follows cs 12.1; `Create` follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Reactive dictionaries](reactive-dictionaries.md) · [Topics](../index.md) · [Reactive sorted dictionaries →](reactive-sorted-dictionaries.md)

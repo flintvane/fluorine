@@ -54,7 +54,7 @@ A hashed set (`ReactiveHashedSet<T>`) uses an `IEqualityComparer<T>` for members
 
 `ReactiveQueue<T>` does not compare its elements: an equal value is another element ([Reactive queues](reactive-queues.md)).
 
-`ReactiveMultiSet<TKey, TValue>` matches keys the way the dictionary on that side matches keys, and values the way the set on that side matches values. A hash side uses its `IEqualityComparer`. A sorted side uses its `IComparer`, and a comparison of zero is the same element. A hash code or comparison result must stay stable while that key or value is present. Compare two pictures with `Diff` ([Reactive multisets](reactive-multisets.md)).
+`ReactiveMultiDictionary<TKey, TValue>` matches keys the way the dictionary on that side matches keys, and values the way the set on that side matches values. A hash side uses its `IEqualityComparer`. A sorted side uses its `IComparer`, and a comparison of zero is the same element. A hash code or comparison result must stay stable while that key or value is present. Compare two pictures with `Diff` ([Reactive multi-dictionaries](reactive-multi-dictionaries.md)).
 
 ---
 

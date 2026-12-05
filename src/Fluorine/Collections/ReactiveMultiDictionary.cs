@@ -15,10 +15,10 @@ namespace Fluorine
 
     /// <summary>
     /// A set of values for each key, published as immutable pictures.
-    /// The multiset is a register: <see cref="Entries"/>, <see cref="Keys"/>, <see cref="Count"/>,
+    /// The multi-dictionary is a register: <see cref="Entries"/>, <see cref="Keys"/>, <see cref="Count"/>,
     /// <see cref="KeyCount"/> and enumeration record a read on it, and every change triggers it.
     /// <see cref="Entries"/> is the picture: compare two with
-    /// <see cref="IReactiveMultiSetVersion{TKey,TValue}.Diff"/>, pair by pair.
+    /// <see cref="MultiDictVersion{TKey,TValue}.Diff"/>, pair by pair.
     /// <see cref="ContainsKey"/> subscribes to that key's presence.
     /// <see cref="TryGetValues"/> and <see cref="Contains"/> subscribe to that key's group.
     /// <see cref="Count"/> is the number of pairs. <see cref="KeyCount"/> is the number of keys.
@@ -127,7 +127,7 @@ namespace Fluorine
 
         public bool ValuesSorted => _valuesSorted;
 
-        /// <summary>The number of key/value pairs. A whole-multiset read.</summary>
+        /// <summary>The number of key/value pairs. A whole-multi-dictionary read.</summary>
         public int Count
         {
             get
@@ -138,7 +138,7 @@ namespace Fluorine
             }
         }
 
-        /// <summary>The number of keys. A whole-multiset read.</summary>
+        /// <summary>The number of keys. A whole-multi-dictionary read.</summary>
         public int KeyCount
         {
             get
@@ -150,7 +150,7 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// The current picture. A whole-multiset read.
+        /// The current picture. A whole-multi-dictionary read.
         /// The same published picture is the same instance.
         /// </summary>
         public MultiDictVersion<TKey, TValue> Entries
@@ -308,11 +308,11 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// Executes <paramref name="changes"/>, such as a <see cref="IReactiveMultiSetVersion{TKey,TValue}.Diff"/>,
+        /// Executes <paramref name="changes"/>, such as a <see cref="MultiDictVersion{TKey,TValue}.Diff"/>,
         /// as one picture. <see cref="ChangeKind.Removed"/> runs first, then <see cref="ChangeKind.Added"/>,
-        /// with this multiset's comparisons. Removing an absent pair, adding a present one, or a change
+        /// with this multi-dictionary's comparisons. Removing an absent pair, adding a present one, or a change
         /// of kind <see cref="ChangeKind.Updated"/>, throws <see cref="ReactiveException"/> and leaves
-        /// the multiset unchanged. Records no read.
+        /// the multi-dictionary unchanged. Records no read.
         /// </summary>
         public bool Apply(IEnumerable<MultiDictChange<TKey, TValue>> changes)
         {
@@ -491,7 +491,7 @@ namespace Fluorine
 
     /// <summary>
     /// One published picture of a <see cref="ReactiveMultiDictionary{TKey,TValue}"/>.
-    /// Diff compares it with an earlier picture of the same multiset, pair by pair.
+    /// Diff compares it with an earlier picture of the same multi-dictionary, pair by pair.
     /// Reads on it record nothing.... (TODO: why not?)
     /// </summary>
     public sealed class MultiDictVersion<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TValue>>

@@ -22,7 +22,7 @@ The bound property is the set itself, as a get-only property so WPF can bind it.
 
 ```csharp
 public ReactiveSet<string> Tags { get; } = ReactiveSet<string>.Create();
-public ReactiveSetVersion<string> TagValues => Tags.Values;
+public SetVersion<string> TagValues => Tags.Values;
 ```
 
 Add and remove on the set, from any thread:

@@ -42,9 +42,9 @@ ReactiveException signals an issue with the usage of the Fluorine library. It is
 | Starting a reaction while another one runs on the same thread (see [Rules of thumb](rules-of-thumb.md)) | the nested reaction start | cs 3.16 |
 | A null or empty thread name | `ThreadScheduler.CreateNew`, `DispatcherScheduler.CreateNew` | cs 4.2, 5.2 |
 | Attaching WinForms on a thread without a WinForms context | `WinFormsScheduler.AttachToCurrent()` | cs 6.1 |
-| Diffing a collection picture against a picture of another collection | `Version.Diff(previous)` of a set, dictionary or multiset | cs 12.13, 12.42 |
-| Apply step that does not fit the target | `Apply` of a set, dictionary or multiset | cs 12.16, 12.17, 12.43 |
-| An `Apply` change of kind `Updated` | `Apply` of a multiset | cs 12.43 |
+| Diffing a collection picture against a picture of another collection | `Version.Diff(previous)` of a set, dictionary or multi-dictionary | cs 12.13, 12.42 |
+| Apply step that does not fit the target | `Apply` of a set, dictionary or multi-dictionary | cs 12.16, 12.17, 12.43 |
+| An `Apply` change of kind `Updated` | `Apply` of a multi-dictionary | cs 12.43 |
 
 Every other exception, from the .NET libraries or from your own code, including an overridden `Schedule`, keeps its own type. It reaches its caller, or `Reactive.UnhandledException`, as it is (cs 7.2).
 

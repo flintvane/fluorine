@@ -50,7 +50,7 @@ nav:
       - "Reactive dictionaries": topics/reactive-dictionaries.md
       - "Reactive sorted sets": topics/reactive-sorted-sets.md
       - "Reactive sorted dictionaries": topics/reactive-sorted-dictionaries.md
-      - "Reactive multisets": topics/reactive-multisets.md
+      - "Reactive multi-dictionaries": topics/reactive-multi-dictionaries.md
       - "Reactive arrays": topics/reactive-arrays.md
       - "Reactive lists": topics/reactive-lists.md
       - "Reactive queues": topics/reactive-queues.md

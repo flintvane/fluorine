@@ -1,4 +1,4 @@
-[← Reactive multisets](reactive-multisets.md) · [Topics](../index.md) · [Reactive lists →](reactive-lists.md)
+[← Reactive multi-dictionaries](reactive-multi-dictionaries.md) · [Topics](../index.md) · [Reactive lists →](reactive-lists.md)
 
 # 17. Reactive arrays
 
@@ -116,4 +116,4 @@ When the two pictures come from the same array, they share the blocks that did n
 
 *Slot reads follow register recording (§7.1, cs 12.28–12.30). Versions and `Diff` follow cs 12.30 and 12.15. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
-[← Reactive multisets](reactive-multisets.md) · [Topics](../index.md) · [Reactive lists →](reactive-lists.md)
+[← Reactive multi-dictionaries](reactive-multi-dictionaries.md) · [Topics](../index.md) · [Reactive lists →](reactive-lists.md)

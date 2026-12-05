@@ -1,8 +1,8 @@
-[← Reactive sorted sets](reactive-sorted-sets.md) · [Topics](../index.md) · [Reactive multisets →](reactive-multisets.md)
+[← Reactive sorted sets](reactive-sorted-sets.md) · [Topics](../index.md) · [Reactive multi-dictionaries →](reactive-multi-dictionaries.md)
 
 # 15. Reactive sorted dictionaries
 
-`ReactiveSortedDictionary<TKey, TValue>` is a mutable dictionary that publishes immutable pictures of its entries, kept in key order. It is a `ReactiveDictionary<TKey, TValue>` ([`ReactiveDictionary<TKey, TValue>`](reactive-dictionaries.md#reactivedictionarytkey-tvalue)). Use the dictionary to add, replace, remove and look up keys. Use a `ReactiveDictionaryVersion<TKey, TValue>` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
+`ReactiveSortedDictionary<TKey, TValue>` is a mutable dictionary that publishes immutable pictures of its entries, kept in key order. It is a `ReactiveDictionary<TKey, TValue>` ([`ReactiveDictionary<TKey, TValue>`](reactive-dictionaries.md#reactivedictionarytkey-tvalue)). Use the dictionary to add, replace, remove and look up keys. Use a `DictionaryVersion<TKey, TValue>` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
 
 It follows the same rules as a [reactive dictionary](reactive-dictionaries.md). The difference is the order. Keys use `IComparer<TKey>` instead of an equality comparer, and enumeration and `Diff` both run in that order. A picture shares unchanged structure with the picture it was built from.
 
@@ -10,7 +10,7 @@ A common way to expose both is a field for the dictionary and a property for the
 
 ```csharp
 public ReactiveDictionary<string, int> Scores = ReactiveDictionary<string, int>.Create(preferSorting: true);
-public ReactiveDictionaryVersion<string, int> ScoreEntries => Scores.Entries;
+public DictionaryVersion<string, int> ScoreEntries => Scores.Entries;
 ```
 
 `Scores` is where you call `Add`, `SetValue`, `Remove`, `Clear`, `ContainsKey` and `TryGetValue`. `ScoreEntries` (or any other read of `Entries`) is the picture you enumerate or pass to `Diff`.
@@ -26,6 +26,7 @@ names.SetValue("Ada", 1);
 ```
 
 - `Create(preferSorting: true)` starts empty as a sorted dictionary when `TKey` is comparable, with `Comparer<TKey>.Default`.
+- `Create(preferSorting: true)` returns a `ReactiveSortedDictionary<TKey, TValue>` when `TKey` is comparable, and a `ReactiveHashedDictionary<TKey, TValue>` otherwise.
 - `Create(IComparer<TKey>)` starts empty as a sorted dictionary with that comparer.
 - Keys use that comparer. Compare returning zero means the same key. A comparison result must stay stable while the key is present.
 - Values use `object.Equals`, the same comparison a register uses ([Equality](equality.md)). Implementing `IEquatable<TValue>` alone does not count. An equal value is left as it was: the stored instance stays, and nothing is published.
@@ -92,7 +93,7 @@ reactor.Add(() =>
 });
 ```
 
-`Entries` records a read on the dictionary itself, then returns the current `ReactiveDictionaryVersion<TKey, TValue>`. The reaction runs again after any real change: an `Add` or `Remove` that returns true, a `SetValue` that returns true, an indexer set that changes the picture, a `Clear` that had something to drop, or an `Apply` that returns true.
+`Entries` records a read on the dictionary itself, then returns the current `DictionaryVersion<TKey, TValue>`. The reaction runs again after any real change: an `Add` or `Remove` that returns true, a `SetValue` that returns true, an indexer set that changes the picture, a `Clear` that had something to drop, or an `Apply` that returns true.
 
 `Count` records the same kind of read. So does enumerating the dictionary (`foreach (var pair in scores)`), because that enumerator is `Entries`'s enumerator.
 
@@ -100,12 +101,12 @@ The picture itself is a snapshot. `version.ContainsKey`, `version.TryGetValue`, 
 
 Outside a reaction, or inside `Reaction.Pause`, a read just reports the current picture and records no dependency ([Pausing](pausing.md)).
 
-## Pictures: `ReactiveDictionaryVersion<TKey, TValue>`
+## Pictures: `DictionaryVersion<TKey, TValue>`
 
 Each successful change publishes a new `Version`. Unchanged structure is shared with the picture it was built from. A version does not point back at the older one, so a picture nobody holds can be collected. The public surface of a picture is:
 
 ```csharp
-public abstract class ReactiveDictionaryVersion<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>
+public abstract class DictionaryVersion<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>
 {
     public int Count { get; }
     public bool ContainsKey(TKey key);
@@ -113,7 +114,7 @@ public abstract class ReactiveDictionaryVersion<TKey, TValue> : IReadOnlyDiction
     public TValue this[TKey key] { get; }
     public IEnumerable<TKey> Keys { get; }
     public IEnumerable<TValue> Values { get; }
-    public DictChange<TKey, TValue>[] Diff(ReactiveDictionaryVersion<TKey, TValue> previous);
+    public DictChange<TKey, TValue>[] Diff(DictionaryVersion<TKey, TValue> previous);
 }
 ```
 
@@ -122,7 +123,7 @@ Hold a previous picture in a variable that lives across runs:
 ```csharp
 var scores = ReactiveDictionary<string, int>.Create(preferSorting: true);
 var applied = new List<string>();
-ReactiveDictionaryVersion<string, int> seen = null;
+DictionaryVersion<string, int> seen = null;
 
 reactor.Add(() =>
 {
@@ -159,6 +160,6 @@ There is no separate "key appeared", "key disappeared" or "value changed" event.
 
 ---
 
-*Key and value reads follow register recording (§7.1, cs 12.8–12.11); writing follows cs 12.5; `Apply` follows cs 12.17; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `ReactiveDictionary<TKey, TValue>` follows cs 12.1. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Key and value reads follow register recording (§7.1, cs 12.8–12.11); writing follows cs 12.5; `Apply` follows cs 12.17; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `ReactiveDictionary<TKey, TValue>` follows cs 12.1; `Create` follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
-[← Reactive sorted sets](reactive-sorted-sets.md) · [Topics](../index.md) · [Reactive multisets →](reactive-multisets.md)
+[← Reactive sorted sets](reactive-sorted-sets.md) · [Topics](../index.md) · [Reactive multi-dictionaries →](reactive-multi-dictionaries.md)
