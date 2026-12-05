@@ -2,43 +2,34 @@
 
 # 15. Reactive sorted dictionaries
 
-`ReactiveSortedDictionary<TKey, TValue>` is a mutable dictionary that publishes immutable pictures of its entries, kept in key order. Use the dictionary to add, replace, remove and look up keys. Use a `Version` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
+`ReactiveSortedDictionary<TKey, TValue>` is a mutable dictionary that publishes immutable pictures of its entries, kept in key order. It is a `ReactiveDictionary<TKey, TValue>` ([`ReactiveDictionary<TKey, TValue>`](reactive-dictionaries.md#reactivedictionarytkey-tvalue)). Use the dictionary to add, replace, remove and look up keys. Use a `ReactiveDictionaryVersion<TKey, TValue>` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
 
 It follows the same rules as a [reactive dictionary](reactive-dictionaries.md). The difference is the order. Keys use `IComparer<TKey>` instead of an equality comparer, and enumeration and `Diff` both run in that order. A picture shares unchanged structure with the picture it was built from.
 
 A common way to expose both is a field for the dictionary and a property for the current picture:
 
 ```csharp
-public ReactiveSortedDictionary<string, int> Scores = new ReactiveSortedDictionary<string, int>();
-public ReactiveSortedDictionary<string, int>.Version ScoreEntries => Scores.Entries;
+public ReactiveDictionary<string, int> Scores = ReactiveDictionary<string, int>.Create(preferSorting: true);
+public ReactiveDictionaryVersion<string, int> ScoreEntries => Scores.Entries;
 ```
 
 `Scores` is where you call `Add`, `SetValue`, `Remove`, `Clear`, `ContainsKey` and `TryGetValue`. `ScoreEntries` (or any other read of `Entries`) is the picture you enumerate or pass to `Diff`.
 
-`ReactiveSortedDictionary<TKey, TValue>` derives from `Register` and implements `IReactiveDictionary<TKey, TValue>`. Creating one does not need a scheduler. A method that takes that interface works with this dictionary or a `ReactiveDictionary<TKey, TValue>` ([`IReactiveDictionary<TKey, TValue>`](reactive-dictionaries.md#ireactivedictionarytkey-tvalue)).
+`ReactiveSortedDictionary<TKey, TValue>` derives from `ReactiveDictionary<TKey, TValue>`, which derives from `Register`. Creating one does not need a scheduler. A method that takes `ReactiveDictionary<TKey, TValue>` works with this dictionary or a hashed dictionary ([`ReactiveDictionary<TKey, TValue>`](reactive-dictionaries.md#reactivedictionarytkey-tvalue)).
 
 ## Creating a dictionary
 
 ```csharp
-var empty = new ReactiveSortedDictionary<string, int>();
-var seeds = new ReactiveSortedDictionary<string, int>(new[]
-{
-    new KeyValuePair<string, int>("b", 3),
-    new KeyValuePair<string, int>("a", 1)
-});
-var names = new ReactiveSortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-var mixed = new ReactiveSortedDictionary<string, int>(
-    new[] { new KeyValuePair<string, int>("Ada", 1) }, StringComparer.OrdinalIgnoreCase);
+var empty = ReactiveDictionary<string, int>.Create(preferSorting: true);
+var names = ReactiveDictionary<string, int>.Create((IComparer<string>)StringComparer.OrdinalIgnoreCase);
+names.SetValue("Ada", 1);
 ```
 
-- `new ReactiveSortedDictionary<TKey, TValue>()` starts empty and uses `Comparer<TKey>.Default`.
-- The constructor that takes pairs stores those entries. A null sequence throws `ArgumentNullException`. A null key throws `ArgumentNullException`.
-- `Comparer` returns the comparer the dictionary was created with. A null comparer means the default.
+- `Create(preferSorting: true)` starts empty as a sorted dictionary when `TKey` is comparable, with `Comparer<TKey>.Default`.
+- `Create(IComparer<TKey>)` starts empty as a sorted dictionary with that comparer.
 - Keys use that comparer. Compare returning zero means the same key. A comparison result must stay stable while the key is present.
 - Values use `object.Equals`, the same comparison a register uses ([Equality](equality.md)). Implementing `IEquatable<TValue>` alone does not count. An equal value is left as it was: the stored instance stays, and nothing is published.
 - A null key is rejected. A null value is a valid entry when `TValue` can be null.
-
-The constructors store the entries without triggering reactions.
 
 ```csharp
 names.Add("Ada", 1);                    // returns true
@@ -63,7 +54,7 @@ var score = names["Ada"];
 
 `Apply` is the same operation as on a `ReactiveDictionary<TKey, TValue>`: it runs a sequence of changes, such as a `Diff`, as a recipe, and each step uses this dictionary's key comparer. A step that does not fit the target throws `ReactiveException` and leaves the dictionary unchanged ([Apply](reactive-dictionaries.md#apply)).
 
-Enumerating the dictionary, or `Entries.Keys` and `Entries.Values`, yields items from low to high under the key comparer. `Entries.Keys` and `Entries.Values` on the dictionary record a read of the whole dictionary, because they read `Entries` first. The same properties on a `Version` you already hold do not.
+Enumerating the dictionary, or `Entries.Keys` and `Entries.Values`, yields items from low to high under the key comparer. `Entries.Keys` and `Entries.Values` on the dictionary record a read of the whole dictionary, because they read `Entries` first. The same properties on a picture you already hold do not.
 
 ## Three kinds of dependency
 
@@ -101,20 +92,20 @@ reactor.Add(() =>
 });
 ```
 
-`Entries` records a read on the dictionary itself, then returns the current `Version`. The reaction runs again after any real change: an `Add` or `Remove` that returns true, a `SetValue` that returns true, an indexer set that changes the picture, a `Clear` that had something to drop, or an `Apply` that returns true.
+`Entries` records a read on the dictionary itself, then returns the current `ReactiveDictionaryVersion<TKey, TValue>`. The reaction runs again after any real change: an `Add` or `Remove` that returns true, a `SetValue` that returns true, an indexer set that changes the picture, a `Clear` that had something to drop, or an `Apply` that returns true.
 
 `Count` records the same kind of read. So does enumerating the dictionary (`foreach (var pair in scores)`), because that enumerator is `Entries`'s enumerator.
 
-`Version` itself is a snapshot. `version.ContainsKey`, `version.TryGetValue`, the version indexer, `version.Count` and `foreach` over a version you already hold do not subscribe further. A held picture stays as it was when later writes publish a new one.
+The picture itself is a snapshot. `version.ContainsKey`, `version.TryGetValue`, the version indexer, `version.Count` and `foreach` over a picture you already hold do not subscribe further. A held picture stays as it was when later writes publish a new one.
 
 Outside a reaction, or inside `Reaction.Pause`, a read just reports the current picture and records no dependency ([Pausing](pausing.md)).
 
-## Pictures: `Version`
+## Pictures: `ReactiveDictionaryVersion<TKey, TValue>`
 
 Each successful change publishes a new `Version`. Unchanged structure is shared with the picture it was built from. A version does not point back at the older one, so a picture nobody holds can be collected. The public surface of a picture is:
 
 ```csharp
-public sealed class Version : IReactiveDictionaryVersion<TKey, TValue>
+public abstract class ReactiveDictionaryVersion<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>
 {
     public int Count { get; }
     public bool ContainsKey(TKey key);
@@ -122,16 +113,16 @@ public sealed class Version : IReactiveDictionaryVersion<TKey, TValue>
     public TValue this[TKey key] { get; }
     public IEnumerable<TKey> Keys { get; }
     public IEnumerable<TValue> Values { get; }
-    public DictChange<TKey, TValue>[] Diff(Version previous);
+    public DictChange<TKey, TValue>[] Diff(ReactiveDictionaryVersion<TKey, TValue> previous);
 }
 ```
 
 Hold a previous picture in a variable that lives across runs:
 
 ```csharp
-var scores = new ReactiveSortedDictionary<string, int>();
+var scores = ReactiveDictionary<string, int>.Create(preferSorting: true);
 var applied = new List<string>();
-ReactiveSortedDictionary<string, int>.Version seen = null;
+ReactiveDictionaryVersion<string, int> seen = null;
 
 reactor.Add(() =>
 {
@@ -160,7 +151,7 @@ public readonly struct DictChange<TKey, TValue>
 }
 ```
 
-`ChangeKind` and `DictChange<TKey, TValue>` are shared with `ReactiveDictionary<TKey, TValue>`.
+`ChangeKind` and `DictChange<TKey, TValue>` are shared with a hashed dictionary.
 
 `Value` is the value in the newer picture for `Added` and `Updated`, and the value that left for `Removed`. `PreviousValue` is the value that was replaced for `Updated`, and `default(TValue)` for `Added` and `Removed`. For `Updated` and `Removed`, `Key` is the instance from the picture you kept.
 
@@ -168,6 +159,6 @@ There is no separate "key appeared", "key disappeared" or "value changed" event.
 
 ---
 
-*Key and value reads follow register recording (§7.1, cs 12.8–12.11); writing follows cs 12.5; `Apply` follows cs 12.17; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `IReactiveDictionary<TKey, TValue>` follows cs 12.1; construction follows cs 12.23. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Key and value reads follow register recording (§7.1, cs 12.8–12.11); writing follows cs 12.5; `Apply` follows cs 12.17; versions and `Diff` follow cs 12.12–12.15 and cs 12.24–12.27; `ReactiveDictionary<TKey, TValue>` follows cs 12.1. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Reactive sorted sets](reactive-sorted-sets.md) · [Topics](../index.md) · [Reactive multisets →](reactive-multisets.md)

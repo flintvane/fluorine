@@ -25,10 +25,10 @@ namespace Fluorine
         public abstract IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         
-        public static ReactiveDictionary<TKey, TValue> Create<TKey, TValue>(IEqualityComparer<TKey> comparer) => new ReactiveHashedDictionary<TKey, TValue>(comparer);
-        public static ReactiveDictionary<TKey, TValue> Create<TKey, TValue>(IComparer<TKey> comparer) => new ReactiveSortedDictionary<TKey, TValue>(comparer);
+        public static ReactiveDictionary<TKey, TValue> Create(IEqualityComparer<TKey> comparer) => new ReactiveHashedDictionary<TKey, TValue>(comparer);
+        public static ReactiveDictionary<TKey, TValue> Create(IComparer<TKey> comparer) => new ReactiveSortedDictionary<TKey, TValue>(comparer);
 
-        public static ReactiveDictionary<TKey, TValue> Create<TKey, TValue>(bool preferSorting = false)
+        public static ReactiveDictionary<TKey, TValue> Create(bool preferSorting = false)
             => preferSorting && TypeHelpers.IsComparable(typeof(TKey)) 
                 ? new ReactiveSortedDictionary<TKey, TValue>() 
                 : new ReactiveHashedDictionary<TKey, TValue>();

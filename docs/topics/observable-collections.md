@@ -54,7 +54,7 @@ The collection is written only by that reaction. An outside write, such as `Add`
 
 ## Dictionary views
 
-The same converter turns a `ReactiveDictionary<TKey, TValue>` or a `ReactiveSortedDictionary<TKey, TValue>` into an `ObservableCollection`. `ConverterParameter` selects what each entry contributes, as a `DictionaryViewMode` or as its name: `Keys`, `Values`, or `Pairs`. With no parameter the view shows pairs.
+The same converter turns a `ReactiveHashedDictionary<TKey, TValue>` or a `ReactiveSortedDictionary<TKey, TValue>` into an `ObservableCollection`. `ConverterParameter` selects what each entry contributes, as a `DictionaryViewMode` or as its name: `Keys`, `Values`, or `Pairs`. With no parameter the view shows pairs.
 
 ```xml
 <ListBox ItemsSource="{Binding Scores, Converter={StaticResource ToObservableCollection}, ConverterParameter=Keys}"/>
@@ -64,7 +64,7 @@ The same converter turns a `ReactiveDictionary<TKey, TValue>` or a `ReactiveSort
 
 The bound property is the dictionary itself. Add, replace and remove on the dictionary, from any thread; the view follows those changes on the dispatcher thread.
 
-A `ReactiveDictionary` has no order: `Added` appends the entry, and `Removed` fills a hole from the end. A `ReactiveSortedDictionary` view stays in key order: `Added` inserts at the key's position, and `Removed` takes that entry out so later items shift down. In both, a value change updates the item in a `Values` or `Pairs` view, and leaves a `Keys` view as it is.
+A `ReactiveHashedDictionary` has no order: `Added` appends the entry, and `Removed` fills a hole from the end. A `ReactiveSortedDictionary` view stays in key order: `Added` inserts at the key's position, and `Removed` takes that entry out so later items shift down. In both, a value change updates the item in a `Values` or `Pairs` view, and leaves a `Keys` view as it is.
 
 [PersonEditor](person-editor.md) opens a WPF window that shows both dictionaries in all three modes.
 

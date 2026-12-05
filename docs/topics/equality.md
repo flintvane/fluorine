@@ -46,7 +46,7 @@ Two threads writing the same register at once can cause at most one extra run, o
 
 A hashed set (`ReactiveHashedSet<T>`) uses an `IEqualityComparer<T>` for membership ([Reactive sets](reactive-sets.md)). Hash codes must stay stable while an element is in the set.
 
-`ReactiveDictionary<TKey, TValue>` uses an `IEqualityComparer<TKey>` for its keys and `object.Equals` for its values ([Reactive dictionaries](reactive-dictionaries.md)). A key's hash code must stay stable while the key is present. An equal value is not stored again.
+`ReactiveHashedDictionary<TKey, TValue>` uses an `IEqualityComparer<TKey>` for its keys and `object.Equals` for its values ([Reactive dictionaries](reactive-dictionaries.md)). A key's hash code must stay stable while the key is present. An equal value is not stored again.
 
 `ReactiveSortedSet<T>` uses an `IComparer<T>` for membership ([Reactive sorted sets](reactive-sorted-sets.md)). A comparison result must stay stable while the element is in the set. `ReactiveSortedDictionary<TKey, TValue>` uses an `IComparer<TKey>` for its keys and `object.Equals` for its values ([Reactive sorted dictionaries](reactive-sorted-dictionaries.md)). A comparison result must stay stable while the key is present.
 

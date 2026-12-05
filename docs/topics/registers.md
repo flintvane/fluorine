@@ -66,9 +66,9 @@ title.Name = "page title";
 
 `ReactiveSet<T>` is a set built on that base: add and remove members, react when one appears or disappears, and keep an immutable picture to compare later. Create one with `ReactiveSet<T>.Create`. The two kinds are `ReactiveHashedSet<T>` and `ReactiveSortedSet<T>` ([Reactive sets](reactive-sets.md)).
 
-`ReactiveDictionary<TKey, TValue>` is a dictionary built on that base: add, replace and remove entries, react to one key or to the whole picture, and keep an immutable picture to compare later ([Reactive dictionaries](reactive-dictionaries.md)).
+`ReactiveDictionary<TKey, TValue>` is a dictionary built on that base: a `ReactiveHashedDictionary<TKey, TValue>` or a `ReactiveSortedDictionary<TKey, TValue>`, created with `ReactiveDictionary<TKey, TValue>.Create`. Add, replace and remove entries, react to one key or to the whole picture, and keep an immutable picture to compare later ([Reactive dictionaries](reactive-dictionaries.md)).
 
-`ReactiveSortedSet<T>` and `ReactiveSortedDictionary<TKey, TValue>` are the same idea, kept in comparer order ([Reactive sorted sets](reactive-sorted-sets.md), [Reactive sorted dictionaries](reactive-sorted-dictionaries.md)).
+`ReactiveSortedSet<T>` and `ReactiveSortedDictionary<TKey, TValue>` are the same idea, kept in comparer order. Create a sorted set with `ReactiveSet<T>.Create(preferSorting: true)`, and a sorted dictionary with `ReactiveDictionary<TKey, TValue>.Create(preferSorting: true)` ([Reactive sorted sets](reactive-sorted-sets.md), [Reactive sorted dictionaries](reactive-sorted-dictionaries.md)).
 
 `ReactiveMultiSet<TKey, TValue>` is built on that base too. It holds a set of values for each key, and `Entries` is the picture of its pairs that you `Diff` ([Reactive multisets](reactive-multisets.md)).
 
