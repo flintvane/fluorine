@@ -2,7 +2,7 @@
 
 # 23. Shutting down
 
-A shutdown lets a scheduler finish its queued work, disposes its reactors, and returns when that is done.
+A shutdown lets a scheduler finish its queued work, disposes the reactors that are still alive, and returns when that is done.
 
 ## One scheduler
 
@@ -14,7 +14,7 @@ io.Shutdown();
 
 1. runs every reaction and action that was already queued;
 2. ignores work that arrives after the shutdown began, including work queued by the reactions being drained;
-3. disposes all reactors of the scheduler, which disconnects their reactions from their registers;
+3. disposes the reactors of the scheduler that are still alive, which disconnects their reactions from their registers;
 4. returns.
 
 It can be called from any thread. On the scheduler's own thread, outside a reaction, the call processes what is still open itself. A second call waits for the same shutdown to finish.

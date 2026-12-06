@@ -19,4 +19,5 @@
 
 - IDs are stable and never reused. A changed rule updates its row. A row whose rule is removed, or that cannot be tested, is deleted and its ID goes on the 'Dropped IDs (do not reuse)' line at the end of TESTS.md. A new rule gets the next free `-xx` number.
 - Only behaviour a test framework can sensibly check gets a row: no rows for API shape, naming or syntax, or suitability for a use case, and no empty, skipped or placeholder tests (Werner 2026-11-14).
+- Exception to 'no skipped tests': GC tests (object lifetime, `WeakReference`) are marked `[DebugOnlyFact]` (`LifetimeTestSupport.cs`). They run in Debug builds and are reported as skipped in Release, because the Release GC is hard to steer (Werner 2026-12-06). Their rows in TESTS.md say 'GC test: Debug only'. Build such a test like `Rule_12_15_01`: create the object in a `[MethodImpl(MethodImplOptions.NoInlining)]` helper, keep no local, closure or lambda to it, then `GcHelper.Collect()`.
 - When the spec changes, check the diff of semantics*.md against the IDs of each changed section.

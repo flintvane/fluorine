@@ -175,6 +175,7 @@ Example: a label on screen shows a person's full name. `first` and `last` are re
 12.10 The lambda assigned to a reaction can never be changed by the user. It is fixed at creation.
 12.11 It is not expected that the lambda passed to a reaction is executed solely as that reaction. The same code may also be called as an ordinary call, outside any reaction, in which case nothing is recorded.
 12.12 Adding a reaction to a reactor that has been disposed creates nothing and yields no reaction. It is not an error, because a loop may dispose all the reactors it knows at shutdown, and an add may coincide with that cleanup.
+12.13 Whether a scheduler keeps a reactor alive is fixed when the reactor is created. By default it does, and the reactor lives until it is disposed or its scheduler shuts down. Otherwise the scheduler holds the reactor weakly: the reactor lives only as long as its owner, the registers its reactions read (12.1) or its queued runs reference it, and it can be collected without being disposed. A shutdown disposes the reactors that are still alive.
 
 ## 13. Synchronisation and lock ordering
 

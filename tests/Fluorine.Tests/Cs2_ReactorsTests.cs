@@ -1,5 +1,6 @@
 using System.Threading;
 using System;
+using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Fluorine
@@ -173,6 +174,104 @@ namespace Fluorine
             }
             Assert.Null(created);
             Assert.Equal(0, runs);
+        }
+
+        [DebugOnlyFact(DisplayName = "cs2.5a-01 Reactor(bool): keepAlive false is weak")]
+        public void Rule_2_5a_01_KeepAliveFalseIsWeakFromCurrentScheduler()
+        {
+            using var host = new ThreadHost();
+            var counter = new RunCounter();
+            WeakReference[] reactors = null;
+            host.OnScheduler(() => reactors = MakeReactorsOnCurrentScheduler(counter));
+            host.OnScheduler(() => { });
+            Assert.Equal(3, counter.N);
+
+            // [0] new Reactor(), [1] new Reactor(true): the scheduler keeps them alive.
+            // [2] new Reactor(false): nothing but its own registers refer to it, so it can go.
+            GcHelper.WaitUntilCollected(reactors[2], "Reactor(false) collected");
+            Assert.True(reactors[0].IsAlive);
+            Assert.True(reactors[1].IsAlive);
+            DisposeTarget(reactors[0]);
+            DisposeTarget(reactors[1]);
+            GcHelper.WaitUntilCollected(reactors[0], "Reactor() collected after Dispose");
+            GcHelper.WaitUntilCollected(reactors[1], "Reactor(true) collected after Dispose");
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference[] MakeReactorsOnCurrentScheduler(RunCounter counter)
+        {
+            var made = new Reactor[] { new Reactor(), new Reactor(true), new Reactor(false) };
+            var weak = new WeakReference[made.Length];
+            for (var i = 0; i < made.Length; i++)
+            {
+                var own = new Register<int>(0);
+                made[i].Add(() =>
+                {
+                    var unused = own.Value;
+                    counter.Hit();
+                });
+                weak[i] = new WeakReference(made[i]);
+            }
+
+            return weak;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void DisposeTarget(WeakReference reactor) => ((Reactor)reactor.Target).Dispose();
+
+        [Fact(DisplayName = "cs2.5a-02 A keepAlive false reactor works as one")]
+        public void Rule_2_5a_02_WeakReactorRunsAndDisposesLikeAnyReactor()
+        {
+            var scheduler = new ManualScheduler();
+            try
+            {
+                var reg = new Register<int>(0);
+                var counter = new RunCounter();
+                var reactor = new Reactor(scheduler, false);
+                var reaction = reactor.Add(() =>
+                {
+                    var unused = reg.Value;
+                    counter.Hit();
+                });
+                Assert.NotNull(reaction);
+                scheduler.Pump();
+                Assert.Equal(1, counter.N);
+
+                reg.Value = 1;
+                scheduler.Pump();
+                Assert.Equal(2, counter.N);
+
+                reactor.Dispose();
+                reg.Value = 2;
+                scheduler.Pump();
+                Assert.Equal(2, counter.N);
+                Assert.Null(reactor.Add(() => counter.Hit()));
+                scheduler.Pump();
+                Assert.Equal(2, counter.N);
+                reactor.Dispose();
+            }
+            finally
+            {
+                scheduler.Shutdown();
+            }
+        }
+
+        [Fact(DisplayName = "cs2.5a-03 cs2.4-01 keepAlive reactor on shut-down sched")]
+        public void Rule_2_5a_03_ReactorWithKeepAliveOnShutDownSchedulerIsDisposed()
+        {
+            var scheduler = new ManualScheduler();
+            scheduler.Shutdown();
+            var counter = new RunCounter();
+            foreach (var keepAlive in new[] { false, true })
+            {
+                var reactor = new Reactor(scheduler, keepAlive);
+                Assert.Null(reactor.Add(() => counter.Hit()));
+                reactor.Queue(() => counter.Hit());
+                scheduler.Pump();
+                reactor.Dispose();
+            }
+
+            Assert.Equal(0, counter.N);
         }
 
         [Fact(DisplayName = "cs2.7-01 Add returns reaction, queues first run")]

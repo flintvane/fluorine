@@ -17,9 +17,14 @@ namespace Fluorine
     /// <see cref="Computed{T}"/>, <see cref="AddReactiveMethods"/>). One scheduler can serve many reactors.</para>
     /// <para>A reactor created on a scheduler that has started its shutdown, or has shut down, behaves as a
     /// disposed reactor: <see cref="Add(Action)"/> creates nothing and returns null. The shutdown of the
-    /// scheduler disposes all its reactors. The scheduler holds every reactor until then, so a reactor that
-    /// nobody disposes stays in memory until shutdown. A reactor that lives as long as the program needs no
-    /// <see cref="Dispose"/>; dispose one that the program drops earlier. See semantics-cs.md 2.1–2.12.</para>
+    /// scheduler disposes the reactors that are still alive. <see cref="Reactor()"/> and
+    /// <see cref="Reactor(Scheduler)"/> keep the reactor alive until then, so dropping the last reference
+    /// does not free it. A reactor that lives as long as the program needs no <see cref="Dispose"/>.
+    /// <see cref="Reactor(bool)"/> and <see cref="Reactor(Scheduler, bool)"/> choose whether the scheduler
+    /// keeps it alive. With <c>keepAlive: false</c> it lives only through its owner, the registers its
+    /// reactions read and its queued runs, and it can be collected without being disposed. An
+    /// <see cref="AutoNotify"/> object is created that way, so it needs no <see cref="Dispose"/> to be
+    /// freed. <see cref="Dispose"/> is how to stop a reaction early. See semantics-cs.md 2.1–2.12.</para>
     /// </remarks>
     /// <example>
     /// <code>
@@ -37,29 +42,76 @@ namespace Fluorine
 
         readonly Scheduler _scheduler;
         readonly HashSet<Reaction> _reactions = [];
+        readonly WeakReference<Reactor> _weakHandle;
         int _disposed;
 
         /// <summary>
         /// Creates a reactor on the scheduler of the calling thread, <see cref="Scheduler.Current"/>, captured now.
+        /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.
         /// </summary>
-        /// <remarks>Use it on a UI thread after attaching its scheduler. See semantics-cs.md 2.2.</remarks>
+        /// <remarks>Use it on a UI thread after attaching its scheduler. The same as
+        /// <see cref="Reactor(bool)"/> with <c>keepAlive: true</c>. See semantics-cs.md 2.2.</remarks>
         /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
-        public Reactor() : this(Scheduler.Current)
+        public Reactor() : this(Scheduler.Current, true)
+        {
+        }
+
+        /// <summary>
+        /// Creates a reactor on the scheduler of the calling thread, <see cref="Scheduler.Current"/>, captured now,
+        /// and chooses whether that scheduler keeps it alive.
+        /// </summary>
+        /// <remarks>
+        /// Use it on a UI thread after attaching its scheduler. Pass <c>false</c> when the reactor should be
+        /// collectable once nothing references it, for example a helper that belongs to a short-lived view.
+        /// </remarks>
+        /// <param name="keepAlive">When true, the scheduler keeps the reactor alive until it is disposed or the
+        /// scheduler shuts down. When false, the scheduler holds it weakly: the reactor lives only through its
+        /// owner, the registers its reactions read and its queued runs, and it can be collected without being
+        /// disposed. The choice is fixed for the life of the reactor.</param>
+        /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
+        public Reactor(bool keepAlive) : this(Scheduler.Current, keepAlive)
         {
         }
 
         /// <summary>
         /// Creates a reactor whose reactions run on <paramref name="scheduler"/>. Any reactor can use any scheduler.
+        /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.
         /// </summary>
-        /// <remarks>See semantics-cs.md 2.3, 2.4 and 3.12.</remarks>
+        /// <remarks>The same as <see cref="Reactor(Scheduler, bool)"/> with <c>keepAlive: true</c>.
+        /// See semantics-cs.md 2.3, 2.4 and 3.12.</remarks>
         /// <param name="scheduler">The scheduler that runs the reactions of this reactor.</param>
         /// <exception cref="ReactiveException"><paramref name="scheduler"/> is null.</exception>
-        public Reactor(Scheduler scheduler)
+        public Reactor(Scheduler scheduler) : this(scheduler, true)
+        {
+        }
+
+        /// <summary>
+        /// Creates a reactor whose reactions run on <paramref name="scheduler"/>, and chooses whether that
+        /// scheduler keeps it alive.
+        /// </summary>
+        /// <remarks>
+        /// Any reactor can use any scheduler. Pass <c>keepAlive: false</c> when the reactor should be
+        /// collectable once nothing references it. A reactor created on a scheduler that has started or
+        /// finished its shutdown behaves as disposed.
+        /// </remarks>
+        /// <param name="scheduler">The scheduler that runs the reactions of this reactor.</param>
+        /// <param name="keepAlive">When true, the scheduler keeps the reactor alive until it is disposed or the
+        /// scheduler shuts down. When false, the scheduler holds it weakly: the reactor lives only through its
+        /// owner, the registers its reactions read and its queued runs, and it can be collected without being
+        /// disposed. The choice is fixed for the life of the reactor.</param>
+        /// <exception cref="ReactiveException"><paramref name="scheduler"/> is null.</exception>
+        public Reactor(Scheduler scheduler, bool keepAlive)
         {
             _scheduler = scheduler ?? throw new ReactiveException("A reactor requires a scheduler.");
+            if (!keepAlive)
+                _weakHandle = new WeakReference<Reactor>(this);
             if (!scheduler.TryAddReactor(this))
                 _disposed = 1;
         }
+
+        // Set when the scheduler holds this reactor weakly (keepAlive: false). It is the
+        // entry in the scheduler's weak set, so RemoveReactor finds it without a scan.
+        internal WeakReference<Reactor> WeakHandle => _weakHandle;
 
         /// <summary>
         /// A name for logs and debugging. It has no effect on behavior.

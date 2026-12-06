@@ -32,8 +32,10 @@ namespace Fluorine
     /// thread has a scheduler, so WPF hears the events there.</para>
     /// <para>The property reactions are created when the first handler attaches to
     /// <see cref="PropertyChanged"/>, so objects nobody binds to cost no reactions. Methods marked
-    /// <see cref="ReactiveAttribute"/> become reactions in the constructor. Disposing the object stops all
-    /// notifications. See semantics-cs.md 11.1–11.6.</para>
+    /// <see cref="ReactiveAttribute"/> become reactions in the constructor. The scheduler does not keep the
+    /// object alive, so once nothing references it, it can be collected without being disposed, even if a
+    /// marked method has a side effect such as logging. Keep a reference to objects that must keep working.
+    /// <see cref="Reactor.Dispose"/> is how to stop notifications early. See semantics-cs.md 11.1–11.6.</para>
     /// </remarks>
     /// <example>
     /// <code>
@@ -64,10 +66,13 @@ namespace Fluorine
         /// </summary>
         /// <remarks>
         /// The first runs are queued, so they happen after the constructor of the derived class has finished.
+        /// The scheduler does not keep the object alive, so it can be collected without being disposed, even
+        /// if a method marked <see cref="ReactiveAttribute"/> has a side effect such as logging. Keep a
+        /// reference to objects that must keep working.
         /// See semantics-cs.md 11.1 and 11.4.
         /// </remarks>
         /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
-        public AutoNotify()
+        public AutoNotify() : base(keepAlive: false)
         {
             AddReactiveMethods(this);
         }

@@ -65,7 +65,7 @@ A marked property stays marked in derived classes, including overrides. A proper
 person.Dispose();
 ```
 
-The scheduler holds every `AutoNotify` object until it is disposed or the program shuts down, so an object that nobody disposes stays in memory until then ([Reactors and lifetimes](reactors.md)). An object that lives as long as the program needs no `Dispose`. Dispose one that the program drops earlier.
+The object's reactor is created with `keepAlive: false` (cs 11.1), so an `AutoNotify` object that nothing references any more can be collected without being disposed ([Reactors and lifetimes](reactors.md)). An object that nobody references is collected even if a `[Reactive]` method has a side effect, such as logging, so keep a reference to objects that must keep working. `Dispose` is how to stop notifications early.
 
 ## Binding in XAML
 

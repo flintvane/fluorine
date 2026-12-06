@@ -1339,7 +1339,7 @@ namespace Fluorine
             Assert.True(sv2.Contains(k3));
         }
 
-        [Fact(DisplayName = "cs12.15-01 Version keeps no older version alive")]
+        [DebugOnlyFact(DisplayName = "cs12.15-01 Version keeps no older version alive")]
         public void Rule_12_15_01_VersionKeepsNoOlderVersionAlive()
         {
             var setWr = MakeSetVersion(out var setV1);

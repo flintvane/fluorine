@@ -2,18 +2,20 @@
 
 # 7. Reactors and lifetimes
 
-A reactor owns a group of reactions. Its owner disposes it when they are no longer needed, and all its reactions end together.
+A reactor owns a group of reactions. Disposing it stops all of them.
 
 ## Creating a reactor
 
 ```csharp
-var reactor = new Reactor();                 // the scheduler of this thread
-var worker  = new Reactor(backgroundLoop);   // an explicit scheduler
+var reactor = new Reactor();                 // this thread's scheduler, kept alive
+var worker  = new Reactor(backgroundLoop);   // an explicit scheduler, also kept alive
+var loose   = new Reactor(keepAlive: false); // collected when nothing references it
 reactor.Name = "customer view";
 ```
 
 - `Reactor()` captures `Scheduler.Current` (cs 2.2). On a thread without a scheduler it throws `ReactiveException`.
 - `Reactor(Scheduler)` uses the scheduler you pass (cs 2.3).
+- Those two keep the reactor alive. `Reactor(bool keepAlive)` and `Reactor(Scheduler, bool keepAlive)` are the same, and choose whether the scheduler keeps the reactor alive (cs 2.5a). With `keepAlive: false` the scheduler holds the reactor weakly.
 - All reactions of a reactor run on its scheduler (§12.4). Reactions for another loop go into another reactor.
 
 ## Ownership
@@ -37,7 +39,9 @@ class CustomerView : IDisposable
 
 Registers and reactions refer to each other strongly (§12.1). A reaction lives until it, or its reactor, is disposed.
 
-The scheduler holds each reactor from the moment it is created until the reactor is disposed or the scheduler shuts down. An `AutoNotify` object is a reactor, so the same holds for it, bound or not. Dropping the last reference to an undisposed reactor frees nothing: it stays in memory, with its reactions and the registers they read, until `Reactive.Shutdown()`. A reactor that lives as long as the program needs no `Dispose`, because the shutdown disposes it. Dispose a reactor that the program drops earlier, at the place that drops it, for example one created per item and removed again.
+Whether the scheduler keeps a reactor alive is fixed when the reactor is created (cs 2.5a, §12.13). `Reactor()` and `Reactor(Scheduler)` keep the reactor alive until it is disposed or the scheduler shuts down. `Reactor(bool keepAlive)` and `Reactor(Scheduler, bool keepAlive)` take the choice: with `keepAlive: false` the scheduler holds the reactor weakly, so the reactor lives only as long as its owner, the registers its reactions read, or its queued runs still reference it, and it can be collected without being disposed. A shutdown disposes the reactors that are still alive.
+
+An `AutoNotify` object is created with `keepAlive: false`, so it needs no `Dispose` to be freed. A plain `Reactor` lives until `Dispose` or shutdown unless it is created with `keepAlive: false`. A `FormsReactor` has only the constructors without `keepAlive`, so the scheduler keeps it alive. `Dispose` is how to stop a reaction early.
 
 `Reactor` and `Reaction` implement `IDisposable`, so an owner can hold them in a `using` block or dispose them with its own `Dispose()`.
 

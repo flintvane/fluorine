@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using System.Threading;
 using System.Windows.Forms;
 using System;
+using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Fluorine
@@ -61,6 +62,160 @@ namespace Fluorine
             r.Value = 2;
             WaitUntil.True(() => n == 2, "still alive");
         }
+
+        [DebugOnlyFact(DisplayName = "s12.13-01 cs2.5a-01 Default reactor lives until Dispose")]
+        public void Rule_12_13_01_DefaultReactorLivesUntilDisposed()
+        {
+            var scheduler = new ManualScheduler();
+            try
+            {
+                var forms = new Func<Scheduler, Reactor>[] { s => new Reactor(s), s => new Reactor(s, true) };
+                foreach (var form in forms)
+                {
+                    var counter = new RunCounter();
+                    var weak = MakeReactor(scheduler, form, counter);
+                    scheduler.Pump();
+                    Assert.Equal(1, counter.N);
+
+                    GcHelper.Collect();
+                    Assert.True(weak.IsAlive);
+
+                    DisposeTarget(weak);
+                    scheduler.Pump(); // the disposal's own queued work may still refer to the reactor
+                    GcHelper.Collect();
+                    Assert.False(weak.IsAlive);
+                }
+            }
+            finally
+            {
+                scheduler.Shutdown();
+            }
+        }
+
+        [DebugOnlyFact(DisplayName = "s12.13-02 cs2.5a-01 Weak reactor is collected, not disposed")]
+        public void Rule_12_13_02_WeakReactorNobodyReferencesIsCollected()
+        {
+            var scheduler = new ManualScheduler();
+            try
+            {
+                var counter = new RunCounter();
+                var weak = MakeReactor(scheduler, s => new Reactor(s, false), counter);
+                scheduler.Pump();
+                Assert.Equal(1, counter.N);
+
+                GcHelper.Collect();
+                Assert.False(weak.IsAlive);
+            }
+            finally
+            {
+                scheduler.Shutdown();
+            }
+        }
+
+        [DebugOnlyFact(DisplayName = "s12.13-03 Weak reactor lives on through register or owner")]
+        public void Rule_12_13_03_WeakReactorLivesThroughItsRegistersAndItsOwner()
+        {
+            var scheduler = new ManualScheduler();
+            try
+            {
+                // Held only by a register that its reaction reads: still runs after a collection.
+                var external = new Register<int>(0);
+                var counter = new RunCounter();
+                var viaRegister = MakeReactorReading(scheduler, external, counter);
+                scheduler.Pump();
+                Assert.Equal(1, counter.N);
+                GcHelper.Collect();
+                Assert.True(viaRegister.IsAlive);
+                external.Value = 1;
+                scheduler.Pump();
+                Assert.Equal(2, counter.N);
+                GcHelper.Collect();
+                Assert.True(viaRegister.IsAlive);
+                external.Value = 2;
+                scheduler.Pump();
+                Assert.Equal(3, counter.N);
+
+                // Held only by its owner: still a working reactor after a collection.
+                var ownerCounter = new RunCounter();
+                var owned = new Reactor(scheduler, false);
+                var owner = new WeakReference(owned);
+                scheduler.Pump();
+                GcHelper.Collect();
+                Assert.True(owner.IsAlive);
+                Assert.NotNull(owned.Add(() => ownerCounter.Hit()));
+                scheduler.Pump();
+                Assert.Equal(1, ownerCounter.N);
+                GC.KeepAlive(owned);
+                GC.KeepAlive(external);
+            }
+            finally
+            {
+                scheduler.Shutdown();
+            }
+        }
+
+        [DebugOnlyFact(DisplayName = "s12.13-04 A queued run keeps a weak reactor alive")]
+        public void Rule_12_13_04_QueuedRunKeepsWeakReactorAliveUntilItRan()
+        {
+            var scheduler = new ManualScheduler();
+            try
+            {
+                var counter = new RunCounter();
+                var weak = MakeReactor(scheduler, s => new Reactor(s, false), counter);
+
+                GcHelper.Collect();
+                Assert.True(weak.IsAlive);
+                Assert.Equal(0, counter.N);
+
+                scheduler.Pump();
+                Assert.Equal(1, counter.N);
+                GcHelper.Collect();
+                Assert.False(weak.IsAlive);
+            }
+            finally
+            {
+                scheduler.Shutdown();
+            }
+        }
+
+        [DebugOnlyFact(DisplayName = "s12.13-05 An idle loop does not hold a finished run")]
+        public void Rule_12_13_05_IdleLoopDoesNotKeepWeakReactorOfFinishedRunAlive()
+        {
+            using var host = new ThreadHost();
+            var counter = new RunCounter();
+            var weak = MakeReactor(host.Scheduler, s => new Reactor(s, false), counter);
+            WaitUntil.True(() => counter.N == 1, "first run");
+
+            GcHelper.WaitUntilCollected(weak, "weak weak of a finished run collected");
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference MakeReactor(Scheduler scheduler, Func<Scheduler, Reactor> create, RunCounter counter)
+        {
+            var reactor = create(scheduler);
+            var own = new Register<int>(0);
+            reactor.Add(() =>
+            {
+                var unused = own.Value;
+                counter.Hit();
+            });
+            return new WeakReference(reactor);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference MakeReactorReading(Scheduler scheduler, Register<int> external, RunCounter counter)
+        {
+            var reactor = new Reactor(scheduler, false);
+            reactor.Add(() =>
+            {
+                var unused = external.Value;
+                counter.Hit();
+            });
+            return new WeakReference(reactor);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void DisposeTarget(WeakReference reactor) => ((Reactor)reactor.Target).Dispose();
 
         [Fact(DisplayName = "cs2.11-01 Reactor dispose stops all its reactions")]
         public void Rule_12_3_ReactorDisposeDisposesAll()

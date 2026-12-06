@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Collections.Generic;
 using System.Threading;
 using System.Windows.Documents;
@@ -804,6 +805,80 @@ namespace Fluorine
 
             Assert.True(created == null || runs == 0);
             Assert.Equal(0, runs);
+        }
+
+        [Fact(DisplayName = "cs3.8-13 Shutdown runs a queued weak reactor's run")]
+        public void Rule_3_8_13_ShutdownRunsQueuedRunOfWeakReactorThenDisposesIt()
+        {
+            var scheduler = new ManualScheduler();
+            var reg = new Register<int>(0);
+            var counter = new RunCounter();
+            var reactor = new Reactor(scheduler, false);
+            reactor.Add(() =>
+            {
+                var unused = reg.Value;
+                counter.Hit();
+            });
+            Assert.Equal(0, counter.N);
+
+            scheduler.Shutdown();
+            Assert.Equal(1, counter.N);
+            Assert.Null(reactor.Add(() => counter.Hit()));
+            reg.Value = 1;
+            scheduler.Pump();
+            Assert.Equal(1, counter.N);
+        }
+
+        [DebugOnlyFact(DisplayName = "cs3.8-14 Shutdown disposes surviving weak reactors")]
+        public void Rule_3_8_14_ShutdownDisposesWeakReactorsThatAreStillAlive()
+        {
+            var scheduler = new ManualScheduler();
+            try
+            {
+                var external = new Register<int>(0);
+                var counter = new RunCounter();
+
+                // Alive only because a register it reads is: disposed by the shutdown, hence disconnected.
+                var kept = MakeWeakReactorReading(scheduler, external, counter);
+                // Alive because its owner (this test) holds it.
+                var owned = new Reactor(scheduler, false);
+                owned.Add(() =>
+                {
+                    var unused = external.Value;
+                    counter.Hit();
+                });
+                scheduler.Pump();
+                Assert.Equal(2, counter.N);
+
+                GcHelper.Collect();
+                Assert.True(kept.IsAlive);
+
+                scheduler.Shutdown();
+                GcHelper.Collect();
+                Assert.False(kept.IsAlive);
+                Assert.Null(owned.Add(() => counter.Hit()));
+                external.Value = 1;
+                scheduler.Pump();
+                Assert.Equal(2, counter.N);
+                GC.KeepAlive(external);
+                GC.KeepAlive(owned);
+            }
+            finally
+            {
+                scheduler.Shutdown();
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference MakeWeakReactorReading(Scheduler scheduler, Register<int> external, RunCounter counter)
+        {
+            var reactor = new Reactor(scheduler, false);
+            reactor.Add(() =>
+            {
+                var unused = external.Value;
+                counter.Hit();
+            });
+            return new WeakReference(reactor);
         }
 
         [Fact(DisplayName = "cs3.9-01 Reactive.Shutdown ends new schedulers")]

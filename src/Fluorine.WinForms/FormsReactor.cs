@@ -21,6 +21,8 @@ namespace Fluorine
     /// <para>A <c>FormsReactor</c> is a <see cref="Reactor"/>, so its bindings run on its scheduler, normally the
     /// <see cref="WinFormsScheduler"/> of the UI thread. Create it on the UI thread after the scheduler is attached,
     /// for example in <c>OnLoad</c>, make the <c>Bind*</c> calls on that thread, and dispose it before the controls.
+    /// It has only <see cref="FormsReactor()"/> and <see cref="FormsReactor(Scheduler)"/>, so the scheduler keeps
+    /// it alive until it is disposed or the scheduler shuts down.
     /// <see cref="BindText(Control, Func{string})"/> on a <c>Control</c> is one way, for a label.
     /// <see cref="BindText(TextBoxBase, Func{string}, Action{string})"/> on a text box with a write function is two way.
     /// <see cref="BindVisible"/> and <see cref="BindEnabled"/> only set the control: the control getters report the
@@ -56,6 +58,7 @@ namespace Fluorine
 
         /// <summary>
         /// Creates a reactor for one screen on the scheduler of the calling thread, <see cref="Scheduler.Current"/>.
+        /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.
         /// </summary>
         /// <remarks>Call it on the UI thread after <see cref="WinFormsScheduler.AttachToCurrent"/>.
         /// See semantics-cs.md 2.2.</remarks>
@@ -66,6 +69,7 @@ namespace Fluorine
 
         /// <summary>
         /// Creates a reactor for one screen whose bindings run on <paramref name="scheduler"/>.
+        /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.
         /// </summary>
         /// <remarks>Pass the scheduler of the thread that owns the controls. See semantics-cs.md 2.3.</remarks>
         /// <param name="scheduler">The scheduler that runs the bindings, normally a <see cref="WinFormsScheduler"/>.</param>

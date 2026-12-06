@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Threading;
 using System;
+using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Fluorine
@@ -43,6 +44,72 @@ namespace Fluorine
             Harness.Barrier2(s2);
             Assert.Equal(1, h.Count);
             Assert.Equal(Harness.ThreadOf(s2), h.Thread);
+        }
+
+        [DebugOnlyFact(DisplayName = "cs11.1-03 Unreferenced AutoNotify is collected")]
+        public void Rule_11_1_03_UnreferencedAutoNotifyIsCollectedWithoutDispose()
+        {
+            using var host = new ThreadHost();
+            var events = new RunCounter();
+            WeakReference unbound = null, bound = null;
+            host.OnScheduler(() =>
+            {
+                unbound = MakeLifetimeModel(null);
+                bound = MakeLifetimeModel(events);
+            });
+            host.OnScheduler(() => { });
+            host.OnScheduler(() => { });
+            Assert.Equal(1, events.N);
+
+            GcHelper.WaitUntilCollected(unbound, "unbound AutoNotify collected");
+            GcHelper.WaitUntilCollected(bound, "bound AutoNotify collected");
+        }
+
+        [DebugOnlyFact(DisplayName = "cs11.1-04 Bound AutoNotify lives on while its register does")]
+        public void Rule_11_1_04_DroppedAutoNotifyKeepsNotifyingWhileItsRegisterLives()
+        {
+            using var host = new ThreadHost();
+            var reg = new Register<int>(0);
+            var events = new RunCounter();
+            host.OnScheduler(() => MakeSimpleBound(reg, events));
+            host.OnScheduler(() => { });
+            host.OnScheduler(() => { });
+            Assert.Equal(0, events.N);
+
+            GcHelper.Collect();
+            reg.Value = 1;
+            host.OnScheduler(() => { });
+            host.OnScheduler(() => { });
+            Assert.Equal(1, events.N);
+            GC.KeepAlive(reg);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference MakeLifetimeModel(RunCounter events)
+        {
+            var model = new LifetimeModel();
+            if (events != null)
+            {
+                model.PropertyChanged += (sender, args) => events.Hit();
+                model.Count.Value = 3;
+            }
+
+            return new WeakReference(model);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void MakeSimpleBound(Register<int> reg, RunCounter events)
+        {
+            var model = new Simple(reg);
+            model.PropertyChanged += (sender, args) => events.Hit();
+        }
+
+        sealed class LifetimeModel : AutoNotify
+        {
+            public readonly Register<int> Count = new(0);
+
+            [AutoNotify]
+            public int Doubled { get { return Count.Value * 2; } }
         }
 
         [Fact(DisplayName = "cs11.4-02 First run after derived constructor")]

@@ -39,7 +39,15 @@ namespace Fluorine
         static readonly Dictionary<Thread, Scheduler> ByThread = new();
         static readonly List<Scheduler> All = [];
 
+        // Reactors created with keepAlive: true (the default) are held strongly until they are
+        // disposed or the scheduler shuts down. Reactors created with keepAlive: false are held
+        // only through their own WeakReference handle (semantics.md 12.13). Dead handles are
+        // pruned on add once the set has doubled since the last prune, so the set stays
+        // proportional to the live weak reactors. Both sets are guarded by lock (this).
         readonly HashSet<Reactor> _reactors = [];
+        readonly HashSet<WeakReference<Reactor>> _weakReactors = [];
+        int _weakPruneAt = MinWeakPrune;
+        const int MinWeakPrune = 32;
         readonly ManualResetEventSlim _finished = new(false);
 
         const int StateRunning = 0;
@@ -159,8 +167,8 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// Finishes this scheduler: it runs everything still queued, disposes all its reactors, and returns
-        /// when that is done. Use <see cref="Reactive.Shutdown"/> to finish all schedulers at once.
+        /// Finishes this scheduler: it runs everything still queued, disposes the reactors that are still
+        /// alive, and returns when that is done. Use <see cref="Reactive.Shutdown"/> to finish all schedulers at once.
         /// </summary>
         /// <remarks>
         /// <para>After the shutdown has begun, new runs and actions are no longer queued. Called on the thread of
@@ -229,7 +237,19 @@ namespace Fluorine
             {
                 if (_state >= StateShuttingDown)
                     return false;
-                _reactors.Add(reactor);
+                var handle = reactor.WeakHandle;
+                if (handle == null)
+                {
+                    _reactors.Add(reactor);
+                    return true;
+                }
+
+                if (_weakReactors.Count >= _weakPruneAt)
+                {
+                    _weakReactors.RemoveWhere(w => !w.TryGetTarget(out _));
+                    _weakPruneAt = Math.Max(MinWeakPrune, _weakReactors.Count * 2);
+                }
+                _weakReactors.Add(handle);
                 return true;
             }
         }
@@ -237,7 +257,13 @@ namespace Fluorine
         internal void RemoveReactor(Reactor reactor)
         {
             lock (this)
-                _reactors.Remove(reactor);
+            {
+                var handle = reactor.WeakHandle;
+                if (handle == null)
+                    _reactors.Remove(reactor);
+                else
+                    _weakReactors.Remove(handle);
+            }
         }
 
         /// <summary>
@@ -320,7 +346,7 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// Marks the shutdown as finished: disposes all reactors of this scheduler, removes the scheduler from its
+        /// Marks the shutdown as finished: disposes the reactors of this scheduler that are still alive, removes the scheduler from its
         /// thread, calls <see cref="OnShutdownFinished"/> and releases every waiting <see cref="Shutdown"/>.
         /// </summary>
         /// <remarks>Call it from the loop once the queue is empty after the shutdown began. A second call does
@@ -404,7 +430,7 @@ namespace Fluorine
         /// </remarks>
         /// <typeparam name="T">The scheduler type.</typeparam>
         /// <param name="name">The thread name.</param>
-        /// <param name="apartment">The COM apartment of the new thread.</param>
+        /// <param name="apartment">The COM apartment of the new thread, or null to keep the default.</param>
         /// <param name="schedulerType">The scheduler type, used to reject a second scheduler on the thread.</param>
         /// <param name="construct">Creates the scheduler on the new thread.</param>
         /// <param name="enqueueFirst">Queues the first message on the scheduler before it is published.</param>
@@ -414,7 +440,7 @@ namespace Fluorine
         /// <exception cref="ReactiveException"><paramref name="name"/> is null or empty.</exception>
         protected static T StartOwnedThread<T>(
             string name,
-            ApartmentState apartment,
+            ApartmentState? apartment,
             Type schedulerType,
             Func<T> construct,
             Action<T, Action> enqueueFirst,
@@ -504,10 +530,13 @@ namespace Fluorine
 
             thread.IsBackground = true;
             thread.Name = name;
-            // Only the Windows UI schedulers ask for STA; MTA works on every platform.
+            // Only the Windows UI schedulers ask for an apartment (STA); other threads keep the default.
+            if (apartment.HasValue)
+            {
 #pragma warning disable CA1416
-            thread.SetApartmentState(apartment);
+                thread.SetApartmentState(apartment.Value);
 #pragma warning restore CA1416
+            }
             thread.Start();
             ready.Wait();
 
@@ -564,12 +593,18 @@ namespace Fluorine
 
         void DisposeAllReactors()
         {
-            Reactor[] snapshot;
+            List<Reactor> snapshot;
             lock (this)
             {
-                snapshot = new Reactor[_reactors.Count];
-                _reactors.CopyTo(snapshot);
+                snapshot = new List<Reactor>(_reactors.Count + _weakReactors.Count);
+                snapshot.AddRange(_reactors);
+                foreach (var handle in _weakReactors)
+                {
+                    if (handle.TryGetTarget(out var reactor))
+                        snapshot.Add(reactor);
+                }
                 _reactors.Clear();
+                _weakReactors.Clear();
             }
 
             foreach (var t in snapshot)

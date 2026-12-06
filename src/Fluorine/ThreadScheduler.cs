@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
 namespace Fluorine
@@ -45,7 +46,7 @@ namespace Fluorine
         {
             return StartOwnedThread(
                 name,
-                ApartmentState.MTA,
+                null,
                 typeof(ThreadScheduler),
                 () => new ThreadScheduler(false),
                 (scheduler, action) => scheduler.EnqueueStartup(action),
@@ -101,20 +102,30 @@ namespace Fluorine
 
         void RunLoop()
         {
-            while (true)
+            while (RunNext())
             {
-                Action work;
-                lock (this)
-                {
-                    while (_queue.Count == 0 && !HasStartedShutdown)
-                        Monitor.Wait(this);
-                    if (_queue.Count == 0)
-                        break;
-                    work = _queue.Dequeue();
-                }
-                InvokeWork(work);
             }
             CompleteShutdown();
+        }
+
+        // One item per call, in its own frame. While the loop waits for the next item, no stack
+        // slot still refers to the previous one, so a finished run does not keep its reaction and
+        // that reaction's reactor reachable (semantics.md 12.13). A local in RunLoop itself can
+        // stay reported live by the JIT, in Debug builds, even after it is set to null.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        bool RunNext()
+        {
+            Action work;
+            lock (this)
+            {
+                while (_queue.Count == 0 && !HasStartedShutdown)
+                    Monitor.Wait(this);
+                if (_queue.Count == 0)
+                    return false;
+                work = _queue.Dequeue();
+            }
+            InvokeWork(work);
+            return true;
         }
 
         void InvokeWork(Action work)

@@ -11,7 +11,9 @@ namespace Fluorine;
 // which diffs the source against the last version it applied.
 abstract class ObservableReactiveCollection<T> : ObservableCollection<T>
 {
-    private readonly Reactor _reactor = new();
+    // keepAlive: false, so a view nothing references any more, and the source it
+    // reads, can be collected without a Dispose (semantics.md 12.13).
+    private readonly Reactor _reactor = new(keepAlive: false);
 
     private int _listeners;
 
