@@ -2,12 +2,48 @@ using System.Collections.Generic;
 
 namespace Fluorine
 {
+    /// <summary>
+    /// The base class for anything a reaction can depend on. Reach for it directly for a
+    /// register without a value, such as a signal: call <see cref="RecordRead"/> where the state is read
+    /// and <see cref="TriggerReactions"/> where it changes.
+    /// </summary>
+    /// <remarks>
+    /// A register remembers which reactions have read it and triggers exactly those.
+    /// Registers can be inherited, and reading and triggering can be done from any thread.
+    /// For a register that holds a value, use <see cref="Register{T}"/>.
+    /// See semantics-cs.md 1.1, 1.3–1.5 and 1.11.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// // A signal register: no value, only "something happened".
+    /// var refresh = new Register { Name = "refresh" };
+    /// reactor.Add(() =&gt;
+    /// {
+    ///     refresh.RecordRead();
+    ///     ReloadList();
+    /// });
+    /// refresh.TriggerReactions();   // queues the reaction again
+    /// </code>
+    /// </example>
     public class Register
     {
         readonly HashSet<Reaction> _listeners = [];
 
+        /// <summary>
+        /// A name for logs and debugging. It has no effect on behaviour.
+        /// </summary>
+        /// <remarks>The name is kept as set. See semantics-cs.md 1.9 and 1.10.</remarks>
         public string Name { get; set; }
 
+        /// <summary>
+        /// Subscribes the running reaction to this register, so that a later
+        /// <see cref="TriggerReactions"/> runs that reaction again.
+        /// </summary>
+        /// <remarks>
+        /// The read goes to <see cref="Reaction.Current"/> while <see cref="Reaction.IsRecording"/> is true.
+        /// Outside a reaction, and while the reaction is paused, the call does nothing.
+        /// It can be called from any thread. See semantics-cs.md 1.3 and 1.5.
+        /// </remarks>
         public void RecordRead()
         {
             if (!Reaction.IsRecording)
@@ -17,8 +53,24 @@ namespace Fluorine
         }
 
         // Listener operations lock this. A derived register may share another object's lock.
+        /// <summary>
+        /// The object this register locks for its listener operations.
+        /// </summary>
+        /// <remarks>
+        /// The default is the register itself. A derived register can return another object's lock,
+        /// so that a register inside a larger structure shares that structure's critical section.
+        /// </remarks>
         protected virtual object SyncRoot => this;
 
+        /// <summary>
+        /// Triggers every reaction that has read this register. Call it after changing the state the
+        /// register stands for.
+        /// </summary>
+        /// <remarks>
+        /// Each connected reaction is queued on its own scheduler; none runs inline.
+        /// <see cref="Register{T}"/> calls it for you when a write changes the value.
+        /// It can be called from any thread. See semantics-cs.md 1.4 and 1.5.
+        /// </remarks>
         public void TriggerReactions()
         {
             lock (SyncRoot)
@@ -47,26 +99,72 @@ namespace Fluorine
         }
 
         // Caller holds SyncRoot.
+        /// <summary>
+        /// Adds <paramref name="reaction"/> to the listeners of this register.
+        /// The caller holds <see cref="SyncRoot"/>.
+        /// </summary>
+        /// <param name="reaction">The reaction to add.</param>
+        /// <returns>True when the reaction was not a listener yet.</returns>
         protected bool AddListenerLocked(Reaction reaction)
         {
             return _listeners.Add(reaction);
         }
 
         // Caller holds SyncRoot.
+        /// <summary>
+        /// Removes <paramref name="reaction"/> from the listeners of this register.
+        /// The caller holds <see cref="SyncRoot"/>.
+        /// </summary>
+        /// <param name="reaction">The reaction to remove.</param>
+        /// <returns>True when the reaction was a listener.</returns>
         protected bool RemoveListenerLocked(Reaction reaction)
         {
             return _listeners.Remove(reaction);
         }
     }
 
+    /// <summary>
+    /// A register that holds one value of type <typeparamref name="T"/>. This is the everyday building
+    /// block: reactions that read <see cref="Value"/> run again when a write changes it.
+    /// </summary>
+    /// <remarks>
+    /// <para>Reading <see cref="Value"/> records a read; a write that changes the value triggers
+    /// the reactions that read it. A write of an equal value stores nothing and triggers nothing.
+    /// Equality is <see cref="object.Equals(object, object)"/>. An exception from the equality check
+    /// reaches the writer, and nothing is stored or triggered.</para>
+    /// <para>The constructors, the getter and the setter can be called from any thread, and values do
+    /// not tear. See semantics-cs.md 1.6–1.18.</para>
+    /// </remarks>
+    /// <typeparam name="T">The type of the stored value.</typeparam>
+    /// <example>
+    /// <code>
+    /// var name = new Register&lt;string&gt;("Ada");
+    /// var reactor = new Reactor(scheduler);
+    /// reactor.Add(() =&gt; Console.WriteLine("Hello " + name.Value));
+    /// name.Value = "Grace";   // the reaction runs again
+    /// name.Value = "Grace";   // equal value: nothing happens
+    /// </code>
+    /// </example>
+    /// <param name="initial">The initial value. It is stored without triggering anything.</param>
     public class Register<T>(T initial) : Register
     {
         T _value = initial;
 
+        /// <summary>
+        /// Creates a register holding <c>default(T)</c>.
+        /// </summary>
         public Register() : this(default(T))
         {
         }
 
+        /// <summary>
+        /// The stored value, for derived registers that specialize further.
+        /// </summary>
+        /// <remarks>
+        /// Reading it records nothing, and setting it stores the value without comparing and without
+        /// triggering. Use <see cref="Value"/> or <see cref="SetValue(T)"/> for an ordinary read or write.
+        /// See semantics-cs.md 1.12.
+        /// </remarks>
         protected T StoredValue
         {
             get
@@ -81,6 +179,17 @@ namespace Fluorine
             }
         }
 
+        /// <summary>
+        /// The current value. Reading it inside a reaction subscribes that reaction to this register;
+        /// assigning it writes.
+        /// </summary>
+        /// <remarks>
+        /// The getter records a read and then returns the stored value. The setter compares the new value
+        /// with the stored one using <see cref="object.Equals(object, object)"/>: an equal value stores
+        /// nothing and triggers nothing; a different value is stored and triggers every reaction that read
+        /// this register. Both can be called from any thread. See semantics-cs.md 1.8, 1.13 and 1.16.
+        /// </remarks>
+        /// <value>The stored value.</value>
         public T Value
         {
             get
@@ -92,6 +201,13 @@ namespace Fluorine
             set => Write(value);
         }
 
+        /// <summary>
+        /// Writes <paramref name="newValue"/> like the <see cref="Value"/> setter, and tells whether
+        /// the value changed.
+        /// </summary>
+        /// <remarks>Records no read. See semantics-cs.md 1.14.</remarks>
+        /// <param name="newValue">The value to store.</param>
+        /// <returns>True when the value was different and has been stored; false when it was equal.</returns>
         public bool SetValue(T newValue)
         {
             return Write(newValue);
@@ -106,6 +222,24 @@ namespace Fluorine
             return Write(newValue, snapshot);
         }
         
+        /// <summary>
+        /// Writes <paramref name="newValue"/> like <see cref="SetValue(T)"/>, and hands back the value
+        /// it replaced, for example to dispose it.
+        /// </summary>
+        /// <remarks>
+        /// <paramref name="oldValue"/> is set also when the method returns false. The method records no
+        /// read, so <paramref name="oldValue"/> is an untracked read: use it to release the old value,
+        /// not for control flow in a reaction. See semantics-cs.md 1.15.
+        /// </remarks>
+        /// <param name="newValue">The value to store.</param>
+        /// <param name="oldValue">The value the register held before the call.</param>
+        /// <returns>True when the value was different and has been stored; false when it was equal.</returns>
+        /// <example>
+        /// <code>
+        /// if (connection.SetValue(Open(), out var previous))
+        ///     previous?.Dispose();
+        /// </code>
+        /// </example>
         public bool SetValue(T newValue, out T oldValue)
         {
             lock (this)

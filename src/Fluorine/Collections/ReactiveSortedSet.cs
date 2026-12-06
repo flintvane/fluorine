@@ -4,17 +4,22 @@ using System.Collections.Generic;
 namespace Fluorine
 {
     /// <summary>
-    /// A sorted set published as immutable versions.
-    /// <see cref="Values"/> subscribes to every membership change.
-    /// <see cref="Contains"/> subscribes only to that element's presence.
-    /// A version shares unchanged blocks with the version it was built from
-    /// and does not point back at it, so a version nobody holds can be collected.
-    /// Membership uses <see cref="IComparer{T}"/>. Compare returning zero means
-    /// the same element. Add leaves an existing member in place. Diff reports
-    /// <see cref="ChangeKind.Updated"/> when two pictures hold different instances
-    /// of the same member. Enumeration and <see cref="Version.Diff"/> run in
-    /// comparer order. Comparison results must stay stable while an element is in the set.
+    /// The ordered <see cref="ReactiveSet{T}"/>: elements are matched and kept in the order of an
+    /// <see cref="IComparer{T}"/>. Create one with <see cref="ReactiveSet{T}.Create(IComparer{T})"/>, or with
+    /// <see cref="ReactiveSet{T}.Create(bool)"/> when <typeparamref name="T"/> is comparable.
     /// </summary>
+    /// <remarks>
+    /// <para>Ordering replaces <c>Equals</c> and <c>GetHashCode</c>: two elements the comparer reports as zero are
+    /// the same element. A comparison result must stay stable while the element is present. Enumeration of the
+    /// set and of its pictures, and <see cref="Version.Diff(Version)"/>, run in comparer order. <see cref="Add"/>
+    /// leaves a stored element in place, and <c>Diff</c> reports <see cref="ChangeKind.Updated"/> when two
+    /// pictures hold different instances of a reference type at the same position. A null element is accepted
+    /// only when the comparer accepts it.</para>
+    /// <para>All reading, writing and triggering rules are those of <see cref="ReactiveSet{T}"/>. A picture shares
+    /// unchanged blocks with the picture it was built from and does not point back at it, so a picture nobody
+    /// holds can be collected. See semantics-cs.md 12.1–12.16 and 12.24–12.27.</para>
+    /// </remarks>
+    /// <typeparam name="T">The element type.</typeparam>
     public sealed class ReactiveSortedSet<T> : ReactiveSet<T>
     {
         readonly IComparer<T> _comparer;
@@ -24,10 +29,17 @@ namespace Fluorine
         Version _version;
         Membership _nullMembership;
 
+        /// <summary>
+        /// Creates an empty set with <see cref="Comparer{T}.Default"/>. <see cref="ReactiveSet{T}.Create(bool)"/> is the usual way to make a set.
+        /// </summary>
         public ReactiveSortedSet() : this(null)
         {
         }
 
+        /// <summary>
+        /// Creates an empty set that orders and matches elements with <paramref name="comparer"/>.
+        /// </summary>
+        /// <param name="comparer">The comparer for the elements. Null means <see cref="Comparer{T}.Default"/>.</param>
         public ReactiveSortedSet(IComparer<T> comparer)
         {
             _comparer = comparer ?? Comparer<T>.Default;
@@ -37,6 +49,12 @@ namespace Fluorine
             _memberships = new SortedDictionary<T, Membership>(_comparer);
         }
 
+        /// <summary>
+        /// Creates a set that starts with the elements of <paramref name="items"/>. Construction triggers nothing.
+        /// </summary>
+        /// <param name="items">The initial elements.</param>
+        /// <param name="comparer">The comparer for the elements. Null means <see cref="Comparer{T}.Default"/>.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
         public ReactiveSortedSet(IEnumerable<T> items, IComparer<T> comparer = null): this(comparer)
         {
             if (items == null)
@@ -47,8 +65,11 @@ namespace Fluorine
             _version = version.Count == 0 ? _empty : version;
         }
 
+        /// <summary>The comparer that orders and matches the elements of this set.</summary>
+        /// <remarks>See semantics-cs.md 12.24.</remarks>
         public IComparer<T> Comparer => _comparer;
 
+        /// <inheritdoc/>
         public override SetVersion<T> Values
         {
             get
@@ -59,6 +80,7 @@ namespace Fluorine
             }
         }
         
+        /// <inheritdoc/>
         public override int Count
         {
             get
@@ -69,6 +91,7 @@ namespace Fluorine
             }
         }
 
+        /// <inheritdoc/>
         public override bool Contains(T item)
         {
             Version version;
@@ -95,6 +118,7 @@ namespace Fluorine
             return version.Contains(item);
         }
 
+        /// <inheritdoc/>
         public override bool Add(T item)
         {
             while (true)
@@ -126,6 +150,7 @@ namespace Fluorine
             }
         }
 
+        /// <inheritdoc/>
         public override bool Remove(T item)
         {
             while (true)
@@ -160,6 +185,7 @@ namespace Fluorine
             }
         }
 
+        /// <inheritdoc/>
         public override void Clear()
         {
             Version previous;
@@ -182,12 +208,7 @@ namespace Fluorine
             }
         }
 
-        /// <summary>
-        /// Makes the contents equal to <paramref name="items"/>, keeping the
-        /// stored instance of an element already present. Publishes one new
-        /// <see cref="Version"/> when the contents change, and records no read.
-        /// Returns true when the contents changed.
-        /// </summary>
+        /// <inheritdoc/>
         public override bool Set(IEnumerable<T> items)
         {
             if (items == null)
@@ -261,14 +282,7 @@ namespace Fluorine
             }
         }
 
-        /// <summary>
-        /// Executes <paramref name="changes"/> as a recipe on this set: every
-        /// <see cref="ChangeKind.Removed"/> first, then every <see cref="ChangeKind.Added"/>,
-        /// then every <see cref="ChangeKind.Updated"/>. Publishes one new <see cref="Version"/>
-        /// when the contents change, and records no read. Returns true when the contents changed.
-        /// A step that does not fit the current contents throws <see cref="ReactiveException"/>
-        /// and leaves the set unchanged.
-        /// </summary>
+        /// <inheritdoc/>
         public override bool Apply(IEnumerable<SetChange<T>> changes)
         {
             if (changes == null)
@@ -349,6 +363,7 @@ namespace Fluorine
             }
         }
 
+        /// <inheritdoc/>
         public override IEnumerator<T> GetEnumerator() => Values.GetEnumerator();
 
         internal int WatchedMemberships
@@ -447,10 +462,12 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// One published picture of the set. Enumeration and <see cref="Diff"/>
-        /// run in comparer order. Diff compares two pictures. It does not mark
-        /// either of them as seen.
+        /// The picture type of <see cref="ReactiveSortedSet{T}"/>, returned by <see cref="Values"/> as a <see cref="SetVersion{T}"/>.
         /// </summary>
+        /// <remarks>
+        /// It never changes and reads on it record nothing. Enumeration and <c>Diff</c> run in comparer order.
+        /// See semantics-cs.md 12.11–12.15 and 12.25.
+        /// </remarks>
         public sealed class Version : SetVersion<T>
         {
             readonly IComparer<T> _comparer;
@@ -469,8 +486,10 @@ namespace Fluorine
                 return new Version(null, comparer, owner);
             }
 
+            /// <inheritdoc/>
             public override int Count => _root?.Count ?? 0;
 
+            /// <inheritdoc/>
             public override bool Contains(T item)
             {
                 return BlockTree<T>.TryGet(_root, item, _comparer, out _);
@@ -478,6 +497,7 @@ namespace Fluorine
 
             internal int IndexOf(T item) => BlockTree<T>.IndexOf(_root, item, _comparer);
 
+            /// <inheritdoc/>
             public override SetChange<T>[] Diff(SetVersion<T> previous)
             {
                 var older = previous as Version;
@@ -486,6 +506,13 @@ namespace Fluorine
                 return Diff(older);
             }
 
+            /// <summary>
+            /// Returns the net changes from <paramref name="previous"/> to this picture, as
+            /// <see cref="Diff(SetVersion{T})"/> does, for a caller that holds the concrete picture type.
+            /// </summary>
+            /// <param name="previous">An earlier picture of the same set. Null counts as empty.</param>
+            /// <returns>The changes, or an empty array when the pictures hold the same members.</returns>
+            /// <exception cref="ReactiveException"><paramref name="previous"/> is a picture of another set.</exception>
             public SetChange<T>[] Diff(Version previous)
             {
                 if (previous != null && !ReferenceEquals(previous._owner, _owner))
@@ -499,6 +526,7 @@ namespace Fluorine
             }
 
 
+            /// <inheritdoc/>
             public override IEnumerator<T> GetEnumerator() => new BlockTree<T>.Enumerator(_root);
 
             internal int NodeCount => BlockTree<T>.CountNodes(_root);

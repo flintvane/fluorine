@@ -5,18 +5,22 @@ using System.Collections.Generic;
 namespace Fluorine
 {
     /// <summary>
-    /// A sorted dictionary published as immutable versions.
-    /// <see cref="Entries"/> subscribes to every change.
-    /// <see cref="ContainsKey"/> subscribes only to that key's presence.
-    /// <see cref="TryGetValue"/> and the indexer getter subscribe to that key's value.
-    /// A version shares unchanged blocks with the version it was built from
-    /// and does not point back at it, so a version nobody holds can be collected.
-    /// Keys use <see cref="IComparer{T}"/>. Compare returning zero means the same key.
-    /// Values use <see cref="object.Equals(object, object)"/>.
-    /// Enumeration and <see cref="Version.Diff"/> run in comparer order.
-    /// Comparison results must stay stable while a key is present.
-    /// A null key is rejected. Replacing a value keeps the stored key instance.
+    /// The ordered <see cref="ReactiveDictionary{TKey,TValue}"/>: keys are matched and kept in the order of an
+    /// <see cref="IComparer{T}"/>. Create one with <see cref="ReactiveDictionary{TKey,TValue}.Create(IComparer{TKey})"/>,
+    /// or with <see cref="ReactiveDictionary{TKey,TValue}.Create(bool)"/> when <typeparamref name="TKey"/> is comparable.
     /// </summary>
+    /// <remarks>
+    /// <para>Ordering replaces <c>Equals</c> and <c>GetHashCode</c> for the keys: two keys the comparer reports as
+    /// zero are the same key. A comparison result must stay stable while the key is present. Enumeration of the
+    /// dictionary, of its pictures, of <see cref="Keys"/> and <see cref="Values"/>, and <c>Diff</c>, run in key
+    /// order. Values are compared with <see cref="object.Equals(object, object)"/>. A null key throws
+    /// <see cref="ArgumentNullException"/>. Replacing a value keeps the stored key instance.</para>
+    /// <para>All reading, writing and triggering rules are those of <see cref="ReactiveDictionary{TKey,TValue}"/>.
+    /// A picture shares unchanged blocks with the picture it was built from and does not point back at it, so a
+    /// picture nobody holds can be collected. See semantics-cs.md 12.1–12.17 and 12.24–12.26.</para>
+    /// </remarks>
+    /// <typeparam name="TKey">The key type.</typeparam>
+    /// <typeparam name="TValue">The value type.</typeparam>
     public sealed class ReactiveSortedDictionary<TKey, TValue> : ReactiveDictionary<TKey, TValue>
     {
         const string MissingKeyMessage = "The given key was not present in the dictionary.";
@@ -29,11 +33,19 @@ namespace Fluorine
         readonly Version _empty;
         Version _version;
 
+        /// <summary>
+        /// Creates an empty dictionary with <see cref="Comparer{TKey}.Default"/>. <see cref="ReactiveDictionary{TKey,TValue}.Create(bool)"/>
+        /// is the usual way to make a dictionary.
+        /// </summary>
         public ReactiveSortedDictionary()
             : this((IComparer<TKey>)null)
         {
         }
 
+        /// <summary>
+        /// Creates an empty dictionary that orders and matches keys with <paramref name="comparer"/>.
+        /// </summary>
+        /// <param name="comparer">The comparer for the keys. Null means <see cref="Comparer{TKey}.Default"/>.</param>
         public ReactiveSortedDictionary(IComparer<TKey> comparer)
         {
             _keys = comparer ?? Comparer<TKey>.Default;
@@ -51,13 +63,27 @@ namespace Fluorine
             _syncRoot = syncRoot;
         }
 
+        /// <inheritdoc/>
         protected override object SyncRoot => _syncRoot;
 
+        /// <summary>
+        /// Creates a dictionary that starts with the entries of <paramref name="items"/>, with <see cref="Comparer{TKey}.Default"/>.
+        /// Construction triggers nothing.
+        /// </summary>
+        /// <param name="items">The initial entries.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="items"/> is null, or one of its keys is null.</exception>
         public ReactiveSortedDictionary(IEnumerable<KeyValuePair<TKey, TValue>> items)
             : this(items, null)
         {
         }
 
+        /// <summary>
+        /// Creates a dictionary that starts with the entries of <paramref name="items"/>, ordering and matching
+        /// keys with <paramref name="comparer"/>. Construction triggers nothing.
+        /// </summary>
+        /// <param name="items">The initial entries.</param>
+        /// <param name="comparer">The comparer for the keys. Null means <see cref="Comparer{TKey}.Default"/>.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="items"/> is null, or one of its keys is null.</exception>
         public ReactiveSortedDictionary(IEnumerable<KeyValuePair<TKey, TValue>> items, IComparer<TKey> comparer)
             : this(comparer)
         {
@@ -73,8 +99,11 @@ namespace Fluorine
             _version = version.Count == 0 ? _empty : version;
         }
 
+        /// <summary>The comparer that orders and matches the keys of this dictionary.</summary>
+        /// <remarks>See semantics-cs.md 12.24.</remarks>
         public IComparer<TKey> Comparer => _keys;
         
+        /// <inheritdoc/>
         public override DictionaryVersion<TKey, TValue> Entries
         {
             get
@@ -85,6 +114,7 @@ namespace Fluorine
             }
         }
 
+        /// <inheritdoc/>
         public override int Count
         {
             get
@@ -95,6 +125,7 @@ namespace Fluorine
             }
         }
 
+        /// <inheritdoc/>
         public override TValue this[TKey key]
         {
             get
@@ -106,6 +137,7 @@ namespace Fluorine
             set => SetValue(key, value);
         }
 
+        /// <inheritdoc/>
         public override bool ContainsKey(TKey key)
         {
             RequireKey(key);
@@ -127,6 +159,7 @@ namespace Fluorine
             return version.ContainsKey(key);
         }
 
+        /// <inheritdoc/>
         public override bool TryGetValue(TKey key, out TValue value)
         {
             RequireKey(key);
@@ -147,6 +180,7 @@ namespace Fluorine
             return version.TryGetValue(key, out value);
         }
 
+        /// <inheritdoc/>
         public override bool Add(TKey key, TValue value)
         {
             RequireKey(key);
@@ -168,8 +202,10 @@ namespace Fluorine
             }
         }
 
+        /// <inheritdoc/>
         public override bool SetValue(TKey key, TValue value) => SetValue(key, value, out _);
 
+        /// <inheritdoc/>
         public override bool SetValue(TKey key, TValue value, out TValue oldValue)
         {
             RequireKey(key);
@@ -191,6 +227,7 @@ namespace Fluorine
             }
         }
 
+        /// <inheritdoc/>
         public override bool Remove(TKey key)
         {
             RequireKey(key);
@@ -214,14 +251,7 @@ namespace Fluorine
             }
         }
 
-        /// <summary>
-        /// Executes <paramref name="changes"/> as a recipe on this dictionary: every
-        /// <see cref="ChangeKind.Removed"/> first, then every <see cref="ChangeKind.Added"/>,
-        /// then every <see cref="ChangeKind.Updated"/>. Publishes one new <see cref="Version"/>
-        /// when the contents change, and records no read. Returns true when the contents changed.
-        /// A step that does not fit the current contents throws <see cref="ReactiveException"/>
-        /// and leaves the dictionary unchanged.
-        /// </summary>
+        /// <inheritdoc/>
         public override bool Apply(IEnumerable<DictChange<TKey, TValue>> changes)
         {
             if (changes == null)
@@ -307,6 +337,7 @@ namespace Fluorine
             }
         }
 
+        /// <inheritdoc/>
         public override void Clear()
         {
             Version previous;
@@ -332,10 +363,13 @@ namespace Fluorine
             }
         }
 
+        /// <inheritdoc/>
         public override IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => Entries.GetEnumerator();
 
+        /// <inheritdoc/>
         public override IEnumerable<TKey> Keys => Entries.Keys;
 
+        /// <inheritdoc/>
         public override IEnumerable<TValue> Values => Entries.Values;
 
         internal int WatchedPresences
@@ -576,10 +610,13 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// One published picture of the dictionary. Enumeration and <see cref="Diff"/>
-        /// run in comparer order. Diff compares two pictures. It does not mark
-        /// either of them as seen.
+        /// The picture type of <see cref="ReactiveSortedDictionary{TKey,TValue}"/>, returned by <see cref="Entries"/> as a
+        /// <see cref="DictionaryVersion{TKey,TValue}"/>.
         /// </summary>
+        /// <remarks>
+        /// It never changes and reads on it record nothing. Enumeration and <c>Diff</c> run in key order.
+        /// See semantics-cs.md 12.11–12.15 and 12.25.
+        /// </remarks>
         public sealed class Version : DictionaryVersion<TKey, TValue>
         {
             readonly KeyOrder _order;
@@ -598,8 +635,10 @@ namespace Fluorine
                 return new Version(null, order, owner);
             }
 
+            /// <inheritdoc/>
             public override int Count => _root?.Count ?? 0;
 
+            /// <inheritdoc/>
             public override TValue this[TKey key]
             {
                 get
@@ -610,12 +649,14 @@ namespace Fluorine
                 }
             }
 
+            /// <inheritdoc/>
             public override bool ContainsKey(TKey key)
             {
                 RequireKey(key);
                 return BlockTree<Entry>.TryGet(_root, new Entry(key, default), _order, out _);
             }
 
+            /// <inheritdoc/>
             public override bool TryGetValue(TKey key, out TValue value)
             {
                 RequireKey(key);
@@ -631,6 +672,7 @@ namespace Fluorine
 
             internal int IndexOf(TKey key) => BlockTree<Entry>.IndexOf(_root, new Entry(key, default), _order);
 
+            /// <inheritdoc/>
             public override DictChange<TKey, TValue>[] Diff(DictionaryVersion<TKey, TValue> previous)
             {
                 var older = previous as Version;
@@ -645,11 +687,14 @@ namespace Fluorine
                 return changes.Count == 0 ? [] : [.. changes];
             }
 
+            /// <inheritdoc/>
             public override IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() 
                 => new PairEnumerator(new BlockTree<Entry>.Enumerator(_root));
 
+            /// <inheritdoc/>
             public override IEnumerable<TKey> Keys => new KeyView(_root);
 
+            /// <inheritdoc/>
             public override IEnumerable<TValue> Values => new ValueView(_root);
 
             internal int NodeCount => BlockTree<Entry>.CountNodes(_root);

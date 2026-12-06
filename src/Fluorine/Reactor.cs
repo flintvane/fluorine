@@ -7,6 +7,28 @@ using System.Threading;
 
 namespace Fluorine
 {
+    /// <summary>
+    /// Owns a group of reactions and ties them to one scheduler. Create a reactor per object or window,
+    /// add reactions to it, and dispose it to stop them all at once.
+    /// </summary>
+    /// <remarks>
+    /// <para>A reactor is associated with exactly one scheduler for its whole life, and all its reactions run
+    /// there. Reactions are only created through a reactor (<see cref="Add(Action)"/>,
+    /// <see cref="Computed{T}"/>, <see cref="AddReactiveMethods"/>). One scheduler can serve many reactors.</para>
+    /// <para>A reactor created on a scheduler that has started its shutdown, or has shut down, behaves as a
+    /// disposed reactor: <see cref="Add(Action)"/> creates nothing and returns null. The shutdown of the
+    /// scheduler disposes all its reactors. See semantics-cs.md 2.1–2.12.</para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// var scheduler = ThreadScheduler.CreateNew("worker");
+    /// var reactor = new Reactor(scheduler);
+    /// var count = new Register&lt;int&gt;(0);
+    /// reactor.Add(() =&gt; Console.WriteLine($"count = {count.Value}"));
+    /// count.Value = 1;     // the reaction runs again on "worker"
+    /// reactor.Dispose();   // all its reactions stop
+    /// </code>
+    /// </example>
     public class Reactor : IDisposable
     {
         static readonly Dictionary<MethodInfo, Action<object>> ReactiveCalls = new();
@@ -15,10 +37,21 @@ namespace Fluorine
         readonly HashSet<Reaction> _reactions = [];
         int _disposed;
 
+        /// <summary>
+        /// Creates a reactor on the scheduler of the calling thread, <see cref="Scheduler.Current"/>, captured now.
+        /// </summary>
+        /// <remarks>Use it on a UI thread after attaching its scheduler. See semantics-cs.md 2.2.</remarks>
+        /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
         public Reactor() : this(Scheduler.Current)
         {
         }
 
+        /// <summary>
+        /// Creates a reactor whose reactions run on <paramref name="scheduler"/>. Any reactor can use any scheduler.
+        /// </summary>
+        /// <remarks>See semantics-cs.md 2.3, 2.4 and 3.12.</remarks>
+        /// <param name="scheduler">The scheduler that runs the reactions of this reactor.</param>
+        /// <exception cref="ReactiveException"><paramref name="scheduler"/> is null.</exception>
         public Reactor(Scheduler scheduler)
         {
             _scheduler = scheduler ?? throw new ReactiveException("A reactor requires a scheduler.");
@@ -26,8 +59,22 @@ namespace Fluorine
                 _disposed = 1;
         }
 
+        /// <summary>
+        /// A name for logs and debugging. It has no effect on behaviour.
+        /// </summary>
+        /// <remarks>See semantics-cs.md 2.5.</remarks>
         public string Name { get; set; }
 
+        /// <summary>
+        /// Queues <paramref name="action"/> on the scheduler of this reactor, in order with the reaction runs.
+        /// Use it for one-off work on that thread.
+        /// </summary>
+        /// <remarks>
+        /// The action is not a reaction: its reads are not recorded. It never runs inline, and an exception from
+        /// it is logged through <see cref="Reactive.UnhandledException"/>. On a disposed reactor the call does
+        /// nothing. See semantics-cs.md 2.1 and 3.3.
+        /// </remarks>
+        /// <param name="action">The work to run on the scheduler's thread.</param>
         public void Queue(Action action)
         {
             if (_disposed != 0)
@@ -42,8 +89,31 @@ namespace Fluorine
             _scheduler.Queue(reaction);
         }
 
+        /// <summary>
+        /// Creates a reaction that runs <paramref name="lambda"/> now and again whenever a register it read changes.
+        /// </summary>
+        /// <remarks>
+        /// The first run is queued on the scheduler of this reactor and never runs inline, also not when the
+        /// caller is on that thread. A null lambda acts as an empty one. On a disposed reactor nothing is created.
+        /// See semantics-cs.md 2.7–2.9 and 2.13.
+        /// </remarks>
+        /// <param name="lambda">The code of the reaction. Every register it reads becomes a dependency.</param>
+        /// <returns>The new reaction, or null when this reactor is disposed or its scheduler is shutting down.</returns>
+        /// <example>
+        /// <code>
+        /// reactor.Add(() =&gt; label.Text = $"{person.FirstName.Value} {person.LastName.Value}");
+        /// </code>
+        /// </example>
         public Reaction Add(Action lambda) => Add(null, lambda);
 
+        /// <summary>
+        /// Creates a named reaction, like <see cref="Add(Action)"/>. The name shows up in
+        /// <see cref="Reaction.Name"/> for logs and debugging.
+        /// </summary>
+        /// <remarks>See semantics-cs.md 2.7 and 2.16.</remarks>
+        /// <param name="name">The name of the reaction.</param>
+        /// <param name="lambda">The code of the reaction. A null lambda acts as an empty one.</param>
+        /// <returns>The new reaction, or null when this reactor is disposed or its scheduler is shutting down.</returns>
         public Reaction Add(string name, Action lambda)
         {
             if (_disposed != 0)
@@ -63,6 +133,31 @@ namespace Fluorine
             return reaction;
         }
 
+        /// <summary>
+        /// Keeps <paramref name="register"/> equal to the result of <paramref name="func"/>. Readers of the
+        /// register then run only when the result changes, not on every change of its inputs.
+        /// </summary>
+        /// <remarks>
+        /// <para>This adds one reaction, as <see cref="Add(Action)"/> does. Each run calls the function and writes
+        /// the result with an ordinary write, so the register triggers only when the result differs. The first run
+        /// is queued; until then the register keeps its value. A null function writes <c>default(T)</c>.</para>
+        /// <para>An exception from the function is logged and leaves the register unchanged. Disposing the
+        /// reaction or the reactor stops the computation, and the register keeps its last value.
+        /// See semantics-cs.md 8.1–8.7.</para>
+        /// </remarks>
+        /// <typeparam name="T">The type of the computed value.</typeparam>
+        /// <param name="register">The register that receives the result. It belongs to the caller.</param>
+        /// <param name="func">The computation. Every register it reads becomes a dependency.</param>
+        /// <param name="disposeOld">When true, a replaced value that implements <see cref="IDisposable"/> is
+        /// disposed after the new value is stored and its readers are triggered.</param>
+        /// <returns>The reaction that computes the value, or null when this reactor is disposed.</returns>
+        /// <example>
+        /// <code>
+        /// var isEmpty = new Register&lt;bool&gt;(true);
+        /// reactor.Computed(isEmpty, () =&gt; items.Count == 0);
+        /// reactor.Add(() =&gt; placeholder.Visible = isEmpty.Value);   // runs only when emptiness flips
+        /// </code>
+        /// </example>
         public Reaction Computed<T>(Register<T> register, Func<T> func, bool disposeOld = false)
         {
             return Add(() =>
@@ -82,6 +177,28 @@ namespace Fluorine
         // Parameterless void instance methods marked [Reactive] become reactions.
         // A marked virtual method is one reaction; the override on the instance runs.
         // A method declared with new is a separate reaction. The first run is queued.
+        /// <summary>
+        /// Adds a reaction for every parameterless void instance method marked <see cref="ReactiveAttribute"/>
+        /// on <paramref name="instance"/>. Use it to write reactions as methods of a class.
+        /// </summary>
+        /// <remarks>
+        /// The call walks the type of the instance and its bases. Each method becomes one reaction named after
+        /// the method, and its first run is queued. A marked virtual method is one reaction, and the override on
+        /// the instance runs; a method declared with <c>new</c> is a separate reaction. <see cref="AutoNotify"/>
+        /// calls this for itself in its constructor. On a disposed reactor nothing is added.
+        /// </remarks>
+        /// <param name="instance">The object whose marked methods become reactions.</param>
+        /// <exception cref="ReactiveException"><paramref name="instance"/> is null.</exception>
+        /// <example>
+        /// <code>
+        /// class Watcher
+        /// {
+        ///     public Register&lt;int&gt; Count { get; } = new();
+        ///     [Reactive] void Log() =&gt; Console.WriteLine(Count.Value);
+        /// }
+        /// reactor.AddReactiveMethods(new Watcher());
+        /// </code>
+        /// </example>
         public void AddReactiveMethods(object instance)
         {
             if (instance == null)
@@ -169,6 +286,11 @@ namespace Fluorine
             return Expression.Lambda<Action<object>>(call, instance).Compile();
         }
 
+        /// <summary>
+        /// Disposes every reaction of this reactor and detaches the reactor from its scheduler. Afterwards
+        /// <see cref="Add(Action)"/> creates nothing and <see cref="Queue(Action)"/> does nothing.
+        /// </summary>
+        /// <remarks>Disposing twice is harmless. See semantics-cs.md 2.9 and 2.11.</remarks>
         public virtual void Dispose()
         {
             DisposeCore(false);
@@ -211,6 +333,10 @@ namespace Fluorine
                 _reactions.Remove(reaction);
         }
 
+        /// <summary>
+        /// Disposes every reaction of this reactor. The reactor itself stays usable for new reactions.
+        /// </summary>
+        /// <remarks>Each reaction is disposed as by <see cref="Reaction.Dispose"/>.</remarks>
         public void Clear()
         {
             lock (this)

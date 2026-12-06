@@ -6,6 +6,7 @@
     <RootNamespace>Fluorine</RootNamespace>
     <AssemblyName>Fluorine.WinForms</AssemblyName>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fluorine.Tests" />

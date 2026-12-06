@@ -46,7 +46,7 @@ For every marked property, one reaction is added to that reactor (cs 11.3). It r
 
 The reaction runs on the reactor's scheduler, so `PropertyChanged` is raised on that thread (cs 11.3). WPF bindings must hear it on the dispatcher thread. Create the model there: for example in `App.OnStartup` after `DispatcherScheduler.AttachToCurrent()`, or in the initial action of `DispatcherScheduler.CreateNew`.
 
-The first run is queued, so it happens after the derived constructor has finished (cs 11.4). Property reactions are also created only when the first handler attaches to `PropertyChanged` (cs 9.4). Objects that nobody binds to cost no property reactions. Methods marked `[Reactive]` are different: they are added in the constructor; see [The Reactive attribute](reactive-attribute.md).
+The first run is queued, so it happens after the derived constructor has finished (cs 11.4). Property reactions are also created only when the first handler attaches to `PropertyChanged` (cs 11.6). Objects that nobody binds to cost no property reactions. Methods marked `[Reactive]` are different: they are added in the constructor; see [The Reactive attribute](reactive-attribute.md).
 
 ## Inheritance
 
@@ -75,6 +75,6 @@ The same object can be bound from WinForms without `PropertyChanged`: a `FormsRe
 
 ---
 
-*Spec references: cs 11, 9.4, 2.2. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Spec references: cs 11, 11.6, 2.2. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← The Reactive attribute and the source generator](reactive-attribute.md) · [Topics](../index.md) · [Showing a reactive set in WPF →](observable-collections.md)

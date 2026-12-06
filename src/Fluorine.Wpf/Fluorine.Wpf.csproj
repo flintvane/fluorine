@@ -6,6 +6,7 @@
     <RootNamespace>Fluorine</RootNamespace>
     <AssemblyName>Fluorine.Wpf</AssemblyName>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fluorine.Tests" />
