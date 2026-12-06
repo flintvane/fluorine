@@ -11,7 +11,7 @@ namespace Fluorine
     /// <remarks>
     /// <para>Ordering replaces <c>Equals</c> and <c>GetHashCode</c>: two elements the comparer reports as zero are
     /// the same element. A comparison result must stay stable while the element is present. Enumeration of the
-    /// set and of its pictures, and <see cref="Version.Diff(Version)"/>, run in comparer order. <see cref="Add"/>
+    /// set and of its pictures, and <see cref="SetVersion{T}.Diff(SetVersion{T})"/>, run in comparer order. <see cref="Add"/>
     /// leaves a stored element in place, and <c>Diff</c> reports <see cref="ChangeKind.Updated"/> when two
     /// pictures hold different instances of a reference type at the same position. A null element is accepted
     /// only when the comparer accepts it.</para>

@@ -11,7 +11,7 @@ namespace Fluorine
     /// </summary>
     /// <remarks>
     /// <para>Enumeration order is not specified. A hash code must stay stable while its element is present.
-    /// <see cref="Add"/> leaves a stored element in place, and <see cref="Version.Diff(Version)"/> reports
+    /// <see cref="Add"/> leaves a stored element in place, and <see cref="SetVersion{T}.Diff(SetVersion{T})"/> reports
     /// <see cref="ChangeKind.Updated"/> when two pictures hold different instances of a reference type for the
     /// same element.</para>
     /// <para>All reading, writing and triggering rules are those of <see cref="ReactiveSet{T}"/>. A picture shares
