@@ -67,3 +67,7 @@ Then compare topic by topic:
 - [Errors](docs/topics/side-by-side/errors.md)
 - [Dispose](docs/topics/side-by-side/dispose.md)
 - [Async in a reaction](docs/topics/side-by-side/async.md)
+
+## License
+
+Copyright (c) 2026 Werner Van Belle. Released under the [MIT License](LICENSE).
