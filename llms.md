@@ -10,19 +10,18 @@ Fluorine is not Rx, `INotifyPropertyChanged` or MobX: there is no `Subscribe`, n
 | `Fluorine.Wpf` | `DispatcherScheduler`, `ObservableCollectionConverter`, `DictionaryViewMode` | net48, net8.0-windows, net10.0-windows |
 | `Fluorine.WinForms` | `WinFormsScheduler`, `FormsReactor`, `TextConverter<T>`, `TextConverters` | net48, net8.0-windows, net10.0-windows |
 
-Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluorine="clr-namespace:Fluorine;assembly=Fluorine.Wpf"`. `cs 12.16` refers to `spec/semantics-cs.md` and `§4.4` to `spec/semantics.md`, both in the repository (github.com/flintvane/fluorine) next to `docs/topics/`.
+Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluorine="clr-namespace:Fluorine;assembly=Fluorine.Wpf"`. Source, topic pages and issues: github.com/flintvane/fluorine.
+
+**Rule IDs.** Every rule is identified as `R-<AREA>-<n>` (for example `R-READ-3`). IDs are stable: a rule keeps its ID, a retired rule leaves its number unused, and a new rule takes the next free number in its area. Areas: `REG` registers, `SIG` signals, `READ` reads and dependencies, `TRIG` writes, triggers and ordering, `RXN` reactors and reactions, `SCHED` schedulers and shutdown, `EXC` exceptions and logging, `COMP` computed values, `COL` all collections, `CREATE` creating collections, `SET`, `DICT`, `MDICT`, `ARR`, `LIST`, `QUEUE`, `AN` AutoNotify, `RM` reactive methods and the generator, `WPF`, `FORMS`.
 
 ## 1. Mental model
 
-1. A `Register<T>` holds a value. Reading `Value` inside a running reaction subscribes that reaction.
-2. A write of a value that is not `object.Equals` to the stored one stores it, then triggers the subscribed reactions. An equal write does nothing.
-3. Triggering queues a run on the reaction's scheduler and returns; a reaction never runs inline.
-4. A `Reactor` creates and owns reactions (`reactor.Add(() => ...)`) and is bound to one `Scheduler`. Disposing the reactor disposes its reactions.
-5. A `Scheduler` is one event loop on one thread, running queued reactions one at a time. Supplied: `ThreadScheduler`, `DispatcherScheduler`, `WinFormsScheduler`.
-6. Registers can be read and written from any thread. Reactions run only on their scheduler's thread.
-7. Runs coalesce: a reaction sees the latest state, not every intermediate value.
-8. Collections publish immutable pictures (versions). `newer.Diff(older)` lists the net changes; `target.Apply(changes)` replays them.
-9. `Reactive.Shutdown()` drains every scheduler and disposes every reactor. Call it at the end of the program.
+1. Reading a `Register<T>`'s `Value` inside a running reaction subscribes that reaction. Writing a value that is not `object.Equals` to the stored one stores it, then triggers the subscribed reactions.
+2. Triggering queues a run on the reaction's scheduler and returns; a reaction never runs inline. Runs coalesce: a reaction sees the latest state, not every intermediate value.
+3. A `Reactor` creates and owns reactions (`reactor.Add(() => ...)`) and is bound to one `Scheduler`, an event loop on one thread. Disposing the reactor disposes its reactions.
+4. Registers can be read and written from any thread; reactions run only on their scheduler's thread.
+5. Collections publish immutable pictures (versions). `newer.Diff(older)` lists the net changes; `target.Apply(changes)` replays them.
+6. `Reactive.Shutdown()` drains every scheduler and disposes every reactor. Call it at the end of the program.
 
 ## 2. Type chooser
 
@@ -40,104 +39,214 @@ Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 | WPF `INotifyPropertyChanged` | `AutoNotify` | derive, mark getters `[AutoNotify]` | (the getters' reads) |
 | Text, visibility, enabled in WinForms | `FormsReactor` | `new FormsReactor()` | (the read functions' reads) |
 
-`Create` overloads (cs 12.23, 12.39):
-- Set and dictionary: `Create()`, `Create(IEqualityComparer<T>)` (hashed), `Create(IComparer<T>)` (sorted), `Create(bool preferSorting)`; the dictionary's comparers are on `TKey`.
-- Multi-dictionary: `Create(keyComparer, valueComparer)`, each an `IEqualityComparer<>` or an `IComparer<>` (four combinations), and `Create(bool preferSortedKeys = false, bool preferSortedValues = false)`.
-- `preferSorting: true` gives a sorted collection when the type is comparable (`IComparable<T>`, `IComparable`, an enum, or a `Nullable` of those), and quietly a hashed one otherwise. `KeysSorted` and `ValuesSorted` report a multi-dictionary's result.
-- Runtime types: `ReactiveHashedSet<T>`, `ReactiveSortedSet<T>`, `ReactiveHashedDictionary<TKey,TValue>`, `ReactiveSortedDictionary<TKey,TValue>`. Declare variables as `ReactiveSet<T>` and `ReactiveDictionary<TKey,TValue>`.
-- `StringComparer` is both comparer kinds: cast it, `Create((IEqualityComparer<string>)StringComparer.OrdinalIgnoreCase)`.
-- No `Create` takes initial contents: create, then `Set`.
-
 ## 3. Core rules
 
-1. A read is recorded only while a reaction runs on the reading thread and recording is not paused (cs 1.3, 2.22, §1.9). Reads in event handlers, on other threads, after an `await`, or outside a reaction record nothing.
-2. A read subscribes before the value is returned; a write stores before it triggers (§7.1, §7.2). After each run, registers not read in that run are unsubscribed (§7.3), so a branch not taken creates no dependency.
-3. Equality is `object.Equals(value, stored)` (cs 1.16). An equal write stores and triggers nothing (§3.2). Reference types need an `Equals(object)` override or immutable value semantics; mutating a stored object in place triggers nothing. An exception from `Equals` reaches the writer; nothing is stored or triggered (cs 1.17).
-4. `SetValue(v)` returns true when the value changed. `SetValue(v, out old)` also yields the previous value and records no read (cs 1.14, 1.15). The initial-value constructor triggers nothing (cs 1.7).
-5. `Register.TriggerReactions()` triggers all readers regardless of equality (§4.5). `Reaction.Trigger()` queues one run (cs 2.15).
-6. A reaction runs only on the scheduler of its reactor, one at a time, first come first served, never inline in `Add` or in a write (cs 2.8, 3.2, §11.7, §11.9).
-7. A reaction is queued at most once. Triggers before its run starts coalesce; a trigger during a run queues one more (§4.4). After the last write to a register, each reaction that read it runs at least once; intermediate values can be skipped (§4.1, §4.2).
-8. A reaction that writes a register it reads triggers itself; its next run goes to the end of the queue (§6.1, §14.7). There is no cycle detection (§6.2). A reaction that creates reactions on every run without reuse never ends (§14.3).
-9. `new Reactor()` takes `Scheduler.Current`; with no scheduler it throws `ReactiveException`, as does `new Reactor(null)` (cs 2.2, 2.3).
-10. A reaction never runs a nested message pump: no `ShowDialog`, `Application.DoEvents`, `Dispatcher.PushFrame` (cs 3.15, §10.3); a second reaction starting on the thread throws `ReactiveException` (cs 3.16). Show dialogs with `reactor.Queue(() => ...)`.
-11. An exception thrown by a reaction ends that run, keeps the dependencies read before the throw, and is raised unwrapped through the static event `Reactive.UnhandledException` (`Action<Exception>`); with no handler a warning goes to the console, and the loop continues (cs 7.1, 7.3, §8.1). Exceptions from `Queue(Action)` actions and from the `initial` action of `CreateNew` are raised the same way. `ReactiveException` marks a usage error: thrown to the caller, not logged (cs 7.2).
-12. A reaction can see registers from different moments; there is no atomic multi-register write (§5.1, §11.13). State that must be consistent is one immutable value in one register (§5.3).
-13. `Reactor.Computed<T>(Register<T> register, Func<T> func, bool disposeOld = false)` adds a reaction that writes `func()` into your register; readers are triggered only when the result changes. The register keeps its value until the queued first run (cs 8).
-14. `Reaction.Pause()` (an `IDisposable`), `Reaction.Pause(Action)` and `Reaction.Pause<T>(Func<T>)` make reads unrecorded and nest (cs 2.24). Writes in a pause still trigger (§6.3). `Reaction.Current` and `Reaction.IsRecording` describe the calling thread.
-15. In an `async` lambda, read every register before the first suspending `await`; later code records nothing (cs 9.1).
-16. `Add` and `Computed` on a disposed reactor return null (cs 2.9, 8.7). `Reaction.Dispose()` and `Reactor.Dispose()` work from any thread and twice (cs 2.17). `Reactor.Clear()` disposes the reactions and keeps the reactor usable. Registers and reactions hold each other strongly (§12.1).
-17. `Scheduler.Shutdown()` runs all queued reactions and actions, ignores work arriving afterwards, disposes the scheduler's reactors, and returns when done (cs 3.8, §11.15, §11.16). `Reactive.Shutdown()` does so for every scheduler (cs 3.11). Both throw `ReactiveException` inside a reaction. Afterwards `Scheduler.Current` is null on that thread, `Add` on its reactors returns null, and queued work is dropped silently (cs 2.4, 3.6). A `CreateNew` loop ends; an attached loop keeps running (cs 3.7).
-18. A thread has at most one scheduler: `CreateNew`, or `AttachToCurrent` of another type, on a thread that has one throws `ReactiveException`; `AttachToCurrent` of the same type returns the existing one (cs 3.13). `CreateNew(string name, Action initial = null)` needs a non-empty name, runs `initial` as the first message on the new thread, and returns after it finishes (cs 5.2).
-19. `scheduler.Queue(Action)` and `reactor.Queue(Action)` run the action on the loop in order with the reactions; it records nothing (cs 3.3). A custom scheduler derives from `Scheduler`, is constructed on its own thread, implements `protected abstract void Schedule(Action)`, and runs reactions through `protected void Run(Reaction)` (cs 3.4).
+### 3.1 Registers
+
+- **R-REG-1** `Register` is a register without a value that remembers which reactions read it. `Register<T>` derives from it and adds a typed value and equality. Both can be derived from.
+- **R-REG-2** `new Register<T>()` holds `default(T)`. `new Register<T>(initial)` stores `initial` without triggering. Constructors and `Value` work from any thread.
+- **R-REG-3** The `Value` getter records a read, then returns the stored value. The setter performs a write.
+- **R-REG-4** Equality is `object.Equals(value, stored)`. A class needs an `Equals(object)` override to compare by value; `IEquatable<T>` alone is not consulted. Records, strings and enums compare by value.
+- **R-REG-5** A write of an unequal value stores it, then triggers the subscribed reactions. A write of an equal value stores nothing and triggers nothing.
+- **R-REG-6** Mutating a stored object in place is not a write and triggers nothing. Store immutable values, replace the object, or call `TriggerReactions()`.
+- **R-REG-7** `Equals` is user code and runs outside the register's lock. An exception from it reaches the writer; nothing is stored or triggered.
+- **R-REG-8** `bool SetValue(T)` writes like the setter and returns true when the value changed. `bool SetValue(T, out T old)` also yields the previous value, also when it returns false, and records no read: `old` serves to release the old value, not for control flow.
+- **R-REG-9** `Register.Name`, `Reactor.Name` and `Reaction.Name` are settable and serve logs and debugging. A reaction's name starts as the name passed to `Add`.
+- **R-REG-10** A class derived from `Register<T>` reads and writes its backing value through the protected `StoredValue`, which records no read and triggers nothing.
+
+### 3.2 Signals and shadow registers
+
+- **R-SIG-1** A `Register` without a value is a pure signal. `RecordRead()` subscribes the running reaction (it does nothing when no reaction is recording). `TriggerReactions()` triggers every connected reaction. Both work from any thread.
+- **R-SIG-2** `TriggerReactions()` on any register, also a `Register<T>`, triggers its readers regardless of equality and leaves the value unchanged.
+- **R-SIG-3** Shadow register: a control that holds its own data sits next to a signal. The control's change event calls `TriggerReactions()`; the accessor calls `RecordRead()` and then returns the control's value, so readers of the accessor are notified when the control changes.
+
+### 3.3 Reads and dependencies
+
+- **R-READ-1** A read is recorded when a reaction is running on the reading thread and recording is not paused. Code on another thread never subscribes the calling reaction; if that thread runs a reaction, its reads belong to that one.
+- **R-READ-2** Reads in event handlers, in continuations after an `await`, on other threads and outside any reaction record nothing. The same lambda can run as an ordinary call, where nothing is recorded.
+- **R-READ-3** A read subscribes before the value is returned; a write stores before it triggers. A write between subscribe and return still triggers the reader, and a triggered reaction that re-reads sees the new value or a newer one.
+- **R-READ-4** After each run, registers read in the previous run but not in this one are unsubscribed. A branch not taken creates no dependency; taking it again subscribes again.
+- **R-READ-5** `Reaction.Pause()` returns an `IDisposable` that continues recording when disposed; `Reaction.Pause(Action)` and `Reaction.Pause<T>(Func<T>)` pause, run the delegate and continue in a `finally`. Pauses nest. Use them around code that reads registers which are not dependencies, such as layout triggered by assigning a control.
+- **R-READ-6** A paused read neither subscribes nor keeps a subscription alive. A register read both normally and paused in one run stays subscribed; one read only inside a pause is unsubscribed after the run. Writes inside a pause still trigger.
+- **R-READ-7** `Reaction.PauseRecording()` and `ContinueRecording()` raise and lower the pause count of the running reaction; `ContinueRecording()` at zero throws `ReactiveException`, and outside a reaction both do nothing. The count ends with the run.
+- **R-READ-8** `Reaction.Current` returns the reaction running on this thread, paused or not, or null. `Reaction.IsRecording` is true when a reaction runs here and is not paused.
+- **R-READ-9** A reaction is a synchronous run. An `async` lambda runs up to the first `await` that suspends, and those reads are recorded. Code after it is ordinary code: it records nothing, its exceptions are not handled by the reaction, `Reaction.Current` is null, and an exception in an `async void` lambda goes to the synchronization context and can crash the application. When the awaited task is already complete, the continuation runs inside the run, so recorded reads can vary. Read every register before the first `await`.
+
+### 3.4 Writes, triggers and ordering
+
+- **R-TRIG-1** A trigger queues a run on the reaction's scheduler and returns. A reaction never runs inline, also not when the writer is on the scheduler's thread. Triggering and queueing (`Reaction.Trigger()` included) raise nothing of their own; a refused run (during shutdown) is silent, and `Trigger()` on a disposed reaction does nothing.
+- **R-TRIG-2** A reaction is queued at most once. Triggers before its run starts coalesce into one run. A trigger during a run queues one further run.
+- **R-TRIG-3** After the last modification of a register, every reaction that read it runs at least once, unless its loop is shutting down. Intermediate values can be skipped; no mode delivers every value. Use `ReactiveQueue<T>` for items that must each be handled.
+- **R-TRIG-4** A scheduler runs queued reactions first come first served, one at a time, with no priorities, and gives other work of its loop, such as UI messages, its turn.
+- **R-TRIG-5** A reaction that writes a register it reads triggers itself, and its next run goes to the end of the queue. There is no cycle detection: reactions that never reach a fixpoint keep running. An equal write ends a chain.
+- **R-TRIG-6** Writes take effect immediately, with no transaction and no local copy; a reaction sees its own writes at once. Writes to several registers on one loop are seen together by reactions on that loop, because none can run in between. Across threads a reaction can see some writes and not others; there is no atomic multi-register write.
+- **R-TRIG-7** A reaction can observe registers from different moments (glitches) and must tolerate inconsistent combinations. State that must be consistent as a whole is one immutable value in one register, replaced as a whole. A derived value, a reaction that writes a register, is correct after its scheduler turn.
+- **R-TRIG-8** Same loop: a reaction created on its creator's own loop starts after the creator's current run finishes, so create all reactions, write the variables, and nothing runs in between. Other loop: the reaction can run before the creator finishes.
+- **R-TRIG-9** Reactions on different schedulers run in parallel. A writer never waits for a reaction, and no reaction or `Equals` runs under a lock.
+
+### 3.5 Reactors and reactions
+
+- **R-RXN-1** `Reactor.Add(Action lambda)` and `Add(string name, Action lambda)` create a reaction, queue its first run on the reactor's scheduler and return the `Reaction`. It runs once at creation and again after any register it read changed. Reactions are created only through a reactor.
+- **R-RXN-2** A reaction belongs to exactly one reactor and runs on that reactor's scheduler for its whole life. Reactions that need different schedulers belong to different reactors.
+- **R-RXN-3** `new Reactor()` uses `Scheduler.Current`, captured at creation, and throws `ReactiveException` when the thread has no scheduler. `new Reactor(Scheduler)` uses the given scheduler and throws `ReactiveException` for null.
+- **R-RXN-4** The lambda is fixed at creation; a null lambda acts as an empty one.
+- **R-RXN-5** `Reactor.Dispose()` disposes every reaction; `Reaction.Dispose()` removes the reaction from its reactor; `Reactor.Clear()` disposes every reaction and keeps the reactor usable. Disposal works from any thread, from inside the reaction itself, and twice.
+- **R-RXN-6** After disposal a queued run that has not started does nothing, later triggers have no effect, a run in progress completes without causing another run or creating subscriptions, and all subscriptions are removed.
+- **R-RXN-7** `Add` and `Computed` on a disposed reactor create nothing and return null, without an error or a log entry. A reactor created on a scheduler that has started or finished its shutdown behaves as disposed. Check for null where a shutdown can overlap.
+- **R-RXN-8** `Reactor.Queue(Action)` queues the action on the reactor's scheduler (R-SCHED-7) and drops it silently on a disposed reactor.
+- **R-RXN-9** The owner of a reactor disposes it. Registers hold their reactions and reactions hold their registers, so an undisposed reactor keeps both alive.
+- **R-RXN-10** A reaction can create reactions. They are ordinary: owned by the reactor they are added to, no parent-child ownership, no automatic disposal, each queued. Creating objects with their own reactions on every run, and reading from them, creates and triggers new reactions forever; create such objects once and reuse them.
+- **R-RXN-11** `Reaction.ExecutionCount` returns how often the reaction has run; it is for monitoring only.
+
+### 3.6 Schedulers and shutdown
+
+- **R-SCHED-1** A `Scheduler` is an event loop on one thread. Schedulers are created explicitly, live as long as the application, serve many reactors, and never block or starve each other. Any reactor can be given any scheduler.
+- **R-SCHED-2** A thread has at most one scheduler, of any type, and it is the same object for the thread's life. `Scheduler.Current` is the scheduler of the calling thread, or null. `Scheduler.ForThread(Thread)` returns the scheduler of that thread, or null when it has none or has shut down.
+- **R-SCHED-3** `CreateNew(string name, Action initial = null)` on `ThreadScheduler`, `DispatcherScheduler` and `WinFormsScheduler` creates a thread named `name` with a scheduler and a running loop. A null or empty name throws `ReactiveException` and creates no thread. `initial` is the first message the scheduler executes, before any other work including `Reactive.Shutdown`; `CreateNew` returns once it has finished and the loop keeps running. If `initial` throws, the exception goes unwrapped to `Reactive.UnhandledException` and `CreateNew` still returns. If the platform cannot bring up the thread or loop, its exception reaches the caller unchanged and unlogged, and no scheduler remains.
+- **R-SCHED-4** `DispatcherScheduler.AttachToCurrent()` attaches to the dispatcher of the calling thread; `WinFormsScheduler.AttachToCurrent()` to the WinForms `SynchronizationContext` of the calling thread, and throws `ReactiveException` when there is none. A scheduler of the same type already attached is returned. Attaching a scheduler of another type to a thread that has one, or constructing a second scheduler on it, throws `ReactiveException`.
+- **R-SCHED-5** The WinForms context exists once the message loop has started. `Application.Run(new Form())` constructs the form first, so attach and bind in `OnLoad`, not in a control constructor.
+- **R-SCHED-6** Nested message pumps are prohibited: a reaction runs no `ShowDialog`, `Application.DoEvents` or `Dispatcher.PushFrame`. A reaction starting while another runs on the thread throws `ReactiveException`, and everything after is undefined. To show a dialog from a reaction, call `reactor.Queue(() => ...)`.
+- **R-SCHED-7** `Scheduler.Queue(Action)` and `Reactor.Queue(Action)` run the action on the loop in order with the reactions. The action is not a reaction and records no reads. They never run it inline, never block and raise nothing of their own. An exception from the action goes to `Reactive.UnhandledException`. Actions queued before a shutdown began still run; later ones are ignored silently. `Scheduler.Queue(Reaction)` queues one run of that reaction.
+- **R-SCHED-8** `Scheduler.Shutdown()` (1) runs every reaction and action already queued, (2) ignores work arriving afterwards, including work queued by the reactions being drained, (3) disposes all reactors of the scheduler, disconnecting their reactions, (4) returns. It works from any thread; on the scheduler's own thread, outside a reaction, it processes the open work itself. A second call returns when the shutdown has finished. Inside a reaction it throws `ReactiveException`: queue it as ordinary work or call it from outside the loop.
+- **R-SCHED-9** `Reactive.Shutdown()` tells every scheduler to finish, without waiting between them, then waits until all have finished. The restrictions of `Scheduler.Shutdown()` apply. Schedulers announce themselves to `Reactive`; a finished scheduler leaves its list.
+- **R-SCHED-10** After a shutdown: `Scheduler.Current` is null on that thread (it stays installed during the shutdown, because drained reactions run on it); work offered to the scheduler is dropped silently; a reactor created on it behaves as disposed; a reaction whose first run was refused never runs. The scheduler ends a loop it created (a `ThreadScheduler` thread ends; `CreateNew` of a dispatcher or WinForms scheduler ends its loop) and leaves an attached loop running for the application to end.
+- **R-SCHED-11** Writing your own scheduler: derive from `Scheduler`, construct it on the thread it owns (the protected constructor installs it there), implement `protected abstract void Schedule(Action)` (hand work to the loop, never run it inline), run reactions only through `protected void Run(Reaction)` on that thread and user actions through `RunUserAction(Action)`. Shutdown hooks: `OnShutdownRequested()`, `DrainOnOwnerThread()`, `OnShutdownFinished()`, `AcceptWork()`, `CompleteShutdown()`. `ThreadScheduler` is the compact example.
+
+### 3.7 Exceptions and logging
+
+- **R-EXC-1** An exception thrown by a reaction ends that run. The reaction stays connected to every register it read up to the throw and reruns when one changes or on `Reaction.Trigger()`; if it threw before reading anything, only `Trigger()` reruns it. The loop continues.
+- **R-EXC-2** "Logged" means raised through the static event `Reactive.UnhandledException` (`Action<Exception>`), unwrapped. With no handler a warning goes to the console. When a handler throws, a warning with both exceptions goes to the console and the loop continues.
+- **R-EXC-3** Only exceptions from user code with no caller are logged: from a reaction (also a `Computed` function and the `Dispose` of its old value), a queued action, or the `initial` action of `CreateNew`.
+- **R-EXC-4** `ReactiveException` signals a usage error of the library; platform exceptions from a scheduling call, such as the WPF dispatcher's, propagate unchanged. It derives from `Exception`, has the constructors `()`, `(string)` and `(string, Exception)`, is thrown to the caller and is not logged. Section 9 lists every case. Every other exception, from .NET or user code including an overridden `Schedule`, keeps its type and reaches its caller or `Reactive.UnhandledException`.
+
+### 3.8 Computed values
+
+- **R-COMP-1** `Reaction Reactor.Computed<T>(Register<T> register, Func<T> func, bool disposeOld = false)` adds one reaction, as `Add` does, that calls `func` and writes the result into `register`, an ordinary `Register<T>` you create and own. The write is a normal write: readers are triggered only when the result differs from the stored value.
+- **R-COMP-2** The first run is queued. Until it has run, the register keeps the value it had; give it a sensible initial value.
+- **R-COMP-3** The function is fixed; a null function writes `default(T)`. For another computation call `Computed` again.
+- **R-COMP-4** An exception from `func` is an exception of the reaction (R-EXC-1); the register is unchanged.
+- **R-COMP-5** With `disposeOld` true, an `IDisposable` old value is disposed after the new value is stored and the readers are triggered. An exception from that `Dispose` is an exception of the reaction.
+- **R-COMP-6** On a disposed reactor `Computed` returns null. Disposing the returned reaction or its reactor stops the computation; the register keeps its last value.
+- **R-COMP-7** Use `Computed` when readers care about a derived fact, such as whether a list is empty: they read that register instead of the source and run only when the fact changes.
 
 ## 4. Collections
 
-**Pictures.** A version property records a whole-collection read and returns an immutable picture: `Values` of a set (`SetVersion<T>`), `Entries` of a dictionary (`DictionaryVersion<TKey,TValue>`) and of a multi-dictionary (`MultiDictVersion<TKey,TValue>`), `Value` of an array or list (`ReactiveArray<T>.Version`, `ReactiveList<T>.Version`). Reads on a picture record nothing (cs 12.11).
+### 4.1 Common rules
 
-**Diff.** `current.Diff(previous)` returns the net changes from `previous` to `current` as an array of `SetChange<T>` (`Kind`, `Item`, `Previous`), `DictChange<TKey,TValue>` (`Kind`, `Key`, `Value`, `PreviousValue`), `MultiDictChange<TKey,TValue>` (`Kind`, `Key`, `Value`), or the nested `Change` of an array or list (`Kind`, `Index`, `Value`, `Previous`). `ChangeKind` is `Added`, `Removed` or `Updated`; multi-dictionaries report only `Added` and `Removed`.
-- `previous` must be an earlier picture of the same collection object; a picture of another collection throws `ReactiveException`. Null counts as empty (cs 12.13, 12.42).
-- Keep the last applied picture in a variable that outlives the run; coalesced writes appear as net changes.
-- Set `Updated`: both pictures hold the element as different instances of a reference type. Dictionary `Updated`: the value differs.
-- Array and list `Diff` works by index; a list insert in the middle appears as `Updated` at the shifted indexes plus `Added` at the tail (cs 12.30, 12.33).
-- Sorted collections list changes in comparer order (cs 12.25).
+- **R-COL-1** All collection types derive from `Register`. They can be read and written from any thread, and creating one needs no scheduler.
+- **R-COL-2** A version property returns an immutable picture and records a whole-collection read: `Values` of a set (`SetVersion<T>`), `Entries` of a dictionary (`DictionaryVersion<TKey,TValue>`) and of a multi-dictionary (`MultiDictVersion<TKey,TValue>`), `Value` of an array and a list (`ReactiveArray<T>.Version`, `ReactiveList<T>.Version`). The same picture object is returned until the contents change.
+- **R-COL-3** Reads on a picture record nothing. A picture keeps no older picture alive. A write that changes the contents publishes the new picture atomically: a reader sees the picture before or after the write.
+- **R-COL-4** A write that leaves the contents unchanged stores nothing, publishes no picture, triggers nothing and returns false. An equal element, key or value added again, or a replaced value, keeps the stored instance.
+- **R-COL-5** Presence reads: `Contains(item)` and `ContainsKey(key)` record a read on the presence of that one element or key, also when absent. Adding or removing it (also through `Clear`) triggers; other elements or keys, and replacing a value, do not.
+- **R-COL-6** Value reads: `TryGetValue(key, out value)` and the dictionary indexer getter record a read on that key's value. Adding or removing the key, or changing its value, triggers; other keys do not. The indexer throws `KeyNotFoundException` for an absent key, after recording the read.
+- **R-COL-7** Whole-collection reads (`Values` of a set, `Entries`, `Keys`, `Values` and `Count` of a dictionary, enumeration) trigger on every write that changes the contents.
+- **R-COL-8** `current.Diff(previous)` returns the net changes from `previous` to `current` as an array and changes neither picture. `previous` must be an earlier picture of the same collection object; a picture of another collection throws `ReactiveException`. Null counts as empty. The changes are `SetChange<T>` (`Kind`, `Item`, `Previous`), `DictChange<TKey,TValue>` (`Kind`, `Key`, `Value`, `PreviousValue`), `MultiDictChange<TKey,TValue>` (`Kind`, `Key`, `Value`), and the `Change` nested in `ReactiveArray<T>` and `ReactiveList<T>` (`Kind`, `Index`, `Value`, `Previous`). `ChangeKind` is `Added`, `Removed` or `Updated`.
+- **R-COL-9** To follow a collection in a reaction, read its version property, call `current.Diff(seen)`, then store `seen = current` in a variable that outlives the run. Coalesced writes appear as net changes (add 1, add 2, remove 1 is `Added 2`). A run that returns before storing `seen` diffs against the older picture next time and misses nothing.
+- **R-COL-10** `Apply(IEnumerable<change>)` on a set, dictionary or multi-dictionary executes the changes, normally a `Diff`, as a recipe with the comparer of the target, whatever collection the changes came from. All `Removed` steps run first, then all `Added`, then all `Updated`, each on the contents left by the steps before.
+- **R-COL-11** `Apply` is strict. A `Removed` or `Updated` of an absent element or key, or an `Added` of a present one, throws `ReactiveException` and leaves the target unchanged. A null sequence throws `ArgumentNullException`.
+- **R-COL-12** `Apply` and `Set` publish one picture, return true when the contents changed (otherwise nothing is published or triggered), and record no read. They trigger whole-collection reads once, presence reads for elements or keys added or removed, value reads for dictionary keys whose value changed, and group reads for multi-dictionary keys whose values changed. To mirror collection A into B, diff A's own pictures over time and `Apply` each diff to B.
 
-**Apply.** `Apply(IEnumerable<change>)` on a set, dictionary or multi-dictionary replays changes, normally a `Diff`, with the comparer of the target (cs 12.16, 12.17, 12.43).
-- Order: all `Removed`, then all `Added`, then all `Updated`, each on the contents left by the steps before.
-- Strict: `Removed` or `Updated` of an absent element or key, or `Added` of a present one, throws `ReactiveException` and leaves the target unchanged. `Updated` on a multi-dictionary always throws.
-- Publishes one picture, returns true when the contents changed, records no read. A null sequence throws `ArgumentNullException`.
-- To mirror A into B, diff A's own pictures over time and `Apply` each diff to B.
+### 4.2 Creating sets, dictionaries and multi-dictionaries
 
-**Writes.** On sets, dictionaries and multi-dictionaries, `Add`, `Remove` and `SetValue(k,v)` (dictionary: add or replace, as the indexer setter does) return true when the contents changed; an unchanged write publishes and triggers nothing (cs 12.6). `Set(IEnumerable<T>)` on a set and `Set(IEnumerable<KeyValuePair<TKey,TValue>>)` on a multi-dictionary make the contents equal to the sequence in one picture. Writes record no read and work from any thread (cs 12.4, 12.5).
+- **R-CREATE-1** A set is a `ReactiveHashedSet<T>` (no order, equality comparer) or a `ReactiveSortedSet<T>` (comparer order). A dictionary is a `ReactiveHashedDictionary<TKey,TValue>` or a `ReactiveSortedDictionary<TKey,TValue>` (ordered by key). Declare variables and parameters as `ReactiveSet<T>` and `ReactiveDictionary<TKey,TValue>` and create them with `Create`.
+- **R-CREATE-2** `ReactiveSet<T>.Create()` returns a hashed set with `EqualityComparer<T>.Default`; `Create(IEqualityComparer<T>)` a hashed set with that comparer; `Create(IComparer<T>)` a sorted set with that comparer; `Create(bool preferSorting)` a sorted set when `preferSorting` is true and `T` is comparable, else a hashed set. `ReactiveDictionary<TKey,TValue>.Create` has the same overloads on `TKey`.
+- **R-CREATE-3** A type is comparable when it implements `IComparable<T>` or `IComparable`, is an enum, or is a `Nullable` of such a type. `preferSorting: true` on any other type quietly gives a hashed collection. `preferSorting` is a preference: a `ReactiveSet<T>` or `ReactiveDictionary<TKey,TValue>` promises no order.
+- **R-CREATE-4** `StringComparer` is both an `IEqualityComparer<string>` and an `IComparer<string>`: cast it, `ReactiveSet<string>.Create((IEqualityComparer<string>)StringComparer.OrdinalIgnoreCase)`.
+- **R-CREATE-5** No `Create` takes initial contents: create, then call `Set`, `Add` or `SetValue`.
+- **R-CREATE-6** `ReactiveMultiDictionary<TKey,TValue>.Create(keyComparer, valueComparer)` exists in four overloads, each side either an `IEqualityComparer<>` (unordered) or an `IComparer<>` (ordered). `Create(bool preferSortedKeys = false, bool preferSortedValues = false)` orders a side when its preference is true and its type is comparable, and leaves it unordered otherwise. `KeysSorted` and `ValuesSorted` report the result.
+- **R-CREATE-7** Unordered elements and keys are matched with the comparer's `Equals` and `GetHashCode`; ordered ones with the `IComparer`, which replaces them. Hash codes and comparison results must stay stable while the element or key is present. A null comparer means the default comparer of the type. Hashed collections expose `Comparer`.
+- **R-CREATE-8** A hashed collection enumerates in no specified order. A sorted collection, its picture, and a sorted dictionary's `Keys` and `Values` enumerate in comparer order, and `Diff` lists its changes in that order.
+- **R-CREATE-9** `Add` on a sorted set keeps the stored instance when the comparer reports zero. A sorted set accepts a null element only when its comparer does.
 
-**Reads** (cs 12.8–12.10):
-- `Contains(x)` and `ContainsKey(k)` trigger only when that element or key is added or removed; replacing a dictionary value does not.
-- `TryGetValue(k, out v)` and the dictionary indexer trigger on add, remove or value change of that key. The indexer throws `KeyNotFoundException` for an absent key after recording the read.
-- `Values`, `Entries`, `Count`, `Keys` and enumeration trigger on every change of the contents.
+### 4.3 Sets
 
-**Nulls.** A set accepts a null element and a dictionary a null value; a null key throws `ArgumentNullException` (cs 12.3, 12.40).
+- **R-SET-1** `Add` returns false when the element is present; `Remove` returns false when it is absent. A set accepts null as an element.
+- **R-SET-2** `bool Set(IEnumerable<T>)` makes the contents equal to the given elements and keeps the stored instance of each element already present. A null sequence throws `ArgumentNullException`.
+- **R-SET-3** `SetVersion<T>` is an `IReadOnlyCollection<T>` with `Count`, `Contains`, enumeration and `Diff`.
+- **R-SET-4** In a set `Diff`, `Added` and `Removed` carry the element in `Item` and `default(T)` in `Previous`. `Updated` means both pictures hold an equal element as different instances of a reference type: `Item` is the instance in the newer picture, `Previous` the older one.
+- **R-SET-5** `Apply` on a set: `Added` adds, `Removed` removes, `Updated` stores the given `Item` in place of the stored instance.
 
-**Multi-dictionary** (cs 12.38–12.44). A pair is a key with one value; a key is present while it holds a value. `Count` counts pairs, `KeyCount` keys. `Remove(k,v)` removes a pair, `Remove(k)` the key with all its values. `TryGetValues(k, out SetVersion<TValue>)` returns the group as a picture. `Contains(k,v)` and `TryGetValues` trigger on any change of that key's group, also of a different value.
+### 4.4 Dictionaries
 
-**Array and list** (cs 12.28–12.33). An array has a fixed length, and an index is a slot; an index out of range throws `ArgumentOutOfRangeException`. A list adds `Add`, `Insert(index, item)`, `RemoveAt`, `Remove(item)`, `IndexOf`. A list indexer watches a position, not an element.
+- **R-DICT-1** A null key throws `ArgumentNullException`, on the dictionary and on its picture; a null value is allowed and values are compared with `object.Equals`.
+- **R-DICT-2** `Add(key, value)` returns false when the key is present and leaves its value. `SetValue(key, value)` and the indexer setter add or replace; `SetValue` returns true when the contents changed. `SetValue(key, value, out old)` also yields the stored value, or `default(TValue)` for an absent key, read without recording. `Remove(key)` returns false when the key is absent.
+- **R-DICT-3** `DictionaryVersion<TKey,TValue>` is an `IReadOnlyDictionary<TKey,TValue>` with `Diff`; its indexer throws `KeyNotFoundException` for an absent key.
+- **R-DICT-4** In a dictionary `Diff`, `Value` is the new value (`Added`, `Updated`) or the value that left (`Removed`); `PreviousValue` is the replaced value for `Updated` and `default(TValue)` otherwise.
+- **R-DICT-5** `Apply` on a dictionary: `Added` adds, `Removed` removes, `Updated` stores the given `Value`. A null key throws `ArgumentNullException`.
 
-**Queue** (cs 12.34–12.37). `Push` adds at the tail and records nothing. `TryPop(out x)` returns false when empty; `Pop` throws `InvalidOperationException` when empty, after recording the read. A push triggers only when the queue was empty. Every pop that removes an element triggers, including the last, so a reaction that pops one element per run runs once more after the last. Each element is taken by exactly one pop.
+### 4.5 Multi-dictionaries
 
-## 5. WPF and WinForms
+- **R-MDICT-1** `ReactiveMultiDictionary<TKey,TValue>` keeps a set of values for each key. A key with one of its values is a pair. A key is present while at least one value is stored under it. `Count` is the number of pairs, `KeyCount` the number of keys.
+- **R-MDICT-2** A null key throws `ArgumentNullException`, also in `Set` and `Apply`. A value may be null when its side's comparer accepts it.
+- **R-MDICT-3** `Add(key, value)` returns false when the pair is present. `Remove(key, value)` returns false when the pair is absent. `Remove(key)` removes the key with all its values and returns false when the key is absent. `Clear()` removes everything. `Set(IEnumerable<KeyValuePair<TKey,TValue>>)` makes the pairs equal to the given pairs, keeping the stored instance of pairs already present (null throws `ArgumentNullException`).
+- **R-MDICT-4** `MultiDictVersion<TKey,TValue>` offers `Count`, `KeyCount`, `Keys`, `ContainsKey`, `Contains(key, value)`, `TryGetValues(key, out SetVersion<TValue>)` (the values of a key as a picture), enumeration of the pairs, and `Diff`.
+- **R-MDICT-5** `ContainsKey(key)` records a presence read. `TryGetValues` and `Contains(key, value)` record a read on the whole group of that key, also when the key is absent: adding or removing the key, or any change to its values (also a value other than the one asked about), triggers. `Entries`, `Keys`, `Count`, `KeyCount` and enumeration record a whole-collection read.
+- **R-MDICT-6** A multi-dictionary `Diff` reports only `Added` and `Removed`, with `Key` and `Value`. A pair present in both pictures is no change; an equal value held as a different instance of a reference type is `Removed` (old instance) and `Added` (new).
+- **R-MDICT-7** `Apply` on a multi-dictionary: `Added` adds the pair, `Removed` removes it, `Updated` throws `ReactiveException`.
+- **R-MDICT-8** Enumeration yields pairs key by key, in key order when keys are ordered and in value order within a key when values are ordered; `Diff` follows that order.
 
-**Startup and exit.** The UI thread needs a scheduler before any reactor, `AutoNotify` or `FormsReactor` is created. A WPF window and a WinForms form need separate threads.
-- WPF: `DispatcherScheduler.AttachToCurrent()` in `App.OnStartup`; `Reactive.Shutdown()` in `App.OnExit` (cs 5.3). `DispatcherScheduler.CreateNew(name, initial)` starts a separate dispatcher thread.
-- WinForms: `WinFormsScheduler.AttachToCurrent()` once the message loop runs, for example in `Form.OnLoad`; in a control constructor before `Application.Run` it throws `ReactiveException` (cs 6.1). `WinFormsScheduler.CreateNew(name, initial)` starts a thread with its own message loop. Call `Reactive.Shutdown()` after `Application.Run` returns.
+### 4.6 Arrays and lists
 
-**AutoNotify** (cs 11). Derive the model from `AutoNotify`, construct it on the UI thread, and mark each bound property `[AutoNotify]`. `AutoNotify` is a `Reactor` and `IDisposable`. It raises `PropertyChanged` on the scheduler thread when a marked getter's value changes by `Equals`; the first value is the baseline and raises nothing (cs 11.3, 11.4). `Dispose()` stops notifications. `[Reactive]` on a parameterless `void` method makes it a reaction (`Reactor.AddReactiveMethods(object)`, called by the `AutoNotify` constructor). `[Reactive]` on a `partial` property with empty accessors is filled in as a `Register<T>` plus accessors by the analyzer assembly `Fluorine.Generators` (netstandard2.0, needs C# 13).
+- **R-ARR-1** `ReactiveArray<T>` has a fixed length; an index is a slot, and writing one slot moves no other. `new ReactiveArray<T>(int length)` fills the slots with `default(T)` (a negative length throws `ArgumentOutOfRangeException`); `new ReactiveArray<T>(IEnumerable<T>)` stores the sequence in order (null throws `ArgumentNullException`). Construction triggers nothing. `Length` and `Count` are equal.
+- **R-ARR-2** The indexer getter records a read on that slot; changing that slot triggers, another slot does not. An index outside `0 .. Length - 1` throws `ArgumentOutOfRangeException`, records nothing and publishes nothing. The setter and `SetValue(index, value)` replace the slot (`SetValue` returns true when the picture changed; `SetValue(index, value, out old)` also yields the stored value without recording). An equal write changes nothing. Values are compared with `object.Equals`.
+- **R-ARR-3** `Value`, `Count`, `Length` and enumeration record a whole-array read. The picture has `Count`, an indexer (`ArgumentOutOfRangeException` outside the picture), enumeration in index order, and `Diff`.
+- **R-ARR-4** An array `Diff` works by index, in index order: `Updated` where both pictures have the index and the values differ, `Added` past the older length, `Removed` past the newer length. `Value` is the new value (the departed one for `Removed`); `Previous` is the replaced value for `Updated`, else `default(T)`.
+- **R-LIST-1** `ReactiveList<T>` is a variable-length sequence with the picture, thread and version rules of the array. `Add` appends; `Insert(index, item)` inserts and shifts later positions (the index may be `Count`); `RemoveAt(index)` deletes and shifts; `Remove(item)` deletes the first element `object.Equals` accepts and returns false when there is none; `Clear` drops everything (clearing an empty list triggers nothing); `IndexOf` returns the first matching index or `-1`.
+- **R-LIST-2** An index below zero, or past the end for a write, throws `ArgumentOutOfRangeException` and records nothing. The indexer getter records a read on that position and then throws when it is past the end; a later write triggers it when a value appears or changes there.
+- **R-LIST-3** A position watch follows the index, not the element that moved. `Insert` or `RemoveAt` triggers a watched index at or after the edit when the value now there differs, including when the position becomes present or absent. Earlier indexes, and equal values left in place by the shift, are not triggered.
+- **R-LIST-4** `Value`, `Count`, `IndexOf` and enumeration record a whole-list read. `Contains(item)` records a read on whether the value occurs at least once: it triggers when the number of `object.Equals` matches goes from zero to one or from one to zero (also through `Clear`), not for a further copy or for removing one copy while another remains. `GetHashCode` must agree with that equality and stay stable while the value is present.
+- **R-LIST-5** A list `Diff` is the array's index picture: a middle insert appears as `Updated` at the shifted indexes plus `Added` at the new tail.
 
-**ObservableCollectionConverter** (WPF, one-way `IValueConverter`). Declare it in resources and bind the reactive collection itself, as a get-only property. It accepts `ReactiveHashedSet<T>`, `ReactiveSortedSet<T>`, `ReactiveHashedDictionary<TKey,TValue>` and `ReactiveSortedDictionary<TKey,TValue>`; other types throw `InvalidOperationException`. The result follows the source on the dispatcher thread; writing to it, or `ConvertBack`, throws `InvalidOperationException`. For dictionaries, `ConverterParameter` is `DictionaryViewMode.Pairs` (default), `Keys` or `Values`, as the enum or its name.
+### 4.7 Queues
 
-```xml
-<fluorine:ObservableCollectionConverter x:Key="ToObservableCollection"/>
-<ListBox ItemsSource="{Binding Scores, Converter={StaticResource ToObservableCollection}, ConverterParameter=Keys}"/>
-```
+- **R-QUEUE-1** `ReactiveQueue<T>` is first in, first out. `Push` adds at the tail; `Pop` and `TryPop` take from the head. Constructors: parameterless, or with initial contents (null throws `ArgumentNullException`); construction triggers nothing. Elements are not compared.
+- **R-QUEUE-2** `Pop` and `TryPop` record a read on whether a new element is available at the head, also when the queue is empty. `TryPop` returns false on an empty queue; `Pop` throws `InvalidOperationException` after recording the read. `Push` records nothing.
+- **R-QUEUE-3** A push triggers only when the queue was empty, because the pushed element is then the new head. Every pop that removes an element triggers, including the pop that empties the queue. A reaction that pops one element per run takes buffered elements one per run and runs once more after the last, when `TryPop` returns false; a reaction that drains the queue in one run gets one follow-up run that finds it empty. A run that calls neither `Pop` nor `TryPop` drops the watch.
+- **R-QUEUE-4** Each element is taken by exactly one pop, from a reaction or outside one. Pushes from one thread keep their order. Which of several popping reactions takes an element is not specified.
 
-**FormsReactor** (a `Reactor`; `FormsReactor()` uses `Scheduler.Current`, `FormsReactor(Scheduler)` another). Each `Bind*` adds a reaction whose read function runs while recording; the control is assigned inside a pause. A null argument throws `ArgumentNullException`.
-- One way: `BindText(Control, Func<string>)`, `BindText<T>(Control, Func<T>, TextConverter<T>)`.
-- Two way: `BindText(TextBoxBase, Func<string> read, Action<string> write)`, `BindText<T>(TextBoxBase, Func<T> read, Action<T> write, TextConverter<T>)`. When `TryParse` fails, `write` is not called and the typed text stays.
-- Set only: `BindVisible(Control, Func<bool>)`, `BindEnabled(Control, Func<bool>)`.
-- `TextConverter<T>(Func<T,string> format, TryParseText<T> tryParse)`. `TextConverters` has `String`, `Boolean`, the integer types, `Single`, `Double`, `Decimal` (current culture) and `Int32In`, `DoubleIn` and so on taking an `IFormatProvider`.
-- Dispose the `FormsReactor` before the child controls.
+## 5. AutoNotify and reactive methods
 
-## 6. Common mistakes
+- **R-AN-1** `AutoNotify` implements `INotifyPropertyChanged` and `IDisposable` and derives from `Reactor`, so `Add`, `Computed` and `Dispose` are available on the model. `new AutoNotify()` creates its reactor on `Scheduler.Current` and throws `ReactiveException` when the thread has no scheduler.
+- **R-AN-2** `[AutoNotify]` (`AutoNotifyAttribute`) marks a property of a class derived from `AutoNotify`. The mark persists in derived classes, including overrides; a property declared with `new` is marked only if it carries `[AutoNotify]` itself.
+- **R-AN-3** For every marked property, one reaction reads the getter and runs on the model's scheduler, so `PropertyChanged` is raised on that thread. Every run records its reads and compares the getter value with the previously recorded one by `Equals`; when they differ it raises `PropertyChanged` with the property name and stores the new value.
+- **R-AN-4** The first run is queued and happens after the derived constructor has finished. The initial value is established when observation begins, no later than when the first handler attaches, and raises no event; a change after a handler attaches is notified even before the first queued run. Property reactions are created when the first handler attaches, so unbound objects cost none.
+- **R-AN-5** Construct the model on the thread whose scheduler should raise `PropertyChanged`: for WPF bindings the dispatcher thread, after `DispatcherScheduler.AttachToCurrent()`. A write from any thread still queues the notification on the model's scheduler.
+- **R-AN-6** `Dispose()` disposes the reactor; no further notifications are raised. Disposing twice is harmless.
+- **R-RM-1** `[Reactive]` on a parameterless `void` instance method, public or not, marks it for `Reactor.AddReactiveMethods(object instance)`. The call walks the instance type and its bases and adds each marked method as one reaction named after the method, with its first run queued. The `AutoNotify` constructor calls `AddReactiveMethods(this)`; any reactor can scan any object.
+- **R-RM-2** A virtual method is one reaction, and the override on the instance runs, also when the override is not marked. A method declared with `new` is a separate reaction, added only if marked. An abstract marked method runs its most derived override. Methods with parameters, a non-void return, generic parameters or no `[Reactive]` are ignored.
+- **R-RM-3** A null `instance` throws `ReactiveException`; a disposed reactor adds nothing. An exception from the method reaches the reaction as thrown, not wrapped in `TargetInvocationException`.
+- **R-RM-4** `[Reactive]` on a `partial` property with empty `get` and `set` (or `init`) accessors is completed by the analyzer assembly `Fluorine.Generators` (netstandard2.0; the consuming project needs C# 13 and references it with `OutputItemType="Analyzer" ReferenceOutputAssembly="false"`): it adds a `Register<T>` field (camel-cased name, `_name` or a numbered suffix if taken), the accessors and `[AutoNotify]`. The register starts at `default(T)`; assign an initial value in the constructor. The type is a partial class, record or struct.
+- **R-RM-5** The generator reports errors `FLUORINE001` (property not `partial`), `FLUORINE002` (containing type not partial), `FLUORINE003` (not an instance property with empty accessors), `FLUORINE004` (static). Other `[AutoNotify]` properties are handled by `AutoNotify` at run time.
+
+## 6. WPF and WinForms
+
+- **R-WPF-1** The UI thread needs a scheduler before any reactor, `AutoNotify` or `FormsReactor` is created. WPF: `DispatcherScheduler.AttachToCurrent()` in `App.OnStartup`, `Reactive.Shutdown()` in `App.OnExit`. WinForms: `WinFormsScheduler.AttachToCurrent()` in `Form.OnLoad`, `Reactive.Shutdown()` after `Application.Run` returns.
+- **R-WPF-2** A thread has one scheduler, so a WPF window and a WinForms form on one model run on separate threads. Registers can be written from either.
+- **R-WPF-3** `ObservableCollectionConverter` is a one-way `IValueConverter` for `ItemsSource`. Declare it in resources (`<fluorine:ObservableCollectionConverter x:Key="ToObservableCollection"/>`) and bind the reactive collection itself, as a get-only property: `ItemsSource="{Binding Tags, Converter={StaticResource ToObservableCollection}}"`. It accepts `ReactiveHashedSet<T>`, `ReactiveSortedSet<T>`, `ReactiveHashedDictionary<TKey,TValue>` and `ReactiveSortedDictionary<TKey,TValue>`; another value throws `InvalidOperationException`, null gives null. `ConvertBack` throws `InvalidOperationException`. Each `Convert` builds a new collection.
+- **R-WPF-4** The collection is built on the thread that runs `Convert` (the dispatcher thread) and creates its own reactor there. Its reaction starts when the first `CollectionChanged` handler attaches, fills the collection from the current picture, and stops when the last handler leaves. Each run applies the net changes since the last. Only that reaction writes the collection; an outside `Add`, `Clear` and so on throws `InvalidOperationException`.
+- **R-WPF-5** Set views: a hashed set appends on `Added`, moves the last item into the gap on `Removed`, replaces in place on `Updated`; a sorted set stays in comparer order (insert at the sorted position, remove and shift, replace in place).
+- **R-WPF-6** For a dictionary, `ConverterParameter` is `DictionaryViewMode.Pairs` (default, `KeyValuePair<TKey,TValue>`), `Keys` or `Values`, as the enum or its name (case-insensitive; an unknown name throws `ArgumentException`). A hashed view appends on `Added` and fills the hole from the end on `Removed`; a sorted one stays in key order. A value change updates the item in a `Values` or `Pairs` view and leaves a `Keys` view alone.
+- **R-FORMS-1** `FormsReactor` is a `Reactor` for WinForms controls; `FormsReactor()` uses `Scheduler.Current`, `FormsReactor(Scheduler)` the given one, and both throw `ReactiveException` without a scheduler. Create it on the UI thread after `WinFormsScheduler` is attached. Each `Bind*` adds a reaction whose read function runs while recording, and the control is assigned inside a pause. A null argument throws `ArgumentNullException`.
+- **R-FORMS-2** One way: `BindText(Control, Func<string> read)`, `BindText<T>(Control, Func<T> read, TextConverter<T>)`. Two way: `BindText(TextBoxBase, Func<string> read, Action<string> write)`, `BindText<T>(TextBoxBase, Func<T> read, Action<T> write, TextConverter<T>)`. A two-way box writes the model from `TextChanged`, stays quiet while the reaction assigns, and skips the assignment when the box already shows the formatted text, so the caret stays.
+- **R-FORMS-3** `TextConverter<T>(Func<T,string> format, TryParseText<T> tryParse)` has `Format(T)` and `TryParse(string, out T)`. When `TryParse` returns false, `write` is not called: text that is not a value yet, such as `""` or `"1-"`, stays on screen and the model keeps its last value.
+- **R-FORMS-4** `TextConverters` has `String`, `Boolean`, the integer types, `Single`, `Double` and `Decimal` (current culture on each call), and `ByteIn` … `DecimalIn` methods taking an `IFormatProvider`.
+- **R-FORMS-5** `BindVisible(Control, Func<bool>)` and `BindEnabled(Control, Func<bool>)` set the control only, comparing against the last value they wrote, because the control's own getters report the parents too.
+- **R-FORMS-6** `Dispose()` unhooks every `TextChanged` and `Disposed` handler, then disposes the reactions. Dispose it before the child controls, because a reaction must not assign into a disposed box. When a bound control is disposed first, its binding is unhooked and its reaction disposed.
+
+## 7. Common mistakes
 
 Do this, not that:
-- Read registers inside the reaction, `Computed` function or `[AutoNotify]` getter; not in an event handler or after an `await`.
-- Expect effects after the queue turn: a write returns before any reaction runs, so a derived register still holds its old value right after it.
-- Use `ReactiveQueue<T>` when every item must be handled; reactions see the latest state only.
-- Replace stored objects with new instances; do not mutate them in place.
-- Create collections with `ReactiveSet<T>.Create(...)` and `ReactiveDictionary<TKey,TValue>.Create(...)`.
-- Feed `Apply` a `Diff` of the same source collection; find changes with `newer.Diff(older)` on pictures of one collection.
-- Write controls inside reactions or `Queue` actions only; registers can be written from any thread, controls cannot.
-- Create the scheduler first. End with `Reactive.Shutdown()`, never inside a reaction. Dispose reactors and `AutoNotify` objects with their owner.
-- Attach `Reactive.UnhandledException` at startup; reaction exceptions surface only there.
+- Read registers inside the reaction, `Computed` function or `[AutoNotify]` getter, not in an event handler or after an `await` (R-READ-2, R-READ-9).
+- Expect effects after the queue turn: a write returns before any reaction runs (R-TRIG-1).
+- Use `ReactiveQueue<T>` when every item must be handled (R-TRIG-3).
+- Replace stored objects with new instances; do not mutate them in place (R-REG-6).
+- Create collections with `ReactiveSet<T>.Create(...)` and `ReactiveDictionary<TKey,TValue>.Create(...)` (R-CREATE-1).
+- Feed `Apply` a `Diff` of the same source collection; find changes with `newer.Diff(older)` on pictures of one collection (R-COL-8, R-COL-11).
+- Write controls inside reactions or `Queue` actions only (R-SCHED-7); queue dialogs, never `ShowDialog` in a reaction (R-SCHED-6).
+- Create the scheduler first (R-RXN-3); end with `Reactive.Shutdown()`, never inside a reaction (R-SCHED-8); dispose reactors and `AutoNotify` objects with their owner (R-RXN-9).
+- Attach `Reactive.UnhandledException` at startup (R-EXC-2).
 
-## 7. Patterns
+## 8. Patterns
 
 **Console app with a `ThreadScheduler`**
 
@@ -297,25 +406,38 @@ jobs.Push("a");                                      // any thread
 jobs.Push("b");
 ```
 
-## 8. Exceptions
+## 9. Exceptions
 
-`ReactiveException` (cs 10) is thrown to the caller and not logged:
+`ReactiveException` is thrown to the caller and not logged (R-EXC-4). Every case:
 
 | Case | Thrown by | Rule |
 |---|---|---|
-| Reactor on a thread without a scheduler; null scheduler | `Reactor()`, `Reactor(Scheduler)` | cs 2.2, 2.3 |
-| `ContinueRecording()` at pause count zero | `Reaction.ContinueRecording()` | cs 2.20 |
-| Shutdown from inside a reaction | `Scheduler.Shutdown()`, `Reactive.Shutdown()` | cs 3.8, 3.11 |
-| Second scheduler on a thread | `CreateNew`, `AttachToCurrent` of another type | cs 3.13 |
-| Reaction started while another runs on the thread | nested pump | cs 3.16 |
-| Null or empty thread name | `CreateNew` of `ThreadScheduler`, `DispatcherScheduler`, `WinFormsScheduler` | cs 4.2, 5.2 |
-| No WinForms context | `WinFormsScheduler.AttachToCurrent()` | cs 6.1 |
-| `Diff` against a picture of another collection | `Diff` of set, dictionary, multi-dictionary | cs 12.13, 12.42 |
-| `Apply` step that does not fit; `Updated` on a multi-dictionary | `Apply` | cs 12.16, 12.17, 12.43 |
-| Null instance | `Reactor.AddReactiveMethods` | |
+| Reactor on a thread without a scheduler | `Reactor()` | R-RXN-3 |
+| Null scheduler | `Reactor(Scheduler)` | R-RXN-3 |
+| Ending a pause that was not started | `Reaction.ContinueRecording()` at count zero | R-READ-7 |
+| Shutdown from inside a reaction | `Scheduler.Shutdown()` | R-SCHED-8 |
+| Shutdown of all schedulers from inside a reaction | `Reactive.Shutdown()` | R-SCHED-9 |
+| Second scheduler on a thread | `AttachToCurrent` of another type; constructing a second scheduler | R-SCHED-4 |
+| Reaction started while another runs on the thread | a nested pump | R-SCHED-6 |
+| Null or empty thread name | `CreateNew` of `ThreadScheduler`, `DispatcherScheduler`, `WinFormsScheduler` | R-SCHED-3 |
+| No WinForms context | `WinFormsScheduler.AttachToCurrent()` | R-SCHED-4 |
+| `Diff` against a picture of another collection | `Diff` of a set, dictionary or multi-dictionary | R-COL-8 |
+| `Apply` step that does not fit the target | `Apply` of a set, dictionary or multi-dictionary | R-COL-11 |
+| `Updated` change | `Apply` of a multi-dictionary | R-MDICT-7 |
+| Null `instance` | `Reactor.AddReactiveMethods` | R-RM-3 |
+| No scheduler | `AutoNotify()`, `FormsReactor()` | R-AN-1, R-FORMS-1 |
 
-Other exceptions keep their type: `ArgumentNullException` (null sequence for `Set` or `Apply`, null key, null `FormsReactor.Bind*` argument); `KeyNotFoundException` (indexer of a dictionary or its picture, absent key); `ArgumentOutOfRangeException` (array or list index, negative array length); `InvalidOperationException` (`ReactiveQueue.Pop` when empty; `ObservableCollectionConverter` with an unsupported type, a write to its collection, or `ConvertBack`); `ArgumentException` (a `ConverterParameter` string naming no `DictionaryViewMode`).
+Standard .NET exceptions:
 
-## 9. Where to look
+| Exception | Cause | Rule |
+|---|---|---|
+| `ArgumentNullException` | null sequence for `Set`, `Apply` or a constructor; null dictionary or multi-dictionary key; null argument of a `FormsReactor.Bind*` | R-COL-11, R-DICT-1, R-MDICT-2, R-FORMS-1 |
+| `KeyNotFoundException` | indexer of a dictionary or its picture, absent key | R-COL-6, R-DICT-3 |
+| `ArgumentOutOfRangeException` | array or list index out of range; negative array length | R-ARR-1, R-ARR-2, R-LIST-2 |
+| `InvalidOperationException` | `ReactiveQueue.Pop` when empty; `ObservableCollectionConverter` with an unsupported value, a write to its collection, or `ConvertBack` | R-QUEUE-2, R-WPF-3, R-WPF-4 |
+| `ArgumentException` | `ConverterParameter` string naming no `DictionaryViewMode` | R-WPF-6 |
+| any exception of user code | reaction, `Computed` function, queued action, `initial` action: raised through `Reactive.UnhandledException` | R-EXC-1, R-EXC-3 |
 
-Authority: `spec/semantics.md` (§3 equality, 4 run guarantee, 5 consistency, 6 cycles, 7 trigger protocol, 8 exceptions, 9 pause, 10 execution, 11 scheduling and shutdown, 12 lifetimes, 15 logging) and `spec/semantics-cs.md` (1 registers, 2 reactors and reactions, 3 schedulers, 4 thread, 5 WPF, 6 WinForms, 7 logging, 8 computed, 9 async, 10 errors, 11 AutoNotify, 12 collections: 12.1–12.27 sets and dictionaries, 12.28–12.33 array and list, 12.34–12.37 queue, 12.38–12.45 multi-dictionary). `docs/topics/` has one page per subject. Every public member has an XML doc comment in the shipped `Fluorine*.xml` (reads, triggers, exceptions, spec section).
+## 10. Index
+
+Every public member also has an XML doc comment in the shipped `Fluorine*.xml`. The repository (github.com/flintvane/fluorine) has one topic page per subject in `docs/topics/`.
