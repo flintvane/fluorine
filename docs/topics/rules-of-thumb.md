@@ -28,7 +28,7 @@ At most one reaction runs per thread (§10.4, cs 3.15). A reaction starting whil
 ## Checklist
 
 - Create a scheduler for every loop thread before creating reactors ([Schedulers](schedulers.md)).
-- Give every reactor an owner that disposes it ([Reactors and lifetimes](reactors.md)).
+- Dispose a reactor that is dropped before the program ends; one that lives to the end needs no owner ([Reactors and lifetimes](reactors.md)).
 - Store immutable values with value equality ([Equality](equality.md)).
 - Put state that must stay consistent into one aggregate register ([Threads and consistency](threads-and-consistency.md)).
 - Tolerate glitches across threads; trust the run guarantee ([When reactions run](when-reactions-run.md)).

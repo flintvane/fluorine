@@ -37,6 +37,8 @@ class CustomerView : IDisposable
 
 Registers and reactions refer to each other strongly (§12.1). A reaction lives until it, or its reactor, is disposed.
 
+The scheduler holds each reactor from the moment it is created until the reactor is disposed or the scheduler shuts down. An `AutoNotify` object is a reactor, so the same holds for it, bound or not. Dropping the last reference to an undisposed reactor frees nothing: it stays in memory, with its reactions and the registers they read, until `Reactive.Shutdown()`. A reactor that lives as long as the program needs no `Dispose`, because the shutdown disposes it. Dispose a reactor that the program drops earlier, at the place that drops it, for example one created per item and removed again.
+
 `Reactor` and `Reaction` implement `IDisposable`, so an owner can hold them in a `using` block or dispose them with its own `Dispose()`.
 
 ## What disposal does

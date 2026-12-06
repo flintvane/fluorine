@@ -74,7 +74,16 @@ Add the generator as an analyzer next to the `Fluorine` project reference. A WPF
 </ItemGroup>
 ```
 
-`OutputItemType="Analyzer"` is what runs the generator during compilation. The generator tests also set `ReferenceOutputAssembly="true"` so they can construct `ReactivePropertyGenerator` themselves; an application does not need that.
+With only the compiled assemblies, reference `Fluorine.Generators.dll` as an analyzer instead of a project:
+
+```xml
+<ItemGroup>
+  <Reference Include="Fluorine"><HintPath>lib\Fluorine.dll</HintPath></Reference>
+  <Analyzer Include="lib\Fluorine.Generators.dll"/>
+</ItemGroup>
+```
+
+The analyzer reference is what runs the generator during compilation. The generator tests also set `ReferenceOutputAssembly="true"` so they can construct `ReactivePropertyGenerator` themselves; an application does not need that.
 
 The generator project (`src/Fluorine.Generators/Fluorine.Generators.csproj`) targets `netstandard2.0` and is a Roslyn incremental generator (`ReactivePropertyGenerator`).
 

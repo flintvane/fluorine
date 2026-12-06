@@ -25,9 +25,10 @@ var names = ReactiveSet<string>.Create((IComparer<string>)StringComparer.Ordinal
 names.Set(new[] { "Ada", "Byron" });
 ```
 
-- `Create(IComparer<T>)` starts empty as a sorted set with that comparer.
+- `Create(IComparer<T>)` starts empty as a sorted set with that comparer. Use it to order by a key.
 - `Create(preferSorting: true)` starts empty as a sorted set when `T` is comparable, with `Comparer<T>.Default`.
 - `Create(preferSorting: true)` returns a `ReactiveSortedSet<T>` when `T` is comparable, and a `ReactiveHashedSet<T>` otherwise.
+- To order items by a key, pass a comparer on the key, for example `Comparer<Item>.Create((a, b) => a.Id.CompareTo(b.Id))`. The item type does not have to implement `IComparable`; that fits types with a natural order, together with `preferSorting: true`. Items the comparer reports as equal are one element, so compare something unique, such as an id, when two items can share the sort key.
 - Membership uses that comparer. Compare returning zero means the same element. A comparison result must stay stable while the element is in the set.
 - A null element is a valid member when `T` can be null and the comparer accepts it. `Comparer<string>.Default` sorts null before every string.
 

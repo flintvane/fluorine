@@ -6,33 +6,38 @@ WPF bindings listen to `INotifyPropertyChanged`. `AutoNotify` is a model base cl
 
 ## A model
 
-Derive from `AutoNotify` and mark each property that WPF should see:
+Derive from `AutoNotify`. The short way to write a stored property is `[Reactive]` on a partial property: the [source generator](reactive-attribute.md) adds the register and the accessors, and marks the property `[AutoNotify]`. A value that is computed from other properties is a getter marked `[AutoNotify]`:
 
 ```csharp
-public class Person : AutoNotify
+public partial class Person : AutoNotify
 {
-    readonly Register<string> _firstName = new Register<string>("Ada");
-    readonly Register<string> _lastName  = new Register<string>("Lovelace");
-
-    [AutoNotify]
-    public string FirstName
-    {
-        get { return _firstName.Value; }
-        set { _firstName.Value = value ?? ""; }
-    }
-
-    [AutoNotify]
-    public string LastName
-    {
-        get { return _lastName.Value; }
-        set { _lastName.Value = value ?? ""; }
-    }
+    [Reactive] public partial string FirstName { get; set; }
+    [Reactive] public partial string LastName { get; set; }
 
     [AutoNotify]
     public string FullName
     {
         get { return FirstName + " " + LastName; }
     }
+
+    public Person()
+    {
+        FirstName = "Ada";
+        LastName = "Lovelace";
+    }
+}
+```
+
+Without the generator, write the register and the accessors yourself. The setter stores the value as it is given, so `null` stays `null` and `""` stays `""`:
+
+```csharp
+readonly Register<string> _firstName = new Register<string>("Ada");
+
+[AutoNotify]
+public string FirstName
+{
+    get { return _firstName.Value; }
+    set { _firstName.Value = value; }
 }
 ```
 
@@ -59,6 +64,8 @@ A marked property stays marked in derived classes, including overrides. A proper
 ```csharp
 person.Dispose();
 ```
+
+The scheduler holds every `AutoNotify` object until it is disposed or the program shuts down, so an object that nobody disposes stays in memory until then ([Reactors and lifetimes](reactors.md)). An object that lives as long as the program needs no `Dispose`. Dispose one that the program drops earlier.
 
 ## Binding in XAML
 

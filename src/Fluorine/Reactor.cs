@@ -17,7 +17,9 @@ namespace Fluorine
     /// <see cref="Computed{T}"/>, <see cref="AddReactiveMethods"/>). One scheduler can serve many reactors.</para>
     /// <para>A reactor created on a scheduler that has started its shutdown, or has shut down, behaves as a
     /// disposed reactor: <see cref="Add(Action)"/> creates nothing and returns null. The shutdown of the
-    /// scheduler disposes all its reactors. See semantics-cs.md 2.1–2.12.</para>
+    /// scheduler disposes all its reactors. The scheduler holds every reactor until then, so a reactor that
+    /// nobody disposes stays in memory until shutdown. A reactor that lives as long as the program needs no
+    /// <see cref="Dispose"/>; dispose one that the program drops earlier. See semantics-cs.md 2.1–2.12.</para>
     /// </remarks>
     /// <example>
     /// <code>

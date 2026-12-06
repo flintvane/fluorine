@@ -29,14 +29,14 @@ Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 |---|---|---|---|
 | One value | `Register<T>` | `new Register<T>()`, `new Register<T>(initial)` | `Value` getter: that register |
 | Signal with no value | `Register` | `new Register()` | `RecordRead()`; fire with `TriggerReactions()` |
-| Set | `ReactiveSet<T>` | `ReactiveSet<T>.Create(...)` | `Contains(x)`: presence of x. `Values`, `Count`, enumeration: whole set |
-| Dictionary | `ReactiveDictionary<TKey,TValue>` | `ReactiveDictionary<TKey,TValue>.Create(...)` | `ContainsKey`: presence. `TryGetValue`, indexer: that key's value. `Entries`, `Keys`, `Values`, `Count`, enumeration: whole |
+| Set | `ReactiveSet<T>` | `ReactiveSet<T>.Create(...)`; `Create(IComparer<T>)` to order by a key | `Contains(x)`: presence of x. `Values`, `Count`, enumeration: whole set |
+| Dictionary | `ReactiveDictionary<TKey,TValue>` | `ReactiveDictionary<TKey,TValue>.Create(...)`; `Create(IComparer<TKey>)` to order by key | `ContainsKey`: presence. `TryGetValue`, indexer: that key's value. `Entries`, `Keys`, `Values`, `Count`, enumeration: whole |
 | Set of values per key | `ReactiveMultiDictionary<TKey,TValue>` | `ReactiveMultiDictionary<TKey,TValue>.Create(...)` | `ContainsKey`: presence. `TryGetValues`, `Contains(k,v)`: the whole group of k. `Entries`, `Keys`, `Count`, `KeyCount`, enumeration: whole |
 | Fixed-length slots | `ReactiveArray<T>` | `new ReactiveArray<T>(length)` or `(IEnumerable<T>)` | indexer: that slot. `Value`, `Count`, `Length`, enumeration: whole |
 | Sequence | `ReactiveList<T>` | `new ReactiveList<T>()` or `(IEnumerable<T>)` | indexer: that position. `Contains(x)`: whether x occurs. `Value`, `Count`, `IndexOf`, enumeration: whole |
 | FIFO of work items | `ReactiveQueue<T>` | `new ReactiveQueue<T>()` or `(IEnumerable<T>)` | `Pop`, `TryPop`: whether a new head is available |
 | Derived value | `reactor.Computed(register, func)` | register is yours | (the function's reads) |
-| WPF `INotifyPropertyChanged` | `AutoNotify` | derive, mark getters `[AutoNotify]` | (the getters' reads) |
+| WPF `INotifyPropertyChanged` | `AutoNotify` | derive; stored properties are `[Reactive] public partial T Name { get; set; }` (generator `Fluorine.Generators.dll`, R-RM-4); derived values are getters marked `[AutoNotify]` | (the getters' reads) |
 | Text, visibility, enabled in WinForms | `FormsReactor` | `new FormsReactor()` | (the read functions' reads) |
 
 ## 3. Core rules
@@ -94,7 +94,7 @@ Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 - **R-RXN-6** After disposal a queued run that has not started does nothing, later triggers have no effect, a run in progress completes without causing another run or creating subscriptions, and all subscriptions are removed.
 - **R-RXN-7** `Add` and `Computed` on a disposed reactor create nothing and return null, without an error or a log entry. A reactor created on a scheduler that has started or finished its shutdown behaves as disposed. Check for null where a shutdown can overlap.
 - **R-RXN-8** `Reactor.Queue(Action)` queues the action on the reactor's scheduler (R-SCHED-7) and drops it silently on a disposed reactor.
-- **R-RXN-9** The owner of a reactor disposes it. Registers hold their reactions and reactions hold their registers, so an undisposed reactor keeps both alive.
+- **R-RXN-9** The scheduler holds every reactor strongly from construction until `Dispose` or its own shutdown, so an `AutoNotify` object is a reactor held this way too, whether or not anything is bound to it. Losing the last reference frees nothing: an undisposed reactor stays in memory until `Reactive.Shutdown()` (or `Scheduler.Shutdown()`), with its reactions and the registers they read. Objects that live until the program ends need no `Dispose`; shutdown disposes them. Dispose a reactor or `AutoNotify` object that the program drops earlier, at the place that drops it, as with one created per item and removed again. `Dispose` makes it collectable once nothing else refers to it.
 - **R-RXN-10** A reaction can create reactions. They are ordinary: owned by the reactor they are added to, no parent-child ownership, no automatic disposal, each queued. Creating objects with their own reactions on every run, and reading from them, creates and triggers new reactions forever; create such objects once and reuse them.
 - **R-RXN-11** `Reaction.ExecutionCount` returns how often the reaction has run; it is for monitoring only.
 
@@ -139,7 +139,7 @@ Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 - **R-COL-4** A write that leaves the contents unchanged stores nothing, publishes no picture, triggers nothing and returns false. An equal element, key or value added again, or a replaced value, keeps the stored instance.
 - **R-COL-5** Presence reads: `Contains(item)` and `ContainsKey(key)` record a read on the presence of that one element or key, also when absent. Adding or removing it (also through `Clear`) triggers; other elements or keys, and replacing a value, do not.
 - **R-COL-6** Value reads: `TryGetValue(key, out value)` and the dictionary indexer getter record a read on that key's value. Adding or removing the key, or changing its value, triggers; other keys do not. The indexer throws `KeyNotFoundException` for an absent key, after recording the read.
-- **R-COL-7** Whole-collection reads (`Values` of a set, `Entries`, `Keys`, `Values` and `Count` of a dictionary, enumeration) trigger on every write that changes the contents.
+- **R-COL-7** Whole-collection reads trigger on every write that changes the contents: `Values` and `Count` of a set; `Entries`, `Keys`, `Values` and `Count` of a dictionary; `Entries`, `Keys`, `Count` and `KeyCount` of a multi-dictionary; `Value`, `Count` and `Length` of an array; `Value` and `Count` of a list; enumeration of any of them.
 - **R-COL-8** `current.Diff(previous)` returns the net changes from `previous` to `current` as an array and changes neither picture. `previous` must be an earlier picture of the same collection object; a picture of another collection throws `ReactiveException`. Null counts as empty. The changes are `SetChange<T>` (`Kind`, `Item`, `Previous`), `DictChange<TKey,TValue>` (`Kind`, `Key`, `Value`, `PreviousValue`), `MultiDictChange<TKey,TValue>` (`Kind`, `Key`, `Value`), and the `Change` nested in `ReactiveArray<T>` and `ReactiveList<T>` (`Kind`, `Index`, `Value`, `Previous`). `ChangeKind` is `Added`, `Removed` or `Updated`.
 - **R-COL-9** To follow a collection in a reaction, read its version property, call `current.Diff(seen)`, then store `seen = current` in a variable that outlives the run. Coalesced writes appear as net changes (add 1, add 2, remove 1 is `Added 2`). A run that returns before storing `seen` diffs against the older picture next time and misses nothing.
 - **R-COL-10** `Apply(IEnumerable<change>)` on a set, dictionary or multi-dictionary executes the changes, normally a `Diff`, as a recipe with the comparer of the target, whatever collection the changes came from. All `Removed` steps run first, then all `Added`, then all `Updated`, each on the contents left by the steps before.
@@ -149,14 +149,15 @@ Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 ### 4.2 Creating sets, dictionaries and multi-dictionaries
 
 - **R-CREATE-1** A set is a `ReactiveHashedSet<T>` (no order, equality comparer) or a `ReactiveSortedSet<T>` (comparer order). A dictionary is a `ReactiveHashedDictionary<TKey,TValue>` or a `ReactiveSortedDictionary<TKey,TValue>` (ordered by key). Declare variables and parameters as `ReactiveSet<T>` and `ReactiveDictionary<TKey,TValue>` and create them with `Create`.
-- **R-CREATE-2** `ReactiveSet<T>.Create()` returns a hashed set with `EqualityComparer<T>.Default`; `Create(IEqualityComparer<T>)` a hashed set with that comparer; `Create(IComparer<T>)` a sorted set with that comparer; `Create(bool preferSorting)` a sorted set when `preferSorting` is true and `T` is comparable, else a hashed set. `ReactiveDictionary<TKey,TValue>.Create` has the same overloads on `TKey`.
-- **R-CREATE-3** A type is comparable when it implements `IComparable<T>` or `IComparable`, is an enum, or is a `Nullable` of such a type. `preferSorting: true` on any other type quietly gives a hashed collection. `preferSorting` is a preference: a `ReactiveSet<T>` or `ReactiveDictionary<TKey,TValue>` promises no order.
+- **R-CREATE-2** `ReactiveSet<T>.Create(IComparer<T>)` returns a sorted set with that comparer: this is how to order by a key. `Create()` returns a hashed set with `EqualityComparer<T>.Default`; `Create(IEqualityComparer<T>)` a hashed set with that comparer; `Create(bool preferSorting)` a sorted set when `preferSorting` is true and `T` is comparable, else a hashed set. `ReactiveDictionary<TKey,TValue>.Create` has the same overloads on `TKey`.
+- **R-CREATE-3** `Create(preferSorting: true)` suits types with a natural order. A type is comparable when it implements `IComparable<T>` or `IComparable`, is an enum, or is a `Nullable` of such a type. On any other type `preferSorting: true` quietly gives a hashed collection, and it is a preference: a `ReactiveSet<T>` or `ReactiveDictionary<TKey,TValue>` promises no order. To make the order a requirement, pass a comparer (R-CREATE-2).
 - **R-CREATE-4** `StringComparer` is both an `IEqualityComparer<string>` and an `IComparer<string>`: cast it, `ReactiveSet<string>.Create((IEqualityComparer<string>)StringComparer.OrdinalIgnoreCase)`.
 - **R-CREATE-5** No `Create` takes initial contents: create, then call `Set`, `Add` or `SetValue`.
 - **R-CREATE-6** `ReactiveMultiDictionary<TKey,TValue>.Create(keyComparer, valueComparer)` exists in four overloads, each side either an `IEqualityComparer<>` (unordered) or an `IComparer<>` (ordered). `Create(bool preferSortedKeys = false, bool preferSortedValues = false)` orders a side when its preference is true and its type is comparable, and leaves it unordered otherwise. `KeysSorted` and `ValuesSorted` report the result.
 - **R-CREATE-7** Unordered elements and keys are matched with the comparer's `Equals` and `GetHashCode`; ordered ones with the `IComparer`, which replaces them. Hash codes and comparison results must stay stable while the element or key is present. A null comparer means the default comparer of the type. Hashed collections expose `Comparer`.
 - **R-CREATE-8** A hashed collection enumerates in no specified order. A sorted collection, its picture, and a sorted dictionary's `Keys` and `Values` enumerate in comparer order, and `Diff` lists its changes in that order.
 - **R-CREATE-9** `Add` on a sorted set keeps the stored instance when the comparer reports zero. A sorted set accepts a null element only when its comparer does.
+- **R-CREATE-10** Order by a key with a comparer on the key, not by making the element type `IComparable`: `ReactiveSet<Item>.Create(Comparer<Item>.Create((a, b) => a.Id.CompareTo(b.Id)))`. Elements the comparer reports as equal are one element (R-CREATE-9), so compare a value that is unique per element, such as an id, when two can share the sort key; for insertion order compare a sequence number the element holds. The compared value must not change while the element is in the collection (R-CREATE-7).
 
 ### 4.3 Sets
 
@@ -206,8 +207,8 @@ Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 
 ## 5. AutoNotify and reactive methods
 
-- **R-AN-1** `AutoNotify` implements `INotifyPropertyChanged` and `IDisposable` and derives from `Reactor`, so `Add`, `Computed` and `Dispose` are available on the model. `new AutoNotify()` creates its reactor on `Scheduler.Current` and throws `ReactiveException` when the thread has no scheduler.
-- **R-AN-2** `[AutoNotify]` (`AutoNotifyAttribute`) marks a property of a class derived from `AutoNotify`. The mark persists in derived classes, including overrides; a property declared with `new` is marked only if it carries `[AutoNotify]` itself.
+- **R-AN-1** `AutoNotify` implements `INotifyPropertyChanged` and `IDisposable` and derives from `Reactor`, so `Add`, `Computed`, `Queue`, `Name` and `Dispose` are available on the model (a property named `Name` hides `Reactor.Name`). `new AutoNotify()` creates its reactor on `Scheduler.Current` and throws `ReactiveException` when the thread has no scheduler.
+- **R-AN-2** Default style: a stored property is `[Reactive] public partial T Name { get; set; }` (R-RM-4) and a derived value is a getter marked `[AutoNotify]`. `[AutoNotify]` (`AutoNotifyAttribute`) marks a property of a class derived from `AutoNotify`; use it by hand on a property over your own `Register<T>` when the generator is not available, and store the value as given (`set => _name.Value = value`, no null-to-empty coercion). The mark persists in derived classes, including overrides; a property declared with `new` is marked only if it carries `[AutoNotify]` itself.
 - **R-AN-3** For every marked property, one reaction reads the getter and runs on the model's scheduler, so `PropertyChanged` is raised on that thread. Every run records its reads and compares the getter value with the previously recorded one by `Equals`; when they differ it raises `PropertyChanged` with the property name and stores the new value.
 - **R-AN-4** The first run is queued and happens after the derived constructor has finished. The initial value is established when observation begins, no later than when the first handler attaches, and raises no event; a change after a handler attaches is notified even before the first queued run. Property reactions are created when the first handler attaches, so unbound objects cost none.
 - **R-AN-5** Construct the model on the thread whose scheduler should raise `PropertyChanged`: for WPF bindings the dispatcher thread, after `DispatcherScheduler.AttachToCurrent()`. A write from any thread still queues the notification on the model's scheduler.
@@ -215,7 +216,7 @@ Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 - **R-RM-1** `[Reactive]` on a parameterless `void` instance method, public or not, marks it for `Reactor.AddReactiveMethods(object instance)`. The call walks the instance type and its bases and adds each marked method as one reaction named after the method, with its first run queued. The `AutoNotify` constructor calls `AddReactiveMethods(this)`; any reactor can scan any object.
 - **R-RM-2** A virtual method is one reaction, and the override on the instance runs, also when the override is not marked. A method declared with `new` is a separate reaction, added only if marked. An abstract marked method runs its most derived override. Methods with parameters, a non-void return, generic parameters or no `[Reactive]` are ignored.
 - **R-RM-3** A null `instance` throws `ReactiveException`; a disposed reactor adds nothing. An exception from the method reaches the reaction as thrown, not wrapped in `TargetInvocationException`.
-- **R-RM-4** `[Reactive]` on a `partial` property with empty `get` and `set` (or `init`) accessors is completed by the analyzer assembly `Fluorine.Generators` (netstandard2.0; the consuming project needs C# 13 and references it with `OutputItemType="Analyzer" ReferenceOutputAssembly="false"`): it adds a `Register<T>` field (camel-cased name, `_name` or a numbered suffix if taken), the accessors and `[AutoNotify]`. The register starts at `default(T)`; assign an initial value in the constructor. The type is a partial class, record or struct.
+- **R-RM-4** `[Reactive]` on a `partial` property with empty `get` and `set` (or `init`) accessors is completed by the analyzer assembly `Fluorine.Generators.dll` (netstandard2.0): it adds a `Register<T>` field (camel-cased name, `_name` or a numbered suffix if taken), the accessors and `[AutoNotify]`. The setter stores the value as given. The register starts at `default(T)`; assign an initial value in the constructor. The containing type is a partial class, record or struct. Setup: the consuming project uses `<LangVersion>13</LangVersion>` (or later) and references the generator as an analyzer, not as a library: `<Analyzer Include="lib\Fluorine.Generators.dll"/>` for the DLL, or `<ProjectReference Include="..\Fluorine.Generators\Fluorine.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false"/>` for the source. Without the generator DLL write the registers by hand (R-AN-2).
 - **R-RM-5** The generator reports errors `FLUORINE001` (property not `partial`), `FLUORINE002` (containing type not partial), `FLUORINE003` (not an instance property with empty accessors), `FLUORINE004` (static). Other `[AutoNotify]` properties are handled by `AutoNotify` at run time.
 
 ## 6. WPF and WinForms
@@ -243,7 +244,7 @@ Do this, not that:
 - Create collections with `ReactiveSet<T>.Create(...)` and `ReactiveDictionary<TKey,TValue>.Create(...)` (R-CREATE-1).
 - Feed `Apply` a `Diff` of the same source collection; find changes with `newer.Diff(older)` on pictures of one collection (R-COL-8, R-COL-11).
 - Write controls inside reactions or `Queue` actions only (R-SCHED-7); queue dialogs, never `ShowDialog` in a reaction (R-SCHED-6).
-- Create the scheduler first (R-RXN-3); end with `Reactive.Shutdown()`, never inside a reaction (R-SCHED-8); dispose reactors and `AutoNotify` objects with their owner (R-RXN-9).
+- Create the scheduler first (R-RXN-3); end with `Reactive.Shutdown()`, never inside a reaction (R-SCHED-8). `Dispose` reactors and `AutoNotify` objects that are dropped before the program ends; objects that live to the end need none (R-RXN-9).
 - Attach `Reactive.UnhandledException` at startup (R-EXC-2).
 
 ## 8. Patterns
@@ -285,14 +286,17 @@ class Program
 using System.Windows;
 using Fluorine;
 
-public class PersonViewModel : AutoNotify
+public partial class PersonViewModel : AutoNotify
 {
-    readonly Register<string> _first = new Register<string>("Ada");
-    readonly Register<string> _last = new Register<string>("Lovelace");
-
-    [AutoNotify] public string First { get => _first.Value; set => _first.Value = value ?? ""; }
-    [AutoNotify] public string Last { get => _last.Value; set => _last.Value = value ?? ""; }
+    [Reactive] public partial string First { get; set; }
+    [Reactive] public partial string Last { get; set; }
     [AutoNotify] public string FullName => First + " " + Last;
+
+    public PersonViewModel()
+    {
+        First = "Ada";
+        Last = "Lovelace";
+    }
 }
 
 public class App : Application
@@ -313,6 +317,22 @@ public class App : Application
 ```
 
 XAML: `<TextBox Text="{Binding First, UpdateSourceTrigger=PropertyChanged}"/>`
+
+Project file of the application (C# 13 for `partial` properties; the generator is an analyzer):
+
+```xml
+<PropertyGroup>
+  <OutputType>WinExe</OutputType>
+  <TargetFramework>net8.0-windows</TargetFramework>
+  <UseWPF>true</UseWPF>
+  <LangVersion>13</LangVersion>
+</PropertyGroup>
+<ItemGroup>
+  <Reference Include="Fluorine"><HintPath>lib\Fluorine.dll</HintPath></Reference>
+  <Reference Include="Fluorine.Wpf"><HintPath>lib\Fluorine.Wpf.dll</HintPath></Reference>
+  <Analyzer Include="lib\Fluorine.Generators.dll"/>
+</ItemGroup>
+```
 
 **WinForms form with `FormsReactor`**
 
