@@ -30,7 +30,7 @@ namespace Fluorine
         readonly HashSet<Reaction> _listeners = [];
 
         /// <summary>
-        /// A name for logs and debugging. It has no effect on behaviour.
+        /// A name for logs and debugging. It has no effect on behavior.
         /// </summary>
         /// <remarks>The name is kept as set. See semantics-cs.md 1.9 and 1.10.</remarks>
         public string Name { get; set; }

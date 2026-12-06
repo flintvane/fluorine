@@ -60,7 +60,7 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// A name for logs and debugging. It has no effect on behaviour.
+        /// A name for logs and debugging. It has no effect on behavior.
         /// </summary>
         /// <remarks>See semantics-cs.md 2.5.</remarks>
         public string Name { get; set; }
@@ -287,7 +287,7 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// Disposes every reaction of this reactor and detaches the reactor from its scheduler. Afterwards
+        /// Disposes every reaction of this reactor and detaches the reactor from its scheduler. Afterward
         /// <see cref="Add(Action)"/> creates nothing and <see cref="Queue(Action)"/> does nothing.
         /// </summary>
         /// <remarks>Disposing twice is harmless. See semantics-cs.md 2.9 and 2.11.</remarks>

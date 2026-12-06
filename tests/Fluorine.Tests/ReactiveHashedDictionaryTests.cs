@@ -619,7 +619,7 @@ namespace Fluorine
             var sv = sc.Values;
             sc.Add(k2);
             sc.Remove(k1);
-            Assert.Equal(1, sv.Count);
+            Assert.Single(sv);
             Assert.True(sv.Contains(k1));
             Assert.False(sv.Contains(k2));
 
@@ -628,7 +628,7 @@ namespace Fluorine
             dc[k1] = "b";
             dc.Add(k2, "c");
             dc.Remove(k1);
-            Assert.Equal(1, dv.Count);
+            Assert.Single(dv);
             Assert.True(dv.TryGetValue(k1, out var v));
             Assert.Equal("a", v);
             Assert.Equal("a", dv[k1]);

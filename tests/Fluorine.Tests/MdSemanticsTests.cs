@@ -227,7 +227,7 @@ namespace Fluorine
 
         sealed class ThrowingScheduler : Scheduler
         {
-            readonly System.Collections.Generic.Queue<Action> _queue = new();
+            readonly Queue<Action> _queue = new();
 
             public Exception Bomb;
 
@@ -812,7 +812,7 @@ namespace Fluorine
             var reaction = new Reactor(s).Add(() =>
             {
                 Interlocked.Increment(ref runs);
-                if (!object.ReferenceEquals(Thread.CurrentThread, owner))
+                if (!ReferenceEquals(Thread.CurrentThread, owner))
                     Interlocked.Exchange(ref wrong, 1);
             });
             Harness.Barrier(s);
@@ -1256,7 +1256,7 @@ namespace Fluorine
                 go.Wait();
             });
             WaitUntil.Event(inRun, "in");
-            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var sw = Stopwatch.StartNew();
             r.Value = 1;
             Assert.True(sw.ElapsedMilliseconds < 1000);
             go.Set();

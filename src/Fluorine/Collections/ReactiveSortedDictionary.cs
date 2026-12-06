@@ -615,7 +615,7 @@ namespace Fluorine
         /// It never changes and reads on it record nothing. Enumeration and <c>Diff</c> run in key order.
         /// See semantics-cs.md 12.11–12.15 and 12.25.
         /// </remarks>
-        public sealed class Version : DictionaryVersion<TKey, TValue>
+        internal sealed class Version : DictionaryVersion<TKey, TValue>
         {
             readonly KeyOrder _order;
             readonly BlockTree<Entry>.Node _root;

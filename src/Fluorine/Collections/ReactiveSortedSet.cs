@@ -465,7 +465,7 @@ namespace Fluorine
         /// It never changes and reads on it record nothing. Enumeration and <c>Diff</c> run in comparer order.
         /// See semantics-cs.md 12.11–12.15 and 12.25.
         /// </remarks>
-        public sealed class Version : SetVersion<T>
+        internal sealed class Version : SetVersion<T>
         {
             readonly IComparer<T> _comparer;
             readonly BlockTree<T>.Node _root;

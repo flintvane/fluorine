@@ -284,11 +284,11 @@ namespace Fluorine
             Assert.Throws<ReactiveException>(() => b.Diff(a));
             Assert.Throws<ReactiveException>(() => a.Diff(c));
             Assert.Throws<ReactiveException>(() => c.Diff(a));
-            Assert.Equal(1, a.Count);
+            Assert.Single(a);
             Assert.Equal("a", a[k1]);
-            Assert.Equal(1, b.Count);
+            Assert.Single(b);
             Assert.Equal("a", b[k1]);
-            Assert.Equal(1, c.Count);
+            Assert.Single(c);
             Assert.Equal("a", c[k1]);
             Assert.Empty(a.Diff(a));
         }

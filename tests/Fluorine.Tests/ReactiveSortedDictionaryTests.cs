@@ -436,7 +436,7 @@ namespace Fluorine
                     Assert.Equal(1, value);
                     Assert.Equal(1, picture[1]);
                     Assert.Equal([1], picture.Select(pair => pair.Key).ToArray());
-                    Assert.Equal(1, picture.Count);
+                    Assert.Single(picture);
                 });
                 scheduler.Pump();
                 Assert.Equal(1, runs);

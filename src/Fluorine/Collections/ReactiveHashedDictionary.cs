@@ -584,7 +584,7 @@ namespace Fluorine
         /// It never changes and reads on it record nothing. Enumeration order is not specified.
         /// See semantics-cs.md 12.11–12.15.
         /// </remarks>
-        public sealed class Version : DictionaryVersion<TKey, TValue>
+        internal sealed class Version : DictionaryVersion<TKey, TValue>
         {
             readonly IEqualityComparer<TKey> _comparer;
             readonly Node _root;

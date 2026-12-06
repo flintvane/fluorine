@@ -976,7 +976,7 @@ namespace Fluorine
         }
         
         [MethodImpl(MethodImplOptions.NoInlining)]
-        protected static WeakReference MakeSetVersion(out ReactiveHashedSet<K>.Version v1)
+        internal static WeakReference MakeSetVersion(out ReactiveHashedSet<K>.Version v1)
         {
             var c = new ReactiveHashedSet<K>();
             for (int i = 0; i < 100; i++)
@@ -990,7 +990,7 @@ namespace Fluorine
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        protected static WeakReference MakeDictVersion(out ReactiveHashedDictionary<K, string>.Version v1)
+        internal static WeakReference MakeDictVersion(out ReactiveHashedDictionary<K, string>.Version v1)
         {
             var c = new ReactiveHashedDictionary<K, string>();
             for (int i = 0; i < 100; i++)
@@ -1156,7 +1156,7 @@ namespace Fluorine
 
             public override bool Equals(object obj)
             {
-                if (object.ReferenceEquals(this, obj))
+                if (ReferenceEquals(this, obj))
                     return true;
                 var done = new ManualResetEvent(false);
                 Exception error = null;

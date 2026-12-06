@@ -244,7 +244,7 @@ namespace Fluorine
             var hold = Harness.Gate(s);
             try
             {
-                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var clock = Stopwatch.StartNew();
                 for (int i = 0; i < 1000; i++)
                     s.Queue(() => { });
                 clock.Stop();
@@ -683,7 +683,7 @@ namespace Fluorine
             using var loop = DispatcherLoop.Start();
             var reg = new Register<int>(0);
             new Reactor(loop.Scheduler).Add(() => reg.Value = reg.Value + 1);
-            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var clock = Stopwatch.StartNew();
             while (reg.Value < 2 && clock.ElapsedMilliseconds < 2000)
                 Thread.SpinWait(100);
             Assert.True(reg.Value >= 2, "self-trigger did not start");
