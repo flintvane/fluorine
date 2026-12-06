@@ -67,8 +67,7 @@ sealed class WinFormsLoop : IDisposable
     {
         try
         {
-            if (Scheduler != null)
-                Scheduler.Shutdown();
+            Scheduler?.Shutdown();
         }
         catch (Exception)
         {
@@ -81,7 +80,7 @@ sealed class WinFormsLoop : IDisposable
         catch (Exception)
         {
         }
-        if (Thread != null)
-            Thread.Join(Harness.TimeoutMs);
+
+        Thread?.Join(Harness.TimeoutMs);
     }
 }

@@ -734,8 +734,7 @@ namespace Fluorine
 
             public void Dispose()
             {
-                if (Scheduler != null)
-                    Scheduler.Shutdown();
+                Scheduler?.Shutdown();
             }
         }
 

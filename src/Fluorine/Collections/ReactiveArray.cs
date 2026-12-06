@@ -222,8 +222,7 @@ namespace Fluorine
             }
 
             TriggerReactions();
-            if (watch != null)
-                watch.TriggerReactions();
+            watch?.TriggerReactions();
             return true;
         }
 

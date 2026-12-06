@@ -57,8 +57,7 @@ namespace Fluorine
             finally
             {
                 Reactive.UnhandledException -= h;
-                if (continued != null)
-                    continued.Shutdown();
+                continued?.Shutdown();
             }
         }
 
@@ -521,8 +520,7 @@ namespace Fluorine
                 finally
                 {
                     Reactive.UnhandledException -= h;
-                    if (scheduler != null)
-                        scheduler.Shutdown();
+                    scheduler?.Shutdown();
                 }
             }
             catch (Exception ex)

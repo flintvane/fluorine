@@ -356,10 +356,8 @@ namespace Fluorine
                 ValueWatch valueWatch;
                 lock (SyncRoot)
                     TryGetWatches(item.Key, out presence, out valueWatch);
-                if (presence != null)
-                    presence.TriggerReactions();
-                if (valueWatch != null)
-                    valueWatch.TriggerReactions();
+                presence?.TriggerReactions();
+                valueWatch?.TriggerReactions();
             }
         }
 

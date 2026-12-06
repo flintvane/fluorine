@@ -171,8 +171,7 @@ namespace Fluorine
             onDisposed = (_, _) =>
             {
                 Action();
-                if (reaction != null)
-                    reaction.Dispose();
+                reaction?.Dispose();
             };
             box.TextChanged += onChanged;
             box.Disposed += onDisposed;
@@ -312,8 +311,7 @@ namespace Fluorine
             onDisposed = (_, _) =>
             {
                 Action();
-                if (reaction != null)
-                    reaction.Dispose();
+                reaction?.Dispose();
             };
             control.Disposed += onDisposed;
             Track(Action);

@@ -483,8 +483,7 @@ namespace Fluorine
             }
 
             TriggerReactions();
-            if (watch != null)
-                watch.TriggerReactions();
+            watch?.TriggerReactions();
             if (removedChanged && removedPresence != null)
                 removedPresence.TriggerReactions();
             if (addedChanged && addedPresence != null)

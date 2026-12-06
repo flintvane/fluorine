@@ -139,8 +139,7 @@ namespace Fluorine
                 }
 
                 TriggerReactions();
-                if (membership != null)
-                    membership.TriggerReactions();
+                membership?.TriggerReactions();
                 return true;
             }
         }
@@ -169,8 +168,7 @@ namespace Fluorine
                 }
 
                 TriggerReactions();
-                if (membership != null)
-                    membership.TriggerReactions();
+                membership?.TriggerReactions();
                 return true;
             }
         }
@@ -194,8 +192,7 @@ namespace Fluorine
                 lock (SyncRoot)
                     TryGetMembership(item, out membership);
 
-                if (membership != null)
-                    membership.TriggerReactions();
+                membership?.TriggerReactions();
             }
         }
 

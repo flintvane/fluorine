@@ -1238,8 +1238,7 @@ namespace Fluorine
             finally
             {
                 release.Set();
-                if (worker != null)
-                    worker.Join(Harness.TimeoutMs);
+                worker?.Join(Harness.TimeoutMs);
             }
         }
 

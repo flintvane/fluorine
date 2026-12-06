@@ -78,8 +78,7 @@ namespace Fluorine
 
         public void Dispose()
         {
-            if (Scheduler != null)
-                Scheduler.Shutdown();
+            Scheduler?.Shutdown();
         }
     }
 
@@ -459,8 +458,7 @@ namespace Fluorine
             {
                 started.Set();
                 scheduler.Shutdown();
-                if (returned != null)
-                    returned.Set();
+                returned?.Set();
             })
             {
                 IsBackground = true
@@ -702,8 +700,7 @@ namespace Fluorine
         {
             try
             {
-                if (Scheduler != null)
-                    Scheduler.Shutdown();
+                Scheduler?.Shutdown();
             }
             catch (Exception)
             {
@@ -716,8 +713,8 @@ namespace Fluorine
             catch (Exception)
             {
             }
-            if (Thread != null)
-                Thread.Join(Harness.TimeoutMs);
+
+            Thread?.Join(Harness.TimeoutMs);
         }
     }
 
