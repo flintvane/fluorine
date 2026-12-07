@@ -154,7 +154,7 @@ namespace Fluorine
             using var host = new ThreadHost();
             var dest = new Register<int>(5);
             var reactor = host.NewReactor();
-            var first = reactor.Computed(dest, (Func<int>)null);
+            var first = reactor.Computed(dest, null);
             Assert.NotNull(first);
             WaitUntil.True(() => dest.Value == 0, "default");
             first.Dispose();
@@ -431,19 +431,12 @@ namespace Fluorine
             }
         }
 
-        sealed class ThrowingBox : IDisposable
+        sealed class ThrowingBox(Exception thrown) : IDisposable
         {
-            readonly Exception _thrown;
-
-            public ThrowingBox(Exception thrown)
-            {
-                _thrown = thrown;
-            }
-
             public void Dispose()
             {
-                if (_thrown != null)
-                    throw _thrown;
+                if (thrown != null)
+                    throw thrown;
             }
         }
 

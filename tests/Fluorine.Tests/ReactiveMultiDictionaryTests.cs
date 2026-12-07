@@ -1028,7 +1028,7 @@ namespace Fluorine
                 Step(() => multi.Remove("a", 1), 2, 2);
                 Step(() => multi.Remove("b"), 2, 3);
                 Step(() => multi.Add("a", 1), 3, 3);
-                Step(() => multi.Clear(), 4, 3);
+                Step(multi.Clear, 4, 3);
             }
             finally
             {
@@ -1149,8 +1149,8 @@ namespace Fluorine
                 Step(() => multi.Remove("a", 9), 3);
                 Step(() => multi.Remove("z"), 3);
                 Step(() => multi.Remove("a", 1), 4);
-                Step(() => multi.Clear(), 5);
-                Step(() => multi.Clear(), 5);
+                Step(multi.Clear, 5);
+                Step(multi.Clear, 5);
                 Step(() => multi.Set(new[] { P("a", 1) }), 6);
                 Step(() => multi.Set(new[] { P("a", 1) }), 6);
             }
@@ -1248,9 +1248,9 @@ namespace Fluorine
             Assert.Throws<ArgumentNullException>(() =>
                 new ReactiveMultiDictionary<string, int>(new[] { P("x", 1), P((string)null, 1) }));
             Assert.Throws<ArgumentNullException>(() => multi.Set(new[] { P("x", 1), P((string)null, 1) }));
-            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Added((string)null, 1) }));
-            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Removed((string)null, 1) }));
-            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Added("x", 1), Added((string)null, 1) }));
+            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Added(null, 1) }));
+            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Removed(null, 1) }));
+            Assert.Throws<ArgumentNullException>(() => multi.Apply(new[] { Added("x", 1), Added(null, 1) }));
 
             Assert.Same(before, multi.Entries);
             Assert.Equal(new[] { "a:1", "a:2", "b:3" }, Pairs(multi));
@@ -1304,7 +1304,7 @@ namespace Fluorine
             var multi = New(sorted, Start);
             var before = multi.Entries;
             Assert.Throws<ArgumentNullException>(() =>
-                new ReactiveMultiDictionary<string, int>((IEnumerable<KeyValuePair<string, int>>)null, keysSorted: sorted, valuesSorted: sorted));
+                new ReactiveMultiDictionary<string, int>(null, keysSorted: sorted, valuesSorted: sorted));
             Assert.Throws<ArgumentNullException>(() => multi.Set(null));
             Assert.Throws<ArgumentNullException>(() => multi.Apply(null));
             Assert.Same(before, multi.Entries);
@@ -1565,14 +1565,9 @@ namespace Fluorine
             public int N;
         }
 
-        sealed class Id : IComparable<Id>
+        sealed class Id(int value) : IComparable<Id>
         {
-            public readonly int Value;
-
-            public Id(int value)
-            {
-                Value = value;
-            }
+            public readonly int Value = value;
 
             public int CompareTo(Id other) => Value.CompareTo(other.Value);
 

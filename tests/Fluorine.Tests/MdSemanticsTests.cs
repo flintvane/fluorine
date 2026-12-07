@@ -118,7 +118,7 @@ namespace Fluorine
                 scheduler.Pump();
                 var platform = new InvalidOperationException("schedule");
                 scheduler.Bomb = platform;
-                Assert.Same(platform, Assert.Throws<InvalidOperationException>(() => triggered.Trigger()));
+                Assert.Same(platform, Assert.Throws<InvalidOperationException>(triggered.Trigger));
                 Assert.Same(platform, Assert.Throws<InvalidOperationException>(() => { reg.Value = 1; }));
                 Assert.Same(platform, Assert.Throws<InvalidOperationException>(() => scheduler.Queue(() => { })));
                 Assert.Null(logged);
@@ -146,8 +146,8 @@ namespace Fluorine
             reactor.Dispose();
             s.Shutdown();
 
-            Assert.Null(Record.Exception(() => reaction.Trigger()));
-            Assert.Null(Record.Exception(() => reg.TriggerReactions()));
+            Assert.Null(Record.Exception(reaction.Trigger));
+            Assert.Null(Record.Exception(reg.TriggerReactions));
             Assert.Null(Record.Exception(() => { reg.Value = 2; }));
             Assert.Null(Record.Exception(() => reactor.Queue((Action)null)));
             Assert.Null(Record.Exception(() => reactor.Queue(() => { })));
@@ -170,7 +170,7 @@ namespace Fluorine
             s.Shutdown();
             log.Clear();
             int actions = 0;
-            Assert.Null(Record.Exception(() => reaction.Trigger()));
+            Assert.Null(Record.Exception(reaction.Trigger));
             Assert.Null(Record.Exception(() => s.Queue(() => actions++)));
             Assert.Null(Record.Exception(() => reactor.Queue(() => actions++)));
             Assert.Equal(0, log.Count);
@@ -555,14 +555,11 @@ namespace Fluorine
             var r1 = reactor.Add(() =>
             {
                 Interlocked.Increment(ref r1Runs);
-                if (created == null)
+                created ??= reactor.Add(() =>
                 {
-                    created = reactor.Add(() =>
-                    {
-                        var unused = reg.Value;
-                        Interlocked.Increment(ref r2Runs);
-                    });
-                }
+                    var unused = reg.Value;
+                    Interlocked.Increment(ref r2Runs);
+                });
             });
             Harness.Barrier2(s);
             Assert.True(Volatile.Read(ref r2Runs) >= 1);
@@ -584,14 +581,11 @@ namespace Fluorine
             {
                 var unused = reg2.Value;
                 Interlocked.Increment(ref a);
-                if (child == null)
+                child ??= owner.Add(() =>
                 {
-                    child = owner.Add(() =>
-                    {
-                        var ignored = reg2.Value;
-                        Interlocked.Increment(ref b);
-                    });
-                }
+                    var ignored = reg2.Value;
+                    Interlocked.Increment(ref b);
+                });
             });
             Harness.Barrier2(other);
             Assert.True(Volatile.Read(ref a) >= 1);
@@ -783,7 +777,7 @@ namespace Fluorine
         {
             using var log = new Log();
             var s = Harness.Create();
-            var reaction = new Reactor(s).Add(() => { throw new InvalidOperationException("again"); });
+            var reaction = new Reactor(s).Add(() => throw new InvalidOperationException("again"));
             Harness.Barrier(s);
             log.Clear();
             for (int i = 0; i < 10; i++)
@@ -921,7 +915,7 @@ namespace Fluorine
             using var host = new ThreadHost();
             var order = "";
             var go = new ManualResetEventSlim(false);
-            host.Scheduler.Queue(() => go.Wait());
+            host.Scheduler.Queue(go.Wait);
             host.Scheduler.Queue(() => order += "a");
             host.Scheduler.Queue(() => order += "b");
             go.Set();
@@ -1101,7 +1095,7 @@ namespace Fluorine
             using var log = new Log();
             var s = Harness.Create();
             var reactor = new Reactor(s);
-            Assert.Null(Record.Exception(() => Reaction.Pause((Action)null)));
+            Assert.Null(Record.Exception(() => Reaction.Pause(null)));
             Assert.Null(Record.Exception(() => reactor.Queue((Action)null)));
             Assert.Null(Record.Exception(() => s.Queue((Action)null)));
             Harness.Barrier(s);
@@ -1300,7 +1294,7 @@ namespace Fluorine
             try
             {
                 using var host = new ThreadHost();
-                host.NewReactor().Add(() => { throw new InvalidOperationException(); });
+                host.NewReactor().Add(() => throw new InvalidOperationException());
                 WaitUntil.True(() => seen != null, "logged");
             }
             finally

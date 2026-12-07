@@ -245,7 +245,7 @@ namespace Fluorine
                 reg.Value = 2;
                 scheduler.Pump();
                 Assert.Equal(2, counter.N);
-                Assert.Null(reactor.Add(() => counter.Hit()));
+                Assert.Null(reactor.Add(counter.Hit));
                 scheduler.Pump();
                 Assert.Equal(2, counter.N);
                 reactor.Dispose();
@@ -265,8 +265,8 @@ namespace Fluorine
             foreach (var keepAlive in new[] { false, true })
             {
                 var reactor = new Reactor(scheduler, keepAlive);
-                Assert.Null(reactor.Add(() => counter.Hit()));
-                reactor.Queue(() => counter.Hit());
+                Assert.Null(reactor.Add(counter.Hit));
+                reactor.Queue(counter.Hit);
                 scheduler.Pump();
                 reactor.Dispose();
             }
@@ -331,7 +331,7 @@ namespace Fluorine
             Harness.Barrier(s);
             Assert.Equal(n1Before, n1);
             Assert.True(n2 > n2Before, "r2 did not run");
-            var disposeEx = Record.Exception(() => reactor.Dispose());
+            var disposeEx = Record.Exception(reactor.Dispose);
             Assert.Null(disposeEx);
             int n2AfterDispose = n2;
             reg.Value = 2;
@@ -347,7 +347,7 @@ namespace Fluorine
             var reaction = new Reactor(s).Add(null);
             Harness.Barrier(s);
             Assert.NotNull(reaction);
-            var ex = Record.Exception(() => reaction.Trigger());
+            var ex = Record.Exception(reaction.Trigger);
             Harness.Barrier(s);
             Assert.Null(ex);
             Assert.Equal(0, log.Count);
@@ -394,7 +394,7 @@ namespace Fluorine
             reaction.Dispose();
             Harness.Barrier(s);
             int before = runs;
-            var ex = Record.Exception(() => reaction.Trigger());
+            var ex = Record.Exception(reaction.Trigger);
             Harness.Barrier(s);
             Assert.Null(ex);
             Assert.Equal(before, runs);
@@ -789,7 +789,7 @@ namespace Fluorine
                 runs++;
                 try
                 {
-                    Reaction.Pause(() => { throw new InvalidOperationException("x"); });
+                    Reaction.Pause(() => throw new InvalidOperationException("x"));
                 }
                 catch (InvalidOperationException)
                 {

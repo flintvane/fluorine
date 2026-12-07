@@ -48,7 +48,7 @@ namespace Fluorine
             ThreadScheduler continued = null;
             try
             {
-                continued = ThreadScheduler.CreateNew("init-throws", () => { throw failure; });
+                continued = ThreadScheduler.CreateNew("init-throws", () => throw failure);
                 Assert.True(sawFailure);
                 var ran = 0;
                 continued.Queue(() => Interlocked.Increment(ref ran));
@@ -231,7 +231,7 @@ namespace Fluorine
             Thread owner = null;
             var s = ThreadScheduler.CreateNew("owner", () => owner = Thread.CurrentThread);
             var entered = new ManualResetEventSlim(false);
-            s.Queue(() => entered.Set());
+            s.Queue(entered.Set);
             WaitUntil.Event(entered, "queued");
             s.Shutdown();
             WaitUntil.True(() => !owner.IsAlive, "thread ended");
@@ -511,7 +511,7 @@ namespace Fluorine
                 DispatcherScheduler scheduler = null;
                 try
                 {
-                    scheduler = DispatcherScheduler.CreateNew("init-throws", () => { throw failure; });
+                    scheduler = DispatcherScheduler.CreateNew("init-throws", () => throw failure);
                     Assert.True(sawFailure);
                     var ran = 0;
                     scheduler.Queue(() => Interlocked.Increment(ref ran));
@@ -714,7 +714,7 @@ namespace Fluorine
             Reactive.UnhandledException += h;
             try
             {
-                Assert.Throws<ReactiveException>(() => WinFormsScheduler.AttachToCurrent());
+                Assert.Throws<ReactiveException>(WinFormsScheduler.AttachToCurrent);
                 Assert.Null(seen); // usage error: thrown, not logged (cs7.2)
             }
             finally
@@ -872,7 +872,7 @@ namespace Fluorine
             try
             {
                 using var host = new ThreadHost();
-                host.NewReactor().Add(() => { throw new InvalidOperationException("rx"); });
+                host.NewReactor().Add(() => throw new InvalidOperationException("rx"));
                 WaitUntil.True(() => seen != null, "logged");
                 Assert.IsType<InvalidOperationException>(seen); // user exception, unwrapped (cs7.2)
             }
@@ -893,7 +893,7 @@ namespace Fluorine
             try
             {
                 using var host = new ThreadHost();
-                host.NewReactor().Add(() => { throw new InvalidOperationException("console"); });
+                host.NewReactor().Add(() => throw new InvalidOperationException("console"));
                 var ran = false;
                 host.OnScheduler(() => ran = true);
                 Assert.True(ran);
@@ -910,12 +910,12 @@ namespace Fluorine
         public void Rule_7_1_03_ThrowingHandlerWarnsOnConsoleLoopContinues()
         {
             var s = Harness.Create();
-            Action<Exception> handler = exception => { throw new ApplicationException("handler-h"); };
+            Action<Exception> handler = exception => throw new ApplicationException("handler-h");
             Reactive.UnhandledException += handler;
             try
             {
                 using var console = new ConsoleCapture();
-                new Reactor(s).Add(() => { throw new InvalidOperationException("boom-x"); });
+                new Reactor(s).Add(() => throw new InvalidOperationException("boom-x"));
                 Harness.Barrier(s);
                 bool continued = false;
                 s.Queue(() => continued = true);
@@ -949,7 +949,7 @@ namespace Fluorine
             Reactive.UnhandledException += b;
             try
             {
-                new Reactor(s).Add(() => { throw new InvalidOperationException("one"); });
+                new Reactor(s).Add(() => throw new InvalidOperationException("one"));
                 Harness.Barrier(s);
                 Assert.Equal(1, first);
                 Assert.Equal(1, second);
@@ -964,8 +964,8 @@ namespace Fluorine
         [Fact(DisplayName = "cs7.3-01 Only errors without a caller logged")]
         public void Rule_7_3_01_OnlyUserErrorsWithoutCallerLogged()
         {
-            LoggedOnceUnwrapped(s => new Reactor(s).Add(() => { throw new InvalidOperationException("reaction"); }));
-            LoggedOnceUnwrapped(s => s.Queue(() => { throw new InvalidOperationException("action"); }));
+            LoggedOnceUnwrapped(s => new Reactor(s).Add(() => throw new InvalidOperationException("reaction")));
+            LoggedOnceUnwrapped(s => s.Queue(() => throw new InvalidOperationException("action")));
             CreateNewInitialLoggedOnce();
             UsageSilent(() =>
             {
@@ -1136,7 +1136,7 @@ namespace Fluorine
         {
             using var log = new Log();
             var x = new InvalidOperationException("initial");
-            var s = ThreadScheduler.CreateNew("cs7.3-initial", () => { throw x; });
+            var s = ThreadScheduler.CreateNew("cs7.3-initial", () => throw x);
             Assert.Equal(1, log.Count);
             Assert.Same(x, log.Snapshot()[0]);
             s.Shutdown();

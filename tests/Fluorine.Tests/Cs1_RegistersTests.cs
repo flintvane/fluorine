@@ -42,7 +42,7 @@ namespace Fluorine
                 Interlocked.Increment(ref n);
                 if (n == 1)
                 {
-                    Reaction.Pause(() => reg.RecordRead());
+                    Reaction.Pause(reg.RecordRead);
                     return;
                 }
                 reg.RecordRead();
@@ -114,7 +114,7 @@ namespace Fluorine
                 Interlocked.Increment(ref n);
             });
             WaitUntil.True(() => n == 1, "first");
-            var worker = new Thread(() => reg.TriggerReactions());
+            var worker = new Thread(reg.TriggerReactions);
             worker.Start();
             worker.Join();
             WaitUntil.True(() => n == 2, "from worker");

@@ -24,7 +24,7 @@ namespace Fluorine
     /// It has only <see cref="FormsReactor()"/> and <see cref="FormsReactor(Scheduler)"/>, so the scheduler keeps
     /// it alive until it is disposed or the scheduler shuts down.
     /// <see cref="BindText(Control, Func{string})"/> on a <c>Control</c> is one way, for a label.
-    /// <see cref="BindText(TextBoxBase, Func{string}, Action{string})"/> on a text box with a write function is two way.
+    /// <see cref="BindText(TextBoxBase, Func{string}, Action{string})"/> on a text box with a write function is two-way.
     /// <see cref="BindVisible"/> and <see cref="BindEnabled"/> only set the control: the control getters report the
     /// parents as well, so reading them back would replace the model's desired value with the effective one.</para>
     /// <para>The read function runs while the reaction records, so the binding depends on the registers it reads. The
@@ -63,10 +63,15 @@ namespace Fluorine
         /// <remarks>Call it on the UI thread after <see cref="WinFormsScheduler.AttachToCurrent"/>.
         /// See semantics-cs.md 2.2.</remarks>
         /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
-        public FormsReactor()
+        public FormsReactor() : base(true)
         {
         }
 
+        /// <inheritdoc />
+        public FormsReactor(bool keepAlive): base(keepAlive)
+        {
+        }
+        
         /// <summary>
         /// Creates a reactor for one screen whose bindings run on <paramref name="scheduler"/>.
         /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.

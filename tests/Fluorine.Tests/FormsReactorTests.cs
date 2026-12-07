@@ -74,8 +74,8 @@ namespace Fluorine
                 var label = new Label();
                 try
                 {
-                    Assert.Throws<ArgumentNullException>(() => forms.BindText(label, (Func<string>)null));
-                    Assert.Throws<ArgumentNullException>(() => forms.BindText((Control)null, () => "a"));
+                    Assert.Throws<ArgumentNullException>(() => forms.BindText(label, null));
+                    Assert.Throws<ArgumentNullException>(() => forms.BindText(null, () => "a"));
                     Assert.Throws<ArgumentNullException>(() => forms.BindText(box, null, value => { }));
                     Assert.Throws<ArgumentNullException>(() => forms.BindText(box, () => "a", null));
                     Assert.Throws<ArgumentNullException>(() => forms.BindText(box, () => 1, value => { }, null));
@@ -359,7 +359,7 @@ namespace Fluorine
         {
             if (forms == null)
                 return;
-            host.OnScheduler(() => forms.Dispose());
+            host.OnScheduler(forms.Dispose);
         }
 
         static void RoundTrip<T>(TextConverter<T> converter, T value, string text)

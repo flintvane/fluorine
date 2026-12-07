@@ -1109,62 +1109,34 @@ namespace Fluorine
             }
         }
 
-        sealed class Simple : AutoNotify
+        sealed class Simple(Register<int> reg) : AutoNotify
         {
-            public readonly Register<int> Reg;
-
-            public Simple(Register<int> reg)
-            {
-                Reg = reg;
-            }
+            public readonly Register<int> Reg = reg;
 
             [AutoNotify]
             public int X { get { return Reg.Value; } }
         }
 
-        class MarkedBase : AutoNotify
+        class MarkedBase(Register<int> reg) : AutoNotify
         {
-            public readonly Register<int> Reg;
-
-            public MarkedBase(Register<int> reg)
-            {
-                Reg = reg;
-            }
+            public readonly Register<int> Reg = reg;
 
             [AutoNotify]
             public virtual int X { get { return Reg.Value; } }
         }
 
-        sealed class DerivedEmpty : MarkedBase
-        {
-            public DerivedEmpty(Register<int> reg)
-                : base(reg)
-            {
-            }
-        }
+        sealed class DerivedEmpty(Register<int> reg) : MarkedBase(reg);
 
-        sealed class NewUnmarked : MarkedBase
+        sealed class NewUnmarked(Register<int> a, Register<int> b) : MarkedBase(a)
         {
-            public readonly Register<int> B;
-
-            public NewUnmarked(Register<int> a, Register<int> b)
-                : base(a)
-            {
-                B = b;
-            }
+            public readonly Register<int> B = b;
 
             public new int X { get { return B.Value; } }
         }
 
-        sealed class NewMarked : MarkedBase
+        sealed class NewMarked(Register<int> a, Register<int> b) : MarkedBase(a)
         {
-            public readonly Register<int> B;
-
-            public NewMarked(Register<int> a, Register<int> b)
-                : base(a)
-            {
-                B = b;
-            }
+            public readonly Register<int> B = b;
 
             [AutoNotify]
             public new int X { get { return B.Value; } }

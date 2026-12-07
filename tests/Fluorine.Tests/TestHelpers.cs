@@ -842,10 +842,8 @@ namespace Fluorine
                         total++;
                 }
             }
-            if (set)
-                Assert.Equal(total, sc.Count);
-            else
-                Assert.Equal(total, dc.Count);
+
+            Assert.Equal(total, set ? sc.Count : dc.Count);
         }
 
         protected static void AssertAtomicClear(bool set)
@@ -1044,14 +1042,9 @@ namespace Fluorine
             Assert.Equal(right, left);
         }
 
-        public sealed class K
+        public sealed class K(int id)
         {
-            public readonly int Id;
-
-            public K(int id)
-            {
-                Id = id;
-            }
+            public readonly int Id = id;
 
             public override bool Equals(object obj)
             {
@@ -1065,18 +1058,11 @@ namespace Fluorine
             }
         }
 
-        protected sealed class AccBoom
+        protected sealed class AccBoom(Exception thrown)
         {
-            readonly Exception _thrown;
-
-            public AccBoom(Exception thrown)
-            {
-                _thrown = thrown;
-            }
-
             public override bool Equals(object obj)
             {
-                throw _thrown;
+                throw thrown;
             }
 
             public override int GetHashCode()
@@ -1085,20 +1071,12 @@ namespace Fluorine
             }
         }
 
-        protected struct Big
+        protected struct Big(long value)
         {
-            public long A;
-            public long B;
-            public long C;
-            public long D;
-
-            public Big(long value)
-            {
-                A = value;
-                B = value;
-                C = value;
-                D = value;
-            }
+            public long A = value;
+            public long B = value;
+            public long C = value;
+            public long D = value;
         }
     }
 

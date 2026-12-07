@@ -35,7 +35,7 @@ namespace Fluorine
             Assert.Equal([1, 1, 2], list.ToArray());
             Assert.True(list.Contains(1));
             Assert.Equal(0, list.IndexOf(1));
-            Assert.Throws<ArgumentNullException>(() => new ReactiveList<int>((int[])null));
+            Assert.Throws<ArgumentNullException>(() => new ReactiveList<int>(null));
             var empty = new ReactiveList<string>(new string[0]);
             Assert.Equal(0, empty.Count);
             Assert.True(empty.Contains(null) == false);

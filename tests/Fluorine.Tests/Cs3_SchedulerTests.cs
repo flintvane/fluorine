@@ -2,8 +2,6 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Collections.Generic;
 using System.Threading;
-using System.Windows.Documents;
-using System.Windows.Forms;
 using Xunit;
 
 namespace Fluorine
@@ -167,7 +165,7 @@ namespace Fluorine
             using var log = new Log();
             var s = Harness.Create();
             var x = new InvalidOperationException("action-x");
-            s.Queue(() => { throw x; });
+            s.Queue(() => throw x);
             bool b = false;
             s.Queue(() => b = true);
             Harness.Barrier(s);
@@ -823,7 +821,7 @@ namespace Fluorine
 
             scheduler.Shutdown();
             Assert.Equal(1, counter.N);
-            Assert.Null(reactor.Add(() => counter.Hit()));
+            Assert.Null(reactor.Add(counter.Hit));
             reg.Value = 1;
             scheduler.Pump();
             Assert.Equal(1, counter.N);
@@ -856,7 +854,7 @@ namespace Fluorine
                 scheduler.Shutdown();
                 GcHelper.Collect();
                 Assert.False(kept.IsAlive);
-                Assert.Null(owned.Add(() => counter.Hit()));
+                Assert.Null(owned.Add(counter.Hit));
                 external.Value = 1;
                 scheduler.Pump();
                 Assert.Equal(2, counter.N);

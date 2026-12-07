@@ -802,7 +802,7 @@ namespace Fluorine
                     pictures.Add((entries.Count, v1, v2, v3, v4));
                 });
                 scheduler.Pump();
-                Assert.Equal([(2, "a", "b", (string)null, (string)null)], pictures);
+                Assert.Equal([(2, "a", "b", null, null)], pictures);
                 var before = map.Entries;
 
                 Assert.True(map.Apply([DAdded(k3, "c"), DRemoved<K, string>(k1), DAdded(k4, "d"), DUpdated(k2, "z")]));

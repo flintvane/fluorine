@@ -22,7 +22,7 @@ namespace Fluorine
             Assert.Equal("a", queue.Pop());
             Assert.Null(queue.Pop());
             Assert.Equal("a", queue.Pop());
-            var empty = Assert.Throws<InvalidOperationException>(() => queue.Pop());
+            var empty = Assert.Throws<InvalidOperationException>(queue.Pop);
             Assert.Equal("The queue is empty.", empty.Message);
 
             string missing = "sentinel";
@@ -55,7 +55,7 @@ namespace Fluorine
 
             var empty = new ReactiveQueue<int>(new int[0]);
             Assert.False(empty.TryPop(out _));
-            Assert.Throws<ArgumentNullException>(() => new ReactiveQueue<int>((int[])null));
+            Assert.Throws<ArgumentNullException>(() => new ReactiveQueue<int>(null));
         }
 
         [Fact]
@@ -456,58 +456,56 @@ namespace Fluorine
         [Fact(DisplayName = "cs12.37-03 Threaded producers: none lost, in order")]
         public void AReactionKeepsUpWithProducersOnOtherThreads()
         {
-            using (var host = new ThreadHost())
+            using var host = new ThreadHost();
+            const int producers = 4;
+            const int each = 200;
+            var total = producers * each;
+            var queue = new ReactiveQueue<int>();
+            var got = new List<int>();
+            var done = new ManualResetEventSlim(false);
+            host.NewReactor().Add(() =>
             {
-                const int producers = 4;
-                const int each = 200;
-                var total = producers * each;
-                var queue = new ReactiveQueue<int>();
-                var got = new List<int>();
-                var done = new ManualResetEventSlim(false);
-                host.NewReactor().Add(() =>
+                while (queue.TryPop(out var item))
                 {
-                    while (queue.TryPop(out var item))
+                    got.Add(item);
+                    if (got.Count == total)
+                        done.Set();
+                }
+            });
+
+            var threads = new Thread[producers];
+            var error = new Exception[1];
+            for (var p = 0; p < producers; p++)
+            {
+                var id = p;
+                threads[p] = new Thread(() =>
+                {
+                    try
                     {
-                        got.Add(item);
-                        if (got.Count == total)
-                            done.Set();
+                        var start = id * each;
+                        for (var i = 0; i < each; i++)
+                            queue.Push(start + i);
+                    }
+                    catch (Exception ex)
+                    {
+                        Interlocked.CompareExchange(ref error[0], ex, null);
                     }
                 });
+                threads[p].Start();
+            }
 
-                var threads = new Thread[producers];
-                var error = new Exception[1];
-                for (var p = 0; p < producers; p++)
-                {
-                    var id = p;
-                    threads[p] = new Thread(() =>
-                    {
-                        try
-                        {
-                            var start = id * each;
-                            for (var i = 0; i < each; i++)
-                                queue.Push(start + i);
-                        }
-                        catch (Exception ex)
-                        {
-                            Interlocked.CompareExchange(ref error[0], ex, null);
-                        }
-                    });
-                    threads[p].Start();
-                }
+            foreach (var thread in threads)
+                thread.Join();
+            if (error[0] != null)
+                throw new Exception("Producer failed.", error[0]);
+            WaitUntil.Event(done, "queue consumer");
 
-                foreach (var thread in threads)
-                    thread.Join();
-                if (error[0] != null)
-                    throw new Exception("Producer failed.", error[0]);
-                WaitUntil.Event(done, "queue consumer");
-
-                Assert.Equal(total, got.Count);
-                Assert.Equal(total, got.Distinct().Count());
-                for (var p = 0; p < producers; p++)
-                {
-                    var slice = got.Where(item => item / each == p).ToArray();
-                    Assert.Equal(Enumerable.Range(p * each, each), slice);
-                }
+            Assert.Equal(total, got.Count);
+            Assert.Equal(total, got.Distinct().Count());
+            for (var p = 0; p < producers; p++)
+            {
+                var slice = got.Where(item => item / each == p).ToArray();
+                Assert.Equal(Enumerable.Range(p * each, each), slice);
             }
         }
 
@@ -568,20 +566,12 @@ namespace Fluorine
             }
         }
 
-        struct Box
+        struct Box(long value)
         {
-            public Box(long value)
-            {
-                A = value;
-                B = value;
-                C = value;
-                D = value;
-            }
-
-            public long A;
-            public long B;
-            public long C;
-            public long D;
+            public long A = value;
+            public long B = value;
+            public long C = value;
+            public long D = value;
         }
 
         sealed class Same

@@ -14,7 +14,7 @@ namespace Fluorine
             Assert.Equal(3, array.Count);
             Assert.Equal([null, null, null], array.ToArray());
             Assert.Throws<ArgumentOutOfRangeException>(() => new ReactiveArray<int>(-1));
-            Assert.Throws<ArgumentNullException>(() => new ReactiveArray<int>((int[])null));
+            Assert.Throws<ArgumentNullException>(() => new ReactiveArray<int>(null));
         }
 
         [Fact]

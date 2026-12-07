@@ -10,7 +10,7 @@ namespace Fluorine
         public void Rule_12_23_05_CreateBoolPicksHashedOrSorted()
         {
             var sorted = ReactiveDictionary<int, string>.Create(true);
-            var hashed = ReactiveDictionary<int, string>.Create(false);
+            var hashed = ReactiveDictionary<int, string>.Create();
             var hashedDefault = ReactiveDictionary<int, string>.Create();
 
             Assert.IsType<ReactiveSortedDictionary<int, string>>(sorted);
