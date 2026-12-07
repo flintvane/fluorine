@@ -37,10 +37,12 @@ namespace Fluorine
     /// });
     /// </code>
     /// </example>
-    public sealed class BlazorScheduler : Scheduler, IDisposable
+    public class BlazorScheduler : Scheduler, IDisposable
     {
         readonly Queue<Action> _queue = new();
         SynchronizationContext _context;
+        // Set instead of _context when the loop is not a synchronisation context (WasmScheduler).
+        Action<Action> _post;
         int _attached;
         int _pumpPosted;
         int _draining;
@@ -171,7 +173,7 @@ namespace Fluorine
         {
             if (action == null)
                 return;
-            if (_context == null)
+            if (_context == null && _post == null)
                 throw new ReactiveException(
                     "BlazorScheduler is not attached. Call EnsureAttached on the renderer synchronization context.");
 
@@ -197,7 +199,7 @@ namespace Fluorine
         /// </summary>
         protected override void OnShutdownRequested()
         {
-            if (_context == null)
+            if (_context == null && _post == null)
             {
                 CompleteShutdown();
                 return;
@@ -216,7 +218,7 @@ namespace Fluorine
                 return;
             try
             {
-                _context.Post(_ => Pump(), null);
+                PostToLoop(Pump);
             }
             catch
             {
@@ -258,6 +260,30 @@ namespace Fluorine
             }
         }
 
+        /// <summary>
+        /// Attaches to a loop that is not a <see cref="SynchronizationContext"/>, such as the browser event loop
+        /// on single-threaded WebAssembly. Marks this scheduler attached.
+        /// </summary>
+        /// <param name="post">Posts one callback to that loop. It must return at once and never run the callback inline.</param>
+        protected void AttachToLoop(Action<Action> post)
+        {
+            if (post == null)
+                throw new ArgumentNullException(nameof(post));
+            _post = post;
+            _attached = 1;
+        }
+
+        // Posts one callback to the attached loop: the synchronisation context, or the loop a derived
+        // scheduler attached with AttachToLoop.
+        void PostToLoop(Action callback)
+        {
+            var post = _post;
+            if (post != null)
+                post(callback);
+            else
+                _context.Post(_ => callback(), null);
+        }
+
         void Attach(SynchronizationContext context)
         {
             // Install or announce before publishing the context. A failure leaves the scheduler
@@ -274,7 +300,7 @@ namespace Fluorine
         {
             try
             {
-                _context.Post(_ => Pump(), null);
+                PostToLoop(Pump);
             }
             catch
             {

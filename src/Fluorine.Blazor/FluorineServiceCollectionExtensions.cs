@@ -9,7 +9,8 @@ namespace Fluorine
     public static class FluorineServiceCollectionExtensions
     {
         /// <summary>
-        /// Adds a scoped <see cref="BlazorScheduler"/>.
+        /// Adds a scoped <see cref="BlazorScheduler"/>: a <see cref="WasmScheduler"/> in the browser
+        /// (single-threaded WebAssembly), otherwise a <see cref="BlazorScheduler"/>.
         /// </summary>
         /// <remarks>
         /// <para>Scoped matches both interactive hosts. On Interactive Server a scope is one circuit, so each
@@ -31,7 +32,12 @@ namespace Fluorine
         {
             if (services == null)
                 throw new ArgumentNullException(nameof(services));
-            services.AddScoped<BlazorScheduler>();
+            // Single-threaded WebAssembly has no synchronisation context. WasmScheduler is bound to the
+            // browser thread and posts through the thread pool instead.
+            if (OperatingSystem.IsBrowser())
+                services.AddScoped<BlazorScheduler, WasmScheduler>();
+            else
+                services.AddScoped<BlazorScheduler>();
             return services;
         }
     }
