@@ -31,6 +31,12 @@ namespace Fluorine
     {
         [ThreadStatic] static Scheduler _tCurrent;
 
+        // A host whose loop is not one OS thread (a Blazor circuit) pushes itself
+        // here for the duration of a turn. AsyncLocal flows across await and does
+        // not stick to a thread-pool thread after the turn. Thread-static Current
+        // stays the rule for every scheduler that owns a thread.
+        static readonly AsyncLocal<Scheduler> _tAmbient = new();
+
         [ThreadStatic] static Type _tClaimType;
 
         [ThreadStatic] static int _tDrainDepth;
@@ -66,13 +72,27 @@ namespace Fluorine
         /// and <see cref="Current"/> and <see cref="ForThread"/> find it. See semantics-cs.md 3.6, 3.9 and 3.13.
         /// </remarks>
         /// <exception cref="ReactiveException">The calling thread already has a scheduler.</exception>
-        protected Scheduler(): this(true)
+        protected Scheduler() : this(true)
         {
         }
 
-        internal Scheduler(bool announceImmediately)
+        /// <summary>
+        /// Creates the scheduler. Pass false when this loop is not pinned to the calling thread.
+        /// </summary>
+        /// <remarks>
+        /// <para>Pass true, or use <see cref="Scheduler()"/>, for a loop that owns the calling thread.
+        /// The scheduler is installed there and announced to <see cref="Reactive"/>.</para>
+        /// <para>Pass false for a loop that hops threads, such as a Blazor circuit. Nothing is installed
+        /// and nothing is announced. Call <see cref="Announce"/> so <see cref="Reactive.Shutdown"/> can find
+        /// it, and <see cref="PushAmbient"/> around each turn so <see cref="Current"/> returns it while that
+        /// turn runs. See semantics-cs.md 3.6.</para>
+        /// </remarks>
+        /// <param name="bindToCallingThread">True to install on and announce from the calling thread.</param>
+        /// <exception cref="ReactiveException">The calling thread already has a scheduler, when
+        /// <paramref name="bindToCallingThread"/> is true.</exception>
+        protected Scheduler(bool bindToCallingThread)
         {
-            if (announceImmediately)
+            if (bindToCallingThread)
                 InstallOnCurrentThread();
         }
 
@@ -80,10 +100,13 @@ namespace Fluorine
         /// The scheduler of the calling thread, or null when it has none.
         /// </summary>
         /// <remarks>
-        /// <see cref="Reactor()"/> uses it. It stays set during a shutdown and is null once the shutdown has
-        /// finished. See semantics-cs.md 3.6.
+        /// <para><see cref="Reactor()"/> uses it. A scheduler installed on the thread stays set during a
+        /// shutdown and is null once the shutdown has finished. See semantics-cs.md 3.6.</para>
+        /// <para>A scheduler pushed with <see cref="PushAmbient"/> is returned first, for the rest of that
+        /// turn, including across an await. That is how a loop which is not one thread is visible to
+        /// <see cref="Reactor()"/>.</para>
         /// </remarks>
-        public static Scheduler Current => _tCurrent;
+        public static Scheduler Current => _tAmbient.Value ?? _tCurrent;
 
         /// <summary>
         /// Looks up the scheduler of another thread.
@@ -113,6 +136,22 @@ namespace Fluorine
         /// decide between running work directly during shutdown and posting it to the loop.
         /// </summary>
         protected bool IsOwnerThread => _ownerThread != null && Thread.CurrentThread == _ownerThread;
+
+        /// <summary>
+        /// True when <see cref="Shutdown"/> is running on this scheduler's loop, so it can drain queued work
+        /// before it returns. The base is <see cref="IsOwnerThread"/>.
+        /// </summary>
+        /// <remarks>
+        /// A loop that is not pinned to one thread overrides this. While it returns true,
+        /// <see cref="Shutdown"/> calls <see cref="DrainOnOwnerThread"/> instead of waiting for a posted
+        /// callback that cannot run until this call returns.
+        /// </remarks>
+        protected virtual bool IsOnLoop => IsOwnerThread;
+
+        /// <summary>
+        /// The scheduler <see cref="PushAmbient"/> made current for this turn, or null.
+        /// </summary>
+        protected static Scheduler AmbientScheduler => _tAmbient.Value;
 
         internal bool HasStartedShutdown => Volatile.Read(ref _state) >= StateShuttingDown;
 
@@ -183,9 +222,9 @@ namespace Fluorine
         {
             ThrowIfInsideReaction();
             RequestShutdown();
-            if (IsOwnerThread)
+            if (IsOnLoop)
                 DrainAndFinishOnOwnerThread();
-            if (_tDrainDepth > 0 && IsOwnerThread)
+            if (_tDrainDepth > 0 && IsOnLoop)
                 return;
             _finished.Wait();
         }
@@ -215,7 +254,7 @@ namespace Fluorine
 
         internal void DrainAndFinishOnOwnerThread()
         {
-            if (!IsOwnerThread)
+            if (!IsOnLoop)
                 return;
             if (_tDrainDepth > 0)
                 return;
@@ -373,6 +412,64 @@ namespace Fluorine
         protected void InstallOnCurrentThread()
         {
             AdoptCurrentThread(true);
+        }
+
+        /// <summary>
+        /// Announces this scheduler to <see cref="Reactive"/> without installing it on a thread.
+        /// </summary>
+        /// <remarks>
+        /// Use it after <see cref="Scheduler(bool)"/> with false. <see cref="Reactive.Shutdown"/> then
+        /// reaches the scheduler. <see cref="ForThread"/> does not return it, and <see cref="Current"/>
+        /// returns it only inside <see cref="PushAmbient"/>. A second call does nothing.
+        /// </remarks>
+        protected void Announce()
+        {
+            lock (StaticLock)
+            {
+                if (!All.Contains(this))
+                    All.Add(this);
+            }
+        }
+
+        /// <summary>
+        /// Makes <see cref="Current"/> return <paramref name="scheduler"/> until the returned scope is disposed.
+        /// </summary>
+        /// <remarks>
+        /// <para>The scope is an <see cref="AsyncLocal{T}"/> value. It flows across an await and is restored
+        /// when disposed, including when the continuation runs on another thread. It does not take ownership
+        /// of the thread, so a thread-pool thread can run turns of different schedulers.</para>
+        /// <para>Dispose the scope on the same turn, and do not dispose it twice. Nested pushes restore the
+        /// previous ambient scheduler.</para>
+        /// </remarks>
+        /// <param name="scheduler">The scheduler this turn belongs to.</param>
+        /// <returns>A scope that restores the previous ambient scheduler.</returns>
+        /// <exception cref="ReactiveException"><paramref name="scheduler"/> is null.</exception>
+        protected static IDisposable PushAmbient(Scheduler scheduler)
+        {
+            if (scheduler == null)
+                throw new ReactiveException("PushAmbient requires a scheduler.");
+            var previous = _tAmbient.Value;
+            _tAmbient.Value = scheduler;
+            return new AmbientScope(previous);
+        }
+
+        sealed class AmbientScope : IDisposable
+        {
+            Scheduler _previous;
+            int _disposed;
+
+            public AmbientScope(Scheduler previous)
+            {
+                _previous = previous;
+            }
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                    return;
+                _tAmbient.Value = _previous;
+                _previous = null;
+            }
         }
 
         internal void BindWithoutPublishing()

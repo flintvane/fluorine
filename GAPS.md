@@ -88,3 +88,15 @@ Nothing in the C# realisation requires a surface that net48 lacks:
 - `async` lambdas (discussion 8.1) are a C# language feature on net48; they are not a separate library API and are not intercepted.
 
 The implementation therefore targets `net48` only, as specified. Optional newer APIs (`Dispatcher.InvokeAsync` as a `Task`, default interface methods, `volatile T` on an open generic) were not used.
+
+## Blazor
+
+`semantics.md` 11.3 says a platform without a single loop supplies its own scheduler and may choose how a thread finds it. `semantics-cs.md` 3.6, 3.8 and 3.13 require a thread-static `Current`, one scheduler installed on a thread for the thread's life, and a shutdown that drains inline only on that thread. Interactive Server is one loop and not one thread. The full design, the rejected alternatives, and the open questions are in `BLAZOR-NOTES.md`. The choices in the code:
+
+- **Unclear:** how a loop that hops threads installs itself. **Choice:** `Scheduler(false)` does not install and does not announce. `Announce()` adds it to `Reactive`'s list only. `PushAmbient` makes `Current` return it for one turn via `AsyncLocal`, including across an await. `ForThread` does not return it. WebAssembly still calls `InstallOnCurrentThread`, because that thread is stable. `ThreadScheduler.CreateNew` and `DispatcherScheduler.CreateNew` still pass false and bind afterwards with `BindWithoutPublishing`. The parameterless constructor still installs.
+
+- **Unclear:** `Shutdown` on a loop that cannot run a posted callback until the call returns. **Choice:** `IsOnLoop` defaults to `IsOwnerThread`. `BlazorScheduler` also returns true when it is the ambient scheduler or when `SynchronizationContext.Current` is the context it captured, and then drains inline.
+
+- **Unclear:** a reaction whose run only asks a renderer to draw, so the run itself reads nothing and the render reads later. **Choice:** `HoldSubscriptions` keeps the previous dependencies across that empty run. `Record` runs the fragment as the reaction and then drops what that pass did not read. Exceptions from `Record` propagate to the renderer.
+
+- **Unclear:** `Reactive.Shutdown` when a scheduler's lifetime is one circuit. **Choice:** the process-wide rule is unchanged. `BlazorScheduler.Dispose` shuts that scheduler down.

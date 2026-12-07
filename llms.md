@@ -9,6 +9,7 @@ Fluorine is not Rx, `INotifyPropertyChanged` or MobX: there is no `Subscribe`, n
 | `Fluorine` | registers, reactors, reactions, `Scheduler`, `ThreadScheduler`, `Reactive`, reactive collections, `AutoNotify` | net48, net8.0, net10.0 |
 | `Fluorine.Wpf` | `DispatcherScheduler`, `ObservableCollectionConverter`, `DictionaryViewMode` | net48, net8.0-windows, net10.0-windows |
 | `Fluorine.WinForms` | `WinFormsScheduler`, `FormsReactor`, `TextConverter<T>`, `TextConverters` | net48, net8.0-windows, net10.0-windows |
+| `Fluorine.Blazor` | `BlazorScheduler`, `Observe`, `AddFluorine` | net8.0, net10.0 |
 
 Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluorine="clr-namespace:Fluorine;assembly=Fluorine.Wpf"`. Source, topic pages and issues: github.com/flintvane/fluorine.
 
@@ -38,6 +39,7 @@ Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 | Derived value | `reactor.Computed(register, func)` | register is yours | (the function's reads) |
 | WPF `INotifyPropertyChanged` | `AutoNotify` | derive; stored properties are `[Reactive] public partial T Name { get; set; }` (generator `Fluorine.Generators.dll`, R-RM-4); derived values are getters marked `[AutoNotify]` | (the getters' reads) |
 | Text, visibility, enabled in WinForms | `FormsReactor` | `new FormsReactor()` | (the read functions' reads) |
+| Blazor markup | `Observe` | wrap the markup; `AddFluorine()` for the scheduler | registers read in the wrapper's fragment |
 
 ## 3. Core rules
 
@@ -110,7 +112,7 @@ Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 - **R-SCHED-8** `Scheduler.Shutdown()` (1) runs every reaction and action already queued, (2) ignores work arriving afterwards, including work queued by the reactions being drained, (3) disposes the reactors of the scheduler that are still alive, disconnecting their reactions, (4) returns. It works from any thread; on the scheduler's own thread, outside a reaction, it processes the open work itself. A second call returns when the shutdown has finished. Inside a reaction it throws `ReactiveException`: queue it as ordinary work or call it from outside the loop.
 - **R-SCHED-9** `Reactive.Shutdown()` tells every scheduler to finish, without waiting between them, then waits until all have finished. The restrictions of `Scheduler.Shutdown()` apply. Schedulers announce themselves to `Reactive`; a finished scheduler leaves its list.
 - **R-SCHED-10** After a shutdown: `Scheduler.Current` is null on that thread (it stays installed during the shutdown, because drained reactions run on it); work offered to the scheduler is dropped silently; a reactor created on it behaves as disposed; a reaction whose first run was refused never runs. The scheduler ends a loop it created (a `ThreadScheduler` thread ends; `CreateNew` of a dispatcher or WinForms scheduler ends its loop) and leaves an attached loop running for the application to end.
-- **R-SCHED-11** Writing your own scheduler: derive from `Scheduler`, construct it on the thread it owns (the protected constructor installs it there), implement `protected abstract void Schedule(Action)` (hand work to the loop, never run it inline), run reactions only through `protected void Run(Reaction)` on that thread and user actions through `RunUserAction(Action)`. Shutdown hooks: `OnShutdownRequested()`, `DrainOnOwnerThread()`, `OnShutdownFinished()`, `AcceptWork()`, `CompleteShutdown()`. `ThreadScheduler` is the compact example.
+- **R-SCHED-11** Writing your own scheduler: derive from `Scheduler`, construct it on the thread it owns (the protected parameterless constructor installs it there), implement `protected abstract void Schedule(Action)` (hand work to the loop, never run it inline), run reactions only through `protected void Run(Reaction)` on that thread and user actions through `RunUserAction(Action)`. Shutdown hooks: `OnShutdownRequested()`, `DrainOnOwnerThread()`, `OnShutdownFinished()`, `AcceptWork()`, `CompleteShutdown()`. `ThreadScheduler` is the compact example. A loop that is not one thread calls `Scheduler(false)`, then `Announce()`, pushes itself with `PushAmbient` for each turn, and overrides `IsOnLoop`. `BlazorScheduler` is that case. See `BLAZOR-NOTES.md`.
 
 ### 3.7 Exceptions and logging
 
@@ -233,6 +235,11 @@ Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 - **R-FORMS-4** `TextConverters` has `String`, `Boolean`, the integer types, `Single`, `Double` and `Decimal` (current culture on each call), and `ByteIn` … `DecimalIn` methods taking an `IFormatProvider`.
 - **R-FORMS-5** `BindVisible(Control, Func<bool>)` and `BindEnabled(Control, Func<bool>)` set the control only, comparing against the last value they wrote, because the control's own getters report the parents too.
 - **R-FORMS-6** `Dispose()` unhooks every `TextChanged` and `Disposed` handler, then disposes the reactions. Dispose it before the child controls, because a reaction must not assign into a disposed box. When a bound control is disposed first, its binding is unhooked and its reaction disposed.
+
+Blazor has no rule ids of its own. The behaviour below is the library; where it departs from the scheduler rules above, `BLAZOR-NOTES.md` says so.
+
+- `AddFluorine()` adds a scoped `BlazorScheduler`. Call `EnsureAttached()` from a component, when the renderer synchronisation context is current. On WebAssembly that also installs the scheduler on the browser thread. On Interactive Server it does not install: `Enter()` makes `Scheduler.Current` return it for one turn, including across an await. The server demo's `CircuitHandler` does that for each inbound activity.
+- `<Observe>…</Observe>` re-renders when a register read inside that fragment changes. The page does not call `StateHasChanged`. A read inside a child component's own render is not a read of this wrapper; wrap that component too, or read the register in the wrapper. `@bind="register.Value"` is the two-way binding. `Observe.Dispose` stops its reaction. `BlazorScheduler.Dispose` shuts that scheduler down. `Reactive.Shutdown` still shuts every scheduler in the process down.
 
 ## 7. Common mistakes
 

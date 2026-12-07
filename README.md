@@ -6,9 +6,9 @@ A reactive programming library, provided in the same form on a variety of platfo
 
 Program state lives in registers. Code that must stay in step with that state is written as a reaction. A reaction does not declare its dependencies: whatever registers it reads while it runs become its dependencies, and when one changes, the reaction runs again.
 
-This repository holds the C# implementation: the base library, with schedulers and bindings for both WPF and WinForms.
+This repository holds the C# implementation: the base library, with schedulers and bindings for WPF, WinForms and Blazor.
 
-The core `Fluorine` project targets net48, net8.0 and net10.0. WPF types live in `Fluorine.Wpf` and WinForms types in `Fluorine.WinForms`, each targeting net48, net8.0-windows and net10.0-windows. The namespace is `Fluorine`; WPF XAML uses `assembly=Fluorine.Wpf`.
+The core `Fluorine` project targets net48, net8.0 and net10.0. WPF types live in `Fluorine.Wpf` and WinForms types in `Fluorine.WinForms`, each targeting net48, net8.0-windows and net10.0-windows. Blazor types live in `Fluorine.Blazor`, targeting net8.0 and net10.0. The namespace is `Fluorine`; WPF XAML uses `assembly=Fluorine.Wpf`.
 
 ## Documentation: using Fluorine from C#
 
@@ -52,6 +52,10 @@ The documentation is in four sections. Read the Guide in order; each topic build
 
 1. [Binding a model to WinForms](docs/topics/winforms-binding.md): `FormsReactor` binds text, visibility and enabled state, with `TextConverter` for typed values.
 2. [PersonEditor: one model in two windows](docs/topics/person-editor.md): A demo that shows the same `Person` in WinForms and WPF, and how to build and run it.
+
+## Blazor
+
+`Fluorine.Blazor` is a scheduler for the renderer synchronisation context and an `<Observe>` wrapper. Markup inside the wrapper reads registers and renders again when one changes. The same `Person` model is hosted twice: `dotnet run --project demos/BlazorServer` (Interactive Server, prerender off) and `dotnet run --project demos/BlazorWasm` (Interactive WebAssembly). The design, the alternatives it rejected, and the scheduler rules that do not fit a circuit are in [BLAZOR-NOTES.md](BLAZOR-NOTES.md).
 
 ## Comparison to other frameworks
 

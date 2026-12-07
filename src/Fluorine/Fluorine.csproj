@@ -10,6 +10,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Fluorine.Wpf" />
     <InternalsVisibleTo Include="Fluorine.WinForms" />
+    <InternalsVisibleTo Include="Fluorine.Blazor" />
     <InternalsVisibleTo Include="Fluorine.Tests" />
   </ItemGroup>
   <ItemGroup>

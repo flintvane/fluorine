@@ -1,0 +1,20 @@
+@inject BlazorScheduler Scheduler
+@inject Person Person
+
+<Observe>
+    <label>
+        Name
+        <input @bind="Person.Name.Value" @bind:event="oninput" />
+    </label>
+    <p class="greeting">@Person.Greeting.Value</p>
+</Observe>
+
+@code {
+    protected override void OnInitialized()
+    {
+        // The renderer context is current here. Attach before Observe creates its reaction,
+        // and before the computed greeting is queued.
+        Scheduler.EnsureAttached();
+        Person.Use(Scheduler);
+    }
+}

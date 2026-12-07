@@ -222,6 +222,67 @@ namespace Fluorine
             register.AddListener(this);
         }
 
+        // A host such as Blazor renders on its own schedule. The queued run may only
+        // ask for that render. HoldSubscriptions keeps the previous dependencies when
+        // the render has not read anything yet. Record is the render: it reads, then
+        // drops what this pass did not read. Both are internal; a reaction the user
+        // wrote still goes through Run only.
+        int _hold;
+        int _recordedInsideRun;
+
+        internal void HoldSubscriptions()
+        {
+            if (_tCurrent == this)
+                _hold = 1;
+        }
+
+        /// <summary>
+        /// Runs <paramref name="body"/> as this reaction and keeps the subscriptions it reads.
+        /// </summary>
+        /// <remarks>
+        /// Call it on the scheduler's thread. When this reaction is already the running one,
+        /// <paramref name="body"/> joins that run and the run does not drop subscriptions a
+        /// second time. Otherwise this is its own pass. An exception from <paramref name="body"/>
+        /// propagates, so a render host can show it; subscriptions still update.
+        /// </remarks>
+        internal void Record(Action body)
+        {
+            if (body == null || Volatile.Read(ref _lambda) == null)
+                return;
+
+            if (_tCurrent == this)
+            {
+                try
+                {
+                    body();
+                }
+                finally
+                {
+                    UnsubscribeStale(_executionCount);
+                    _recordedInsideRun = 1;
+                }
+                return;
+            }
+
+            if (_tCurrent != null)
+                throw new ReactiveException(
+                    "A second reaction cannot start while another reaction is running on this thread.");
+
+            Interlocked.Increment(ref _executionCount);
+            _tPause = 0;
+            _tCurrent = this;
+            try
+            {
+                body();
+            }
+            finally
+            {
+                UnsubscribeStale(_executionCount);
+                _tPause = 0;
+                _tCurrent = null;
+            }
+        }
+
         internal void Run()
         {
             if (Current != null)
@@ -232,6 +293,8 @@ namespace Fluorine
             var lambda = Volatile.Read(ref _lambda);
             _tPause = 0;
             _tCurrent = this;
+            _hold = 0;
+            _recordedInsideRun = 0;
             try
             {
                 lambda?.Invoke();
@@ -242,9 +305,14 @@ namespace Fluorine
             }
             finally
             {
-                UnsubscribeStale(_executionCount);
+                // Hold: the host will Record on a later turn and still needs these
+                // subscriptions. Record-inside-run already dropped the stale ones.
+                if (_recordedInsideRun == 0 && _hold == 0)
+                    UnsubscribeStale(_executionCount);
                 _tPause = 0;
                 _tCurrent = null;
+                _hold = 0;
+                _recordedInsideRun = 0;
             }
         }
 
