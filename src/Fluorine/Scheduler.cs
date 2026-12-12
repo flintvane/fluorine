@@ -148,7 +148,7 @@ namespace Fluorine
         {
             if (action == null)
                 return;
-            Schedule(() => RunUserAction(action));
+            Schedule(action);
         }
 
         /// <summary>
@@ -316,24 +316,6 @@ namespace Fluorine
         /// bookkeeping. The base returns zero.
         /// </summary>
         protected virtual int PendingWork => 0;
-
-        /// <summary>
-        /// Runs a queued user action and logs any exception it throws through
-        /// <see cref="Reactive.UnhandledException"/>, so the loop keeps going.
-        /// </summary>
-        /// <remarks>See semantics-cs.md 3.3 and 7.3.</remarks>
-        /// <param name="action">The action to run. Null does nothing.</param>
-        protected void RunUserAction(Action action)
-        {
-            try
-            {
-                action?.Invoke();
-            }
-            catch (Exception ex)
-            {
-                Reactive.OnUnhandledException(ex);
-            }
-        }
 
         /// <summary>
         /// Tells a derived scheduler whether new work may still be queued.

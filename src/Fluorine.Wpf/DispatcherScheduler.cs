@@ -97,7 +97,7 @@ namespace Fluorine
                 ApartmentState.STA,
                 typeof(DispatcherScheduler),
                 () => new DispatcherScheduler(Dispatcher.CurrentDispatcher, true, false),
-                (scheduler, action) => scheduler.EnqueueStartup(action),
+                (scheduler, action) => scheduler.Schedule(action),
                 _ => Dispatcher.Run(),
                 initial);
         }
@@ -138,20 +138,7 @@ namespace Fluorine
             }
         }
 
-        void EnqueueStartup(Action action)
-        {
-            lock (this)
-                _pending++;
-            try
-            {
-                _dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => InvokeWork(action)));
-            }
-            catch
-            {
-                NoteWorkFinished();
-                throw;
-            }
-        }
+
 
         /// <summary>
         /// How many work items this scheduler is running on the calling thread right now.
@@ -247,19 +234,9 @@ namespace Fluorine
         void InvokeWork(Action action)
         {
             _tExecuting++;
-            try
-            {
-                action?.Invoke();
-            }
-            catch (Exception ex)
-            {
-                Reactive.OnUnhandledException(ex);
-            }
-            finally
-            {
-                _tExecuting--;
-                NoteWorkFinished();
-            }
+            Reactive.SafeInvoke(action);
+            _tExecuting--;
+            NoteWorkFinished();
         }
 
         void NoteWorkFinished()

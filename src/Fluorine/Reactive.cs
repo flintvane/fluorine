@@ -68,5 +68,23 @@ namespace Fluorine
                 Console.WriteLine($"Fluorine warning: handler threw: {handlerEx}");
             }
         }
+        
+        /// <summary>
+        /// Runs a user action and logs any exception it throws through
+        /// <see cref="Reactive.UnhandledException"/>.
+        /// </summary>
+        /// <remarks>See semantics-cs.md 3.3 and 7.3.</remarks>
+        /// <param name="action">The action to run. Null does nothing.</param>
+        internal static void SafeInvoke(Action action)
+        {
+            try
+            {
+                action?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                OnUnhandledException(ex);
+            }
+        }
     }
 }

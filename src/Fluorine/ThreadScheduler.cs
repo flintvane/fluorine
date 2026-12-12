@@ -96,7 +96,7 @@ namespace Fluorine
                         return;
                     work = _queue.Dequeue();
                 }
-                InvokeWork(work);
+                Reactive.SafeInvoke(work);
             }
         }
 
@@ -124,20 +124,8 @@ namespace Fluorine
                     return false;
                 work = _queue.Dequeue();
             }
-            InvokeWork(work);
+            Reactive.SafeInvoke(work);
             return true;
-        }
-
-        void InvokeWork(Action work)
-        {
-            try
-            {
-                work?.Invoke();
-            }
-            catch (Exception ex)
-            {
-                Reactive.OnUnhandledException(ex);
-            }
         }
     }
 }

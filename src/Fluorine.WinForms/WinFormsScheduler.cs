@@ -121,7 +121,6 @@ namespace Fluorine
                     return;
                 _pending++;
             }
-
             try
             {
                 _context.Post(_ => InvokeWork(action), null);
@@ -191,19 +190,9 @@ namespace Fluorine
         void InvokeWork(Action action)
         {
             t_executing++;
-            try
-            {
-                action?.Invoke();
-            }
-            catch (Exception ex)
-            {
-                Reactive.OnUnhandledException(ex);
-            }
-            finally
-            {
-                t_executing--;
-                NoteWorkFinished();
-            }
+            Reactive.SafeInvoke(action);
+            t_executing--;
+            NoteWorkFinished();
         }
 
         void NoteWorkFinished()
