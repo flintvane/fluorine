@@ -46,13 +46,13 @@ namespace Fluorine
         readonly HashSet<WeakReference<Reactor>> _weakReactors = [];
         int _weakPruneAt = MinWeakPrune;
         const int MinWeakPrune = 32;
-        readonly ManualResetEventSlim _finished = new(false);
+        readonly protected ManualResetEventSlim _finished = new(false);
 
-        const int StateRunning = 0;
-        const int StateShuttingDown = 1;
-        const int StateFinished = 2;
+        protected const int StateRunning = 0;
+        protected const int StateShuttingDown = 1;
+        protected const int StateFinished = 2;
 
-        int _state;
+        protected int _state;
         Thread _ownerThread;
 
         /// <summary>
@@ -174,7 +174,7 @@ namespace Fluorine
                 return [.. All];
         }
 
-        internal void RequestShutdown()
+        internal virtual void RequestShutdown()
         {
             lock (this)
             {
@@ -184,7 +184,7 @@ namespace Fluorine
             OnShutdownRequested();
         }
 
-        internal void WaitUntilFinished()
+        internal virtual void WaitUntilFinished()
         {
             _finished.Wait();
         }
@@ -318,7 +318,6 @@ namespace Fluorine
                     return;
                 _state = StateFinished;
             }
-
             DisposeAllReactors();
             Uninstall();
             OnShutdownFinished();
@@ -519,7 +518,7 @@ namespace Fluorine
             }
         }
 
-        static void ThrowIfInsideReaction()
+        protected static void ThrowIfInsideReaction()
         {
             if (Reaction.Current == null)
                 return;

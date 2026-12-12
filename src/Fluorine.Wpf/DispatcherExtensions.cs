@@ -5,10 +5,10 @@ namespace Fluorine;
 
 public static class DispatcherExtensions
 {
-    public static void Queue(this Dispatcher dispatcher, Action action)
+    public static void Queue(this Dispatcher dispatcher, Action action, DispatcherPriority priority = DispatcherPriority.Normal)
     {
         dispatcher.InvokeAsync(
             ()=>Reactive.SafeInvoke(
-                () => dispatcher.BeginInvoke(action)));
+                () => dispatcher.BeginInvoke(action)), priority);
     }
 }

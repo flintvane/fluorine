@@ -43,11 +43,8 @@ namespace Fluorine
     /// </example>
     public sealed class DispatcherScheduler : Scheduler
     {
-        [ThreadStatic] static int _tExecuting;
-
         readonly Dispatcher _dispatcher;
         readonly bool _ownsDispatcher;
-        int _pending;
         DispatcherFrame _drainFrame;
 
         internal DispatcherScheduler(Dispatcher dispatcher, bool ownsDispatcher, bool announceImmediately)
@@ -81,8 +78,8 @@ namespace Fluorine
         {
             ValidateSchedulerName(name);
             var ready = new ManualResetEventSlim(false);
-            DispatcherScheduler scheduler=null;
-            var thread = new Thread(() => Reactive.SafeInvoke(()=>
+            DispatcherScheduler scheduler = null;
+            var thread = new Thread(() => Reactive.SafeInvoke(() =>
             {
                 Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
                 dispatcher.Queue(() =>
@@ -91,6 +88,7 @@ namespace Fluorine
                     ready.Set();
                 });
                 Reactive.SafeInvoke(Dispatcher.Run);
+                scheduler.CompleteShutdown();
             }));
             thread.Name = name;
             thread.Start();
@@ -133,17 +131,6 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// How many work items this scheduler is running on the calling thread right now.
-        /// </summary>
-        /// <remarks>It counts nested runs, which occur when a shutdown pumps the dispatcher from inside a work item.</remarks>
-        protected override int ExecutingWorkDepth => _tExecuting;
-
-        /// <summary>
-        /// How many work items have been handed to the dispatcher and have not finished yet.
-        /// </summary>
-        protected override int PendingWork => _pending;
-
-        /// <summary>
         /// Posts <paramref name="action"/> to the dispatcher at normal priority, without blocking and without running it inline.
         /// </summary>
         /// <remarks>Work that arrives after the shutdown began is dropped. An exception from the action goes to
@@ -151,126 +138,37 @@ namespace Fluorine
         /// <param name="action">The work to run on the dispatcher thread. Null does nothing.</param>
         public override void Queue(Action action)
         {
-            if (action == null)
-                return;
+            if (action == null) return;
             lock (this)
-            {
                 if (HasStartedShutdown)
                     return;
-                _pending++;
-            }
-
-            try
-            {
-                _dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => InvokeWork(action)));
-            }
-            catch
-            {
-                NoteWorkFinished();
-                throw;
-            }
+            _dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => Reactive.SafeInvoke(action)));
         }
 
-        /// <summary>
-        /// Wakes the dispatcher so the shutdown can finish once the queued work is done.
-        /// </summary>
-        /// <remarks>When nothing is pending and the caller is another thread, it posts the message that completes the
-        /// shutdown on the dispatcher thread.</remarks>
-        protected override void OnShutdownRequested()
+        // When a shut down is called, we queue a request shutdown message. When that arrives, we do what needs to be done
+        public override void Shutdown()
         {
-            var postSentinel = false;
             lock (this)
             {
-                if (_pending == 0 && !IsOwnerThread)
-                    postSentinel = true;
+                if (_state >= StateShuttingDown) return;
+                _state = StateShuttingDown;
             }
 
-            if (!postSentinel)
-                return;
-            try
-            {
-                _dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(CompleteShutdown));
-            }
-            catch
-            {
-                CompleteShutdown();
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Runs the queued work on the dispatcher thread when <see cref="Scheduler.Shutdown"/> is called there.
-        /// </summary>
-        /// <remarks>It pumps the dispatcher with a nested frame until nothing but the current work item is
-        /// pending, so the call returns after the work that was queued before the shutdown has run.</remarks>
-        protected override void DrainOnOwnerThread()
-        {
-            PumpUntilPendingEquals(_tExecuting);
-        }
-
-        /// <summary>
-        /// Ends the dispatcher when this scheduler created it, and leaves it running when the scheduler attached to it.
-        /// </summary>
-        /// <remarks>See semantics-cs.md 3.7.</remarks>
-        protected override void OnShutdownFinished()
-        {
-            // Why is this so complicated. If a shutdown arrives we can plainly shut down the dispatcher and be done with it
-            // 
-            var frame = _drainFrame;
-            if (frame != null)
-                frame.Continue = false;
+            // If I own the dispatcher... then we also stop that one
             if (_ownsDispatcher)
-            {
-                _dispatcher.BeginInvokeShutdown(DispatcherPriority.Normal);
-            }
-        }
-
-        void InvokeWork(Action action)
-        {
-            _tExecuting++;
-            Reactive.SafeInvoke(action);
-            _tExecuting--;
-            NoteWorkFinished();
-        }
-
-        void NoteWorkFinished()
-        {
-            var complete = false;
-            lock (this)
-            {
-                if (_pending > 0)
-                    _pending--;
-                if (HasStartedShutdown && !IsFinished && _pending <= _tExecuting)
-                {
-                    if (_tExecuting == 0)
-                        complete = true;
-                    if (_drainFrame != null && _pending <= _tExecuting)
-                        _drainFrame.Continue = false;
-                }
-            }
-
-            if (complete)
+                _dispatcher.InvokeShutdown();
+            else if (IsOwnerThread)
                 CompleteShutdown();
-        }
-
-        void PumpUntilPendingEquals(int target)
-        {
-            while (true)
+            else
             {
-                lock (this)
-                {
-                    if (_pending <= target)
-                        return;
-                    _drainFrame = new DispatcherFrame();
-                }
-
-                Dispatcher.PushFrame(_drainFrame);
-                lock (this)
-                {
-                    if (_pending <= target)
-                        return;
-                }
+                _dispatcher.Queue(CompleteShutdown, DispatcherPriority.Send); // This is a problem.... Why would we wait until it finished?
+                WaitUntilFinished();
             }
+        }
+        
+        internal override void RequestShutdown()
+        {
+            Shutdown();
         }
     }
 }

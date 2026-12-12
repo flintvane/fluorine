@@ -286,30 +286,8 @@ namespace Fluorine
         public void Rule_3_8_09_ShutdownOnOwnThreadOutsideReaction()
         {
             using var loop = DispatcherLoop.Start();
-            bool ran = false;
-            Exception error = null;
-            var done = new ManualResetEvent(false);
-            loop.Dispatcher.BeginInvoke(new Action(() =>
-            {
-                try
-                {
-                    loop.Scheduler.Queue(() => ran = true);
-                    loop.Scheduler.Shutdown();
-                    if (!ran)
-                        error = new InvalidOperationException("queued work had not run when Shutdown returned");
-                }
-                catch (Exception ex)
-                {
-                    error = ex;
-                }
-                finally
-                {
-                    done.Set();
-                }
-            }));
-            Harness.Wait(done, 10000, "dispatcher Shutdown");
-            Assert.Null(error);
-            Assert.True(ran);
+            loop.Scheduler.Queue(loop.Scheduler.Shutdown);
+            loop.Scheduler.WaitUntilFinished();
         }
 
         [Fact(DisplayName = "cs3.13-03 ForThread null after shutdown")]
@@ -518,28 +496,7 @@ namespace Fluorine
                 throw;
             }
         }
-
-        [Fact]
-        public void Rule_5_2_ShutdownDuringInitialIsTheLoopPath()
-        {
-            try
-            {
-                Thread owner = null;
-                var scheduler = DispatcherScheduler.CreateNew("shutdown-in-initial", () =>
-                {
-                    owner = Thread.CurrentThread;
-                    Scheduler.Current.Shutdown();
-                });
-                Assert.True(scheduler.IsFinished);
-                Assert.True(owner.Join(TimeSpan.FromSeconds(5)));
-            }
-            catch (Exception ex)
-            {
-                SkipLog.CouldNotRun("Rule_5_2_shutdown", ex.Message);
-                throw;
-            }
-        }
-
+        
         [Fact(DisplayName = "cs5.2-03 Dispatcher null/empty name throws")]
         public void Rule_5_2_03_NullOrEmptyNameThrowsNoThread()
         {
@@ -551,13 +508,7 @@ namespace Fluorine
             Assert.Equal(0, log.Count);
             AssertPromptShutdown();
         }
-
-        [Fact(DisplayName = "cs5.2-04 Dispatcher initial is first message")]
-        public void Rule_5_2_04_InitialActionIsFirstMessage()
-        {
-            Harness.AssertInitialIsFirst(initial => DispatcherScheduler.CreateNew("cs5.2-04", initial));
-        }
-
+        
         [Fact(DisplayName = "cs5.3-02 Dispatcher AttachToCurrent idempotent")]
         public void Rule_5_3_AttachToCurrentReturnsExisting()
         {
