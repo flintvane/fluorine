@@ -111,7 +111,7 @@ namespace Fluorine
         /// <remarks>Work that arrives after the shutdown began is dropped. An exception from the action goes to
         /// <see cref="Reactive.UnhandledException"/>. See semantics-cs.md 6.3.</remarks>
         /// <param name="action">The work to run on the UI thread. Null does nothing.</param>
-        protected override void Schedule(Action action)
+        public override void Queue(Action action)
         {
             if (action == null)
                 return;
@@ -249,16 +249,12 @@ namespace Fluorine
         /// scheduler.Shutdown();   // ends the message loop that CreateNew started
         /// </code>
         /// </example>
-        public static WinFormsScheduler CreateNew(string name, Action initial=null)
+        public static WinFormsScheduler CreateNew(string name)
         {
             return StartOwnedThread(name,
                 ApartmentState.STA,
                 typeof(WinFormsScheduler),
-                () =>
-                {
-                   
-                    return new WinFormsScheduler();
-                },
+                () => new WinFormsScheduler(),
                 (s, a) =>
                 {
                     var dispatcher = new Control();
@@ -270,11 +266,15 @@ namespace Fluorine
                         dispatcher.Dispose();
                     });
                 },
-                (s) =>
-                {
-                    Application.Run(s.ctx);
-                },
-                initial);
+                (s) => Application.Run(s.ctx));
         }
+
+        public static WinFormsScheduler CreateNew(string name, Action a)
+        {
+            var r = CreateNew(name);
+            r.Execute(a);
+            return r;
+        }
+        
     }
 }

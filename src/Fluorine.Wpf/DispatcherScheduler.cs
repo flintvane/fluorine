@@ -90,18 +90,24 @@ namespace Fluorine
         /// scheduler.Shutdown();   // ends the dispatcher thread that CreateNew started
         /// </code>
         /// </example>
-        public static DispatcherScheduler CreateNew(string name, Action initial = null)
+        public static DispatcherScheduler CreateNew(string name)
         {
             return StartOwnedThread(
                 name,
                 ApartmentState.STA,
                 typeof(DispatcherScheduler),
                 () => new DispatcherScheduler(Dispatcher.CurrentDispatcher, true, false),
-                (scheduler, action) => scheduler.Schedule(action),
-                _ => Dispatcher.Run(),
-                initial);
+                (scheduler, action) => scheduler.Queue(action),
+                _ => Dispatcher.Run());
         }
 
+        public static DispatcherScheduler CreateNew(string name, Action action)
+        {
+            var r = CreateNew(name);
+            r.Execute(action);
+            return r;
+        }
+        
         /// <summary>
         /// Attaches a scheduler to the WPF dispatcher of the calling thread. Call it on the UI thread, for example
         /// in <c>OnStartup</c>, before creating reactors there.
@@ -157,7 +163,7 @@ namespace Fluorine
         /// <remarks>Work that arrives after the shutdown began is dropped. An exception from the action goes to
         /// <see cref="Reactive.UnhandledException"/>. See semantics-cs.md 5.4.</remarks>
         /// <param name="action">The work to run on the dispatcher thread. Null does nothing.</param>
-        protected override void Schedule(Action action)
+        public override void Queue(Action action)
         {
             if (action == null)
                 return;

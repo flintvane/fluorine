@@ -86,7 +86,7 @@ namespace Fluorine
     {
         readonly Queue<Action> _queue = new();
 
-        protected override void Schedule(Action action)
+        public override void Queue(Action action)
         {
             lock (this)
             {
@@ -584,7 +584,7 @@ namespace Fluorine
             get { return Volatile.Read(ref _scheduleCalls); }
         }
 
-        protected override void Schedule(Action action)
+        public override void Queue(Action action)
         {
             if (action == null)
                 return;
@@ -625,7 +625,7 @@ namespace Fluorine
     {
         readonly Queue<Action> _queue = new();
 
-        protected override void Schedule(Action action)
+        public override void Queue(Action action)
         {
             if (action == null)
                 return;

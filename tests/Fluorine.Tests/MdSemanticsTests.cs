@@ -231,7 +231,7 @@ namespace Fluorine
 
             public Exception Bomb;
 
-            protected override void Schedule(Action action)
+            public override void Queue(Action action)
             {
                 var bomb = Bomb;
                 if (bomb != null)

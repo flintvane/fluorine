@@ -31,40 +31,36 @@ namespace Fluorine
         /// <summary>
         /// Starts a new thread named <paramref name="name"/> with a running loop and a scheduler on it.
         /// </summary>
-        /// <remarks>
-        /// <paramref name="initial"/> is the first message the new scheduler executes; no other work runs before it.
-        /// The method returns once that message has finished, and the loop keeps running. If the action throws,
-        /// the exception goes to <see cref="Reactive.UnhandledException"/> and the scheduler is still returned.
-        /// When the thread cannot be brought up, the platform exception reaches the caller unchanged.
-        /// See semantics-cs.md 4.2 and 5.2.
-        /// </remarks>
         /// <param name="name">The thread name, shown in logs and debuggers.</param>
-        /// <param name="initial">Optional first action on the new thread, for example to create reactors there.</param>
         /// <returns>The running scheduler.</returns>
         /// <exception cref="ReactiveException"><paramref name="name"/> is null or empty. No thread is created.</exception>
-        public static ThreadScheduler CreateNew(string name, Action initial = null)
+        public static ThreadScheduler CreateNew(string name)
         {
             return StartOwnedThread(
                 name,
                 null,
                 typeof(ThreadScheduler),
                 () => new ThreadScheduler(false),
-                (scheduler, action) => scheduler.EnqueueStartup(action),
-                scheduler => scheduler.RunLoop(),
-                initial);
+                (scheduler, action) => scheduler.Queue(action),
+                scheduler => scheduler.RunLoop());
         }
 
-        void EnqueueStartup(Action action)
+        /// <summary>
+        /// Starts a new thread named <paramref name="name"/> with a running loop and a scheduler on it.
+        /// </summary>
+        /// <param name="name">The thread name, shown in logs and debuggers.</param>
+        /// <param name="initial">Optional first action on the new thread, for example to create reactors there.</param>
+        /// <returns>The running scheduler.</returns>
+        /// <exception cref="ReactiveException"><paramref name="name"/> is null or empty. No thread is created.</exception>
+        public static ThreadScheduler CreateNew(string name, Action a)
         {
-            lock (this)
-            {
-                _queue.Enqueue(action);
-                Monitor.Pulse(this);
-            }
+            var r = CreateNew(name);
+            r.Execute(a);
+            return r;
         }
-
+        
         /// <inheritdoc/>
-        protected override void Schedule(Action action)
+        public override void Queue(Action action)
         {
             if (action == null)
                 return;

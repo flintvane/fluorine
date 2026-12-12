@@ -24,12 +24,13 @@ namespace PersonDemo
         [STAThread]
         static void Main()
         {
-            Person person = null;
-            var wpf = DispatcherScheduler.CreateNew("person-wpf", () =>
+            var wpf = DispatcherScheduler.CreateNew("person-wpf");
+            var person=wpf.Execute(() =>
             {
-                person = new Person();
+                var person = new Person();
                 new PersonWindow(person).Show();
                 new DictionaryViewsWindow().Show();
+                return person;
             });
 
             Application.EnableVisualStyles();

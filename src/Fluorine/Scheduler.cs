@@ -14,7 +14,7 @@ namespace Fluorine
     /// or delay each other, and one scheduler can serve many reactors. Schedulers are meant to live as long as
     /// the application.</para>
     /// <para>To write your own, derive from this class, construct it on the thread it owns, and implement
-    /// <see cref="Schedule(Action)"/>. Take part in shutdown through <see cref="OnShutdownRequested"/>,
+    /// <see cref="Queue(System.Action)"/>. Take part in shutdown through <see cref="OnShutdownRequested"/>,
     /// <see cref="DrainOnOwnerThread"/>, <see cref="OnShutdownFinished"/>, <see cref="AcceptWork"/> and
     /// <see cref="CompleteShutdown"/>. <see cref="ThreadScheduler"/> is a compact example.
     /// See semantics-cs.md 3.1–3.16.</para>
@@ -66,7 +66,7 @@ namespace Fluorine
         /// and <see cref="Current"/> and <see cref="ForThread"/> find it. See semantics-cs.md 3.6, 3.9 and 3.13.
         /// </remarks>
         /// <exception cref="ReactiveException">The calling thread already has a scheduler.</exception>
-        protected Scheduler(): this(true)
+        protected Scheduler() : this(true)
         {
         }
 
@@ -123,7 +123,7 @@ namespace Fluorine
         /// only way for a scheduler to run a reaction.
         /// </summary>
         /// <remarks>
-        /// <see cref="Queue(Reaction)"/> hands exactly this call to <see cref="Schedule(Action)"/>, so a derived
+        /// <see cref="Queue(Reaction)"/> hands exactly this call to <see cref="Queue(System.Action)"/>, so a derived
         /// scheduler rarely calls it directly. An exception from the reaction is logged.
         /// See semantics-cs.md 3.4 and 3.5.
         /// </remarks>
@@ -132,25 +132,7 @@ namespace Fluorine
         /// scheduler runs a nested message pump.</exception>
         protected void Run(Reaction reaction)
             => reaction.Run();
-
-        /// <summary>
-        /// Queues <paramref name="action"/> to run on the thread of this scheduler, in order with the reaction runs.
-        /// Use it for work that must happen on that thread.
-        /// </summary>
-        /// <remarks>
-        /// It returns at once, never runs the action inline and raises no exception of its own. The action is not
-        /// a reaction: its reads are not recorded. An exception from it is logged through
-        /// <see cref="Reactive.UnhandledException"/>. Actions queued before the shutdown began still run; one that
-        /// arrives later is ignored. See semantics-cs.md 3.3.
-        /// </remarks>
-        /// <param name="action">The work to run.</param>
-        public void Queue(Action action)
-        {
-            if (action == null)
-                return;
-            Schedule(action);
-        }
-
+        
         /// <summary>
         /// Queues one run of <paramref name="reaction"/>. The library calls it when a reaction is triggered.
         /// </summary>
@@ -163,7 +145,7 @@ namespace Fluorine
         {
             if (reaction == null)
                 return;
-            Schedule(() => Run(reaction));
+            Queue(() => Run(reaction));
         }
 
         /// <summary>
@@ -249,6 +231,7 @@ namespace Fluorine
                     _weakReactors.RemoveWhere(w => !w.TryGetTarget(out _));
                     _weakPruneAt = Math.Max(MinWeakPrune, _weakReactors.Count * 2);
                 }
+
                 _weakReactors.Add(handle);
                 return true;
             }
@@ -271,12 +254,12 @@ namespace Fluorine
         /// Implement it in a derived scheduler.
         /// </summary>
         /// <remarks>
-        /// Never run the action inline, and never block. <see cref="Queue(Action)"/> and
+        /// Never run the action inline, and never block. <see cref="Queue(Fluorine.Reaction)"/> and
         /// <see cref="Queue(Reaction)"/> hand all their work to this method. Use <see cref="AcceptWork"/> to drop
         /// work that arrives after the shutdown began. See semantics-cs.md 3.2–3.4.
         /// </remarks>
         /// <param name="action">The work to execute on the scheduler's thread.</param>
-        protected abstract void Schedule(Action action);
+        public abstract void Queue(Action action);
 
         /// <summary>
         /// Called once when the shutdown begins. Override it to wake the loop, so it can drain its queue and
@@ -426,8 +409,7 @@ namespace Fluorine
             Type schedulerType,
             Func<T> construct,
             Action<T, Action> enqueueFirst,
-            Action<T> runLoop,
-            Action initial) where T : Scheduler
+            Action<T> runLoop) where T : Scheduler
         {
             if (string.IsNullOrEmpty(name))
                 throw new ReactiveException("CreateNew requires a thread name.");
@@ -445,19 +427,7 @@ namespace Fluorine
                     {
                         scheduler = construct();
                         scheduler.BindWithoutPublishing();
-                        enqueueFirst(scheduler, () =>
-                        {
-                            try
-                            {
-                                initial?.Invoke();
-                            }
-                            catch (Exception ex)
-                            {
-                                Reactive.OnUnhandledException(ex);
-                            }
-
-                            ready.Set();
-                        });
+                        enqueueFirst(scheduler, ready.Set);
                         scheduler.Publish();
                         created = scheduler;
                     }
@@ -519,6 +489,7 @@ namespace Fluorine
                 thread.SetApartmentState(apartment.Value);
 #pragma warning restore CA1416
             }
+
             thread.Start();
             ready.Wait();
 
@@ -585,6 +556,7 @@ namespace Fluorine
                     if (handle.TryGetTarget(out var reactor))
                         snapshot.Add(reactor);
                 }
+
                 _reactors.Clear();
                 _weakReactors.Clear();
             }
@@ -610,6 +582,76 @@ namespace Fluorine
             if (Reaction.Current == null)
                 return;
             throw new ReactiveException("Cannot shut down from inside a reaction.");
+        }
+
+        /// <summary>
+        /// Invokes the provided action on the scheduler and waits for it to finish.
+        /// </summary>
+        /// <param name="action">Action to be performed</param>
+        /// <exception cref="Exception">Any exception occuring on the other thread is retrieved and reposted to this caller</exception>
+        public void Execute(Action action)
+        {
+            Exception error = null;
+            // We wrap it ourselves so we can pass an exception back to the called if it were to occur
+            if (action != null)
+            {
+                var ready = new ManualResetEventSlim(false);
+                Queue(() =>
+                {
+                    try
+                    {
+                        action();
+                    }
+                    catch (Exception ex)
+                    {
+                        error = ex;
+                    }
+                    finally
+                    {
+                        ready.Set();
+                    }
+                });
+                ready.Wait();
+            }
+
+            if (error != null)
+                throw error;
+        }
+
+        /// <summary>
+        /// Invokes the provided function on the scheduler and waits for it to finish. Returns the result when done.
+        /// </summary>
+        /// <param name="action">Function to be called</param>
+        /// <exception cref="Exception">Any exception occuring on the other thread is retrieved and reposted to this caller</exception>
+        public T Execute<T>(Func<T> action)
+        {
+            Exception error = null;
+            T result = default;
+            // We wrap it ourselves so we can pass an exception back to the called if it were to occur
+            if (action != null)
+            {
+                var ready = new ManualResetEventSlim(false);
+                Queue(() =>
+                {
+                    try
+                    {
+                        result = action.Invoke();
+                    }
+                    catch (Exception ex)
+                    {
+                        error = ex;
+                    }
+                    finally
+                    {
+                        ready.Set();
+                    }
+                });
+                ready.Wait();
+            }
+
+            if (error != null)
+                throw error;
+            return result;
         }
     }
 }

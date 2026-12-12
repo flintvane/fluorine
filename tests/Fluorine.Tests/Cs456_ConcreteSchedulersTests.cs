@@ -10,7 +10,6 @@ namespace Fluorine
 {
     public class Cs4_ThreadSchedulerTests : AcceptanceTest
     {
-
         [Fact(DisplayName = "cs4.2-01 cs4.2-04 CreateNew runs initial; throw is logged")]
         public void Rule_4_2_CreateNewRunsInitialThenLoop()
         {
@@ -20,7 +19,8 @@ namespace Fluorine
             string threadName = null;
             Scheduler seen = null;
             var announced = false;
-            var s = ThreadScheduler.CreateNew("seen", () =>
+            var s = ThreadScheduler.CreateNew("seen");
+            s.Execute(() =>
             {
                 threadName = Thread.CurrentThread.Name;
                 seen = Scheduler.Current;
@@ -38,25 +38,17 @@ namespace Fluorine
             }
 
             var failure = new InvalidOperationException("init");
-            var sawFailure = false;
-            Action<Exception> h = e =>
-            {
-                if (ReferenceEquals(e, failure))
-                    sawFailure = true;
-            };
-            Reactive.UnhandledException += h;
             ThreadScheduler continued = null;
             try
             {
-                continued = ThreadScheduler.CreateNew("init-throws", () => throw failure);
-                Assert.True(sawFailure);
+                continued = ThreadScheduler.CreateNew("invoke-throws");
+                Assert.Throws<InvalidOperationException>(()=>continued.Execute(() => throw failure));
                 var ran = 0;
                 continued.Queue(() => Interlocked.Increment(ref ran));
                 WaitUntil.True(() => ran == 1, "loop continues after initial");
             }
             finally
             {
-                Reactive.UnhandledException -= h;
                 continued?.Shutdown();
             }
         }
@@ -65,7 +57,8 @@ namespace Fluorine
         public void Rule_4_2_ShutdownDuringInitialIsTheLoopPath()
         {
             Thread owner = null;
-            var s = ThreadScheduler.CreateNew("shutdown-in-initial", () =>
+            var s = ThreadScheduler.CreateNew("shutdown-invoke");
+            s.Execute(() =>
             {
                 owner = Thread.CurrentThread;
                 Scheduler.Current.Shutdown();
@@ -88,7 +81,8 @@ namespace Fluorine
             {
                 try
                 {
-                    created = ThreadScheduler.CreateNew("cs4.2-06", () =>
+                    created = ThreadScheduler.CreateNew("cs4.2-06");
+                    created.Execute(() =>
                     {
                         new Reactor().Add(() =>
                         {
@@ -222,6 +216,7 @@ namespace Fluorine
                     return;
                 Thread.SpinWait(80);
             }
+
             throw new TimeoutException("Shutdown caller did not block.");
         }
 
@@ -358,6 +353,7 @@ namespace Fluorine
                 {
                     error = ex;
                 }
+
                 forThread = Scheduler.ForThread(Thread.CurrentThread);
                 done.Set();
             }));
@@ -385,6 +381,7 @@ namespace Fluorine
                 {
                     error = ex;
                 }
+
                 done.Set();
             }));
             Harness.Wait(done, "winforms attach");
@@ -501,25 +498,17 @@ namespace Fluorine
             try
             {
                 var failure = new InvalidOperationException("init");
-                var sawFailure = false;
-                Action<Exception> h = e =>
-                {
-                    if (ReferenceEquals(e, failure))
-                        sawFailure = true;
-                };
-                Reactive.UnhandledException += h;
                 DispatcherScheduler scheduler = null;
                 try
                 {
-                    scheduler = DispatcherScheduler.CreateNew("init-throws", () => throw failure);
-                    Assert.True(sawFailure);
+                    scheduler = DispatcherScheduler.CreateNew("init-throws");
+                    Assert.Throws<InvalidOperationException>(() => scheduler.Execute(()=>throw failure));
                     var ran = 0;
                     scheduler.Queue(() => Interlocked.Increment(ref ran));
                     WaitUntil.True(() => ran == 1, "dispatcher continues after initial");
                 }
                 finally
                 {
-                    Reactive.UnhandledException -= h;
                     scheduler?.Shutdown();
                 }
             }
@@ -792,7 +781,7 @@ namespace Fluorine
             Assert.IsType<ReactiveException>(error);
             Assert.Equal(0, log.Count);
         }
-        
+
         [Fact(DisplayName = "cs6.1-01 WinForms scheduler runs queued work")]
         public void Rule_6_1_01_WinFormsRunsQueuedWork()
         {
@@ -966,7 +955,6 @@ namespace Fluorine
         {
             LoggedOnceUnwrapped(s => new Reactor(s).Add(() => throw new InvalidOperationException("reaction")));
             LoggedOnceUnwrapped(s => s.Queue(() => throw new InvalidOperationException("action")));
-            CreateNewInitialLoggedOnce();
             UsageSilent(() =>
             {
                 var done = new ManualResetEvent(false);
@@ -986,10 +974,8 @@ namespace Fluorine
                     {
                         done.Set();
                     }
-                })
-                {
-                    IsBackground = true
-                };
+                });
+                thread.IsBackground = true;
                 thread.Start();
                 Harness.Wait(done, "reactor without scheduler");
                 Assert.IsType<ReactiveException>(thrown);
@@ -1131,17 +1117,7 @@ namespace Fluorine
             Assert.IsType<InvalidOperationException>(items[0]);
             s.Shutdown();
         }
-
-        static void CreateNewInitialLoggedOnce()
-        {
-            using var log = new Log();
-            var x = new InvalidOperationException("initial");
-            var s = ThreadScheduler.CreateNew("cs7.3-initial", () => throw x);
-            Assert.Equal(1, log.Count);
-            Assert.Same(x, log.Snapshot()[0]);
-            s.Shutdown();
-        }
-
+        
         static void UsageSilent(Action body)
         {
             using var log = new Log();
@@ -1164,6 +1140,7 @@ namespace Fluorine
                 {
                     error = ex;
                 }
+
                 done.Set();
             }));
             Harness.Wait(done, "second scheduler type");
