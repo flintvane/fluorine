@@ -62,20 +62,7 @@ namespace Fluorine
         /// scheduler for that dispatcher. Use it for a second UI thread, or for a dispatcher that is
         /// independent of the application's main one.
         /// </summary>
-        /// <remarks>
-        /// <para>The thread is a single-threaded apartment thread, as WPF requires. <paramref name="initial"/> is the
-        /// first message the new scheduler runs; nothing runs before it, including work from
-        /// <see cref="Reactive.Shutdown"/>. The method returns once that message has finished, and the dispatcher keeps
-        /// running. If the action throws, the exception goes to <see cref="Reactive.UnhandledException"/> and the
-        /// scheduler is still returned. When the thread or its scheduler cannot be brought up, the platform
-        /// exception reaches the caller unchanged and unlogged, and no scheduler remains for that thread.</para>
-        /// <para>Create windows and reactors for this thread inside <paramref name="initial"/> or in work queued afterwards,
-        /// because they have to be made on the dispatcher thread. When the shutdown has finished, the scheduler ends the
-        /// dispatcher it created (semantics-cs.md 3.7). See semantics-cs.md 5.2.</para>
-        /// </remarks>
         /// <param name="name">The thread name, shown in logs and debuggers. It must not be null or empty.</param>
-        /// <param name="initial">Optional first action, run on the new thread with <see cref="Scheduler.Current"/> already set.</param>
-        /// <returns>The running scheduler.</returns>
         /// <exception cref="ReactiveException"><paramref name="name"/> is null or empty. No thread is created.</exception>
         /// <example>
         /// <code>
@@ -92,21 +79,32 @@ namespace Fluorine
         /// </example>
         public static DispatcherScheduler CreateNew(string name)
         {
-            return StartOwnedThread(
-                name,
-                ApartmentState.STA,
-                () => new DispatcherScheduler(Dispatcher.CurrentDispatcher, true, false),
-                (scheduler, action) => scheduler.Queue(action),
-                _ => Dispatcher.Run());
+            ValidateSchedulerName(name);
+            var ready = new ManualResetEventSlim(false);
+            DispatcherScheduler scheduler=null;
+            var thread = new Thread(() => Reactive.SafeInvoke(()=>
+            {
+                Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+                dispatcher.Queue(() =>
+                {
+                    scheduler = new DispatcherScheduler(Dispatcher.CurrentDispatcher, true, true);
+                    ready.Set();
+                });
+                Reactive.SafeInvoke(Dispatcher.Run);
+            }));
+            thread.Name = name;
+            thread.Start();
+            ready.Wait();
+            return scheduler;
         }
 
         public static DispatcherScheduler CreateNew(string name, Action action)
         {
             var r = CreateNew(name);
-            r.Execute(action);
+            r.Run(action);
             return r;
         }
-        
+
         /// <summary>
         /// Attaches a scheduler to the WPF dispatcher of the calling thread. Call it on the UI thread, for example
         /// in <c>OnStartup</c>, before creating reactors there.
@@ -216,6 +214,8 @@ namespace Fluorine
         /// <remarks>See semantics-cs.md 3.7.</remarks>
         protected override void OnShutdownFinished()
         {
+            // Why is this so complicated. If a shutdown arrives we can plainly shut down the dispatcher and be done with it
+            // 
             var frame = _drainFrame;
             if (frame != null)
                 frame.Continue = false;

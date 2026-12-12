@@ -157,7 +157,7 @@ namespace Fluorine
         /// running. See semantics-cs.md 3.6–3.8.</para>
         /// </remarks>
         /// <exception cref="ReactiveException">Called from inside a reaction, paused or not.</exception>
-        public void Shutdown()
+        public virtual void Shutdown()
         {
             ThrowIfInsideReaction();
             RequestShutdown();
@@ -178,11 +178,9 @@ namespace Fluorine
         {
             lock (this)
             {
-                if (_state >= StateShuttingDown)
-                    return;
+                if (_state >= StateShuttingDown) return;
                 _state = StateShuttingDown;
             }
-
             OnShutdownRequested();
         }
 
@@ -331,15 +329,9 @@ namespace Fluorine
         /// Installs this scheduler on the calling thread and announces it, as the protected constructor does.
         /// </summary>
         /// <exception cref="ReactiveException">The calling thread already has another scheduler.</exception>
-        protected void InstallOnCurrentThread()
-        {
-            AdoptCurrentThread(true);
-        }
+        protected void InstallOnCurrentThread() => AdoptCurrentThread(true);
 
-        internal void BindWithoutPublishing()
-        {
-            AdoptCurrentThread(false);
-        }
+        internal void BindWithoutPublishing() => AdoptCurrentThread(false);
 
         internal void Publish()
         {
@@ -351,7 +343,7 @@ namespace Fluorine
                     if (_tCurrent == this)
                         _tCurrent = null;
                     _ownerThread = null;
-                    throw AlreadyHas(mapped.GetType(), GetType());
+                    throw AlreadyHas(mapped.GetType());
                 }
 
                 ByThread[thread] = this;
@@ -366,6 +358,12 @@ namespace Fluorine
             CompleteShutdown();
         }
 
+        public static void ValidateSchedulerName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("name cannot be empty", nameof(name));
+        }
+        
         // The first message is queued before publication. Reactive.Shutdown can see a
         // scheduler as soon as it is announced, which is before CreateNew returns.
         /// <typeparam name="T">The scheduler type.</typeparam>
@@ -383,8 +381,7 @@ namespace Fluorine
             Action<T, Action> enqueueFirst,
             Action<T> runLoop) where T : Scheduler
         {
-            if (string.IsNullOrEmpty(name))
-                throw new ReactiveException("CreateNew requires a thread name.");
+            ValidateSchedulerName(name);
 
             Exception error = null;
             T created = null;
@@ -463,25 +460,20 @@ namespace Fluorine
             ready.Wait();
             return error != null ? throw error : created;
         }
-
       
-        static ReactiveException AlreadyHas(Type existing, Type incoming)
-        {
-            if (existing == incoming)
-                return new ReactiveException("This thread already has a scheduler.");
-            return new ReactiveException("This thread already has a scheduler of another type.");
-        }
+        static ReactiveException AlreadyHas(Type existing) 
+            => new($"This thread already has a scheduler of type {existing}");
 
         void AdoptCurrentThread(bool publish)
         {
             var thread = Thread.CurrentThread;
             if (_tCurrent != null && _tCurrent != this)
-                throw AlreadyHas(_tCurrent.GetType(), GetType());
+                throw AlreadyHas(_tCurrent.GetType());
 
             lock (StaticLock)
             {
                 if (ByThread.TryGetValue(thread, out var mapped) && mapped != this)
-                    throw AlreadyHas(mapped.GetType(), GetType());
+                    throw AlreadyHas(mapped.GetType());
 
                 _ownerThread = thread;
                 _tCurrent = this;
@@ -539,7 +531,7 @@ namespace Fluorine
         /// </summary>
         /// <param name="action">Action to be performed</param>
         /// <exception cref="Exception">Any exception occuring on the other thread is retrieved and reposted to this caller</exception>
-        public void Execute(Action action)
+        public void Run(Action action)
         {
             Exception error = null;
             // We wrap it ourselves so we can pass an exception back to the called if it were to occur
@@ -573,7 +565,7 @@ namespace Fluorine
         /// </summary>
         /// <param name="action">Function to be called</param>
         /// <exception cref="Exception">Any exception occuring on the other thread is retrieved and reposted to this caller</exception>
-        public T Execute<T>(Func<T> action)
+        public T Run<T>(Func<T> action)
         {
             Exception error = null;
             T result = default;
@@ -598,10 +590,7 @@ namespace Fluorine
                 });
                 ready.Wait();
             }
-
-            if (error != null)
-                throw error;
-            return result;
+            return error != null ? throw error : result;
         }
     }
 }

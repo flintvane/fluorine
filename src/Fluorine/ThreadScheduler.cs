@@ -54,7 +54,7 @@ namespace Fluorine
         public static ThreadScheduler CreateNew(string name, Action a)
         {
             var r = CreateNew(name);
-            r.Execute(a);
+            r.Run(a);
             return r;
         }
         

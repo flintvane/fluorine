@@ -13,14 +13,14 @@ namespace Fluorine
         [Fact(DisplayName = "cs4.2-01 cs4.2-04 CreateNew runs initial; throw is logged")]
         public void Rule_4_2_CreateNewRunsInitialThenLoop()
         {
-            Assert.Throws<ReactiveException>(() => ThreadScheduler.CreateNew(null));
-            Assert.Throws<ReactiveException>(() => ThreadScheduler.CreateNew(""));
+            Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(null));
+            Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(""));
 
             string threadName = null;
             Scheduler seen = null;
             var announced = false;
             var s = ThreadScheduler.CreateNew("seen");
-            s.Execute(() =>
+            s.Run(() =>
             {
                 threadName = Thread.CurrentThread.Name;
                 seen = Scheduler.Current;
@@ -42,7 +42,7 @@ namespace Fluorine
             try
             {
                 continued = ThreadScheduler.CreateNew("invoke-throws");
-                Assert.Throws<InvalidOperationException>(()=>continued.Execute(() => throw failure));
+                Assert.Throws<InvalidOperationException>(()=>continued.Run(() => throw failure));
                 var ran = 0;
                 continued.Queue(() => Interlocked.Increment(ref ran));
                 WaitUntil.True(() => ran == 1, "loop continues after initial");
@@ -58,7 +58,7 @@ namespace Fluorine
         {
             Thread owner = null;
             var s = ThreadScheduler.CreateNew("shutdown-invoke");
-            s.Execute(() =>
+            s.Run(() =>
             {
                 owner = Thread.CurrentThread;
                 Scheduler.Current.Shutdown();
@@ -82,7 +82,7 @@ namespace Fluorine
                 try
                 {
                     created = ThreadScheduler.CreateNew("cs4.2-06");
-                    created.Execute(() =>
+                    created.Run(() =>
                     {
                         new Reactor().Add(() =>
                         {
@@ -176,8 +176,8 @@ namespace Fluorine
         {
             using var log = new Log();
             bool initial = false;
-            Assert.Throws<ReactiveException>(() => ThreadScheduler.CreateNew(null, () => initial = true));
-            Assert.Throws<ReactiveException>(() => ThreadScheduler.CreateNew("", () => initial = true));
+            Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(null, () => initial = true));
+            Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew("", () => initial = true));
             Assert.False(initial);
             Assert.Equal(0, log.Count);
             var done = new ManualResetEvent(false);
@@ -502,7 +502,7 @@ namespace Fluorine
                 try
                 {
                     scheduler = DispatcherScheduler.CreateNew("init-throws");
-                    Assert.Throws<InvalidOperationException>(() => scheduler.Execute(()=>throw failure));
+                    Assert.Throws<InvalidOperationException>(() => scheduler.Run(()=>throw failure));
                     var ran = 0;
                     scheduler.Queue(() => Interlocked.Increment(ref ran));
                     WaitUntil.True(() => ran == 1, "dispatcher continues after initial");
@@ -545,8 +545,8 @@ namespace Fluorine
         {
             using var log = new Log();
             bool initial = false;
-            Assert.Throws<ReactiveException>(() => DispatcherScheduler.CreateNew(null, () => initial = true));
-            Assert.Throws<ReactiveException>(() => DispatcherScheduler.CreateNew("", () => initial = true));
+            Assert.Throws<ArgumentException>(() => DispatcherScheduler.CreateNew(null, () => initial = true));
+            Assert.Throws<ArgumentException>(() => DispatcherScheduler.CreateNew("", () => initial = true));
             Assert.False(initial);
             Assert.Equal(0, log.Count);
             AssertPromptShutdown();
@@ -1024,8 +1024,8 @@ namespace Fluorine
             UsageSilent(() =>
             {
                 bool initial = false;
-                Assert.Throws<ReactiveException>(() => ThreadScheduler.CreateNew(null, () => initial = true));
-                Assert.Throws<ReactiveException>(() => ThreadScheduler.CreateNew("", () => initial = true));
+                Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(null, () => initial = true));
+                Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew("", () => initial = true));
                 Assert.False(initial);
             });
         }

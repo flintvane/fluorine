@@ -25,7 +25,7 @@ namespace PersonDemo
         static void Main()
         {
             var wpf = DispatcherScheduler.CreateNew("person-wpf");
-            var person=wpf.Execute(() =>
+            var person=wpf.Run(() =>
             {
                 var person = new Person();
                 new PersonWindow(person).Show();
