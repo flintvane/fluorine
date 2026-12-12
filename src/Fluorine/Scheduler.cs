@@ -31,8 +31,6 @@ namespace Fluorine
     {
         [ThreadStatic] static Scheduler _tCurrent;
 
-        [ThreadStatic] static Type _tClaimType;
-
         [ThreadStatic] static int _tDrainDepth;
 
         static readonly object StaticLock = new();
@@ -97,9 +95,7 @@ namespace Fluorine
                 return null;
             lock (StaticLock)
             {
-                if (ByThread.TryGetValue(thread, out var scheduler))
-                    return scheduler;
-                return null;
+                return ByThread.TryGetValue(thread, out var scheduler) ? scheduler : null;
             }
         }
 
@@ -156,7 +152,7 @@ namespace Fluorine
         /// <para>After the shutdown has begun, new runs and actions are no longer queued. Called on the thread of
         /// the scheduler itself, outside a reaction, it processes what is still open before it returns. It can be
         /// called from any thread; a second call starts nothing new and returns when the shutdown has finished.</para>
-        /// <para>Afterwards the scheduler is removed from its thread, so <see cref="Current"/> is null there. A
+        /// <para>Afterward the scheduler is removed from its thread, so <see cref="Current"/> is null there. A
         /// scheduler created by <c>CreateNew</c> ends its loop; one attached to an existing loop leaves that loop
         /// running. See semantics-cs.md 3.6–3.8.</para>
         /// </remarks>
@@ -370,43 +366,19 @@ namespace Fluorine
             CompleteShutdown();
         }
 
-        internal static void ClaimCurrentThread(Type schedulerType)
-        {
-            ThrowIfOccupied(schedulerType);
-            _tClaimType = schedulerType;
-        }
-
-        internal static void ReleaseClaim()
-        {
-            _tClaimType = null;
-        }
-
         // The first message is queued before publication. Reactive.Shutdown can see a
         // scheduler as soon as it is announced, which is before CreateNew returns.
-        /// <summary>
-        /// Implements <c>CreateNew</c> for a scheduler that owns its thread: starts a named background thread,
-        /// constructs the scheduler there, runs <paramref name="initial"/> as its first message, and returns once
-        /// that message has finished.
-        /// </summary>
-        /// <remarks>
-        /// An exception from <paramref name="initial"/> goes to <see cref="Reactive.UnhandledException"/>, and the
-        /// scheduler is still returned. When the thread or scheduler cannot be brought up, that exception is
-        /// passed back to the caller. See semantics-cs.md 4.2 and 5.2.
-        /// </remarks>
         /// <typeparam name="T">The scheduler type.</typeparam>
         /// <param name="name">The thread name.</param>
         /// <param name="apartment">The COM apartment of the new thread, or null to keep the default.</param>
-        /// <param name="schedulerType">The scheduler type, used to reject a second scheduler on the thread.</param>
         /// <param name="construct">Creates the scheduler on the new thread.</param>
         /// <param name="enqueueFirst">Queues the first message on the scheduler before it is published.</param>
         /// <param name="runLoop">Runs the loop of the scheduler until it ends.</param>
-        /// <param name="initial">The first action, or null.</param>
         /// <returns>The running scheduler.</returns>
         /// <exception cref="ReactiveException"><paramref name="name"/> is null or empty.</exception>
         protected static T StartOwnedThread<T>(
             string name,
             ApartmentState? apartment,
-            Type schedulerType,
             Func<T> construct,
             Action<T, Action> enqueueFirst,
             Action<T> runLoop) where T : Scheduler
@@ -422,7 +394,6 @@ namespace Fluorine
                 T scheduler = null;
                 try
                 {
-                    ClaimCurrentThread(schedulerType);
                     try
                     {
                         scheduler = construct();
@@ -443,7 +414,6 @@ namespace Fluorine
                             error = new AggregateException(ex, nested);
                         }
 
-                        ReleaseClaim();
                         ready.Set();
                         return;
                     }
@@ -475,7 +445,6 @@ namespace Fluorine
                 catch (Exception ex)
                 {
                     error = ex;
-                    ReleaseClaim();
                     ready.Set();
                 }
             });
@@ -492,28 +461,10 @@ namespace Fluorine
 
             thread.Start();
             ready.Wait();
-
             return error != null ? throw error : created;
         }
 
-        static void ThrowIfOccupied(Type incoming)
-        {
-            var existing = _tCurrent;
-            if (existing == null)
-            {
-                lock (StaticLock)
-                {
-                    if (ByThread.TryGetValue(Thread.CurrentThread, out var mapped))
-                        existing = mapped;
-                }
-            }
-
-            if (existing != null)
-                throw AlreadyHas(existing.GetType(), incoming);
-            if (_tClaimType != null)
-                throw AlreadyHas(_tClaimType, incoming);
-        }
-
+      
         static ReactiveException AlreadyHas(Type existing, Type incoming)
         {
             if (existing == incoming)
@@ -534,7 +485,6 @@ namespace Fluorine
 
                 _ownerThread = thread;
                 _tCurrent = this;
-                _tClaimType = null;
                 if (!publish)
                     return;
 

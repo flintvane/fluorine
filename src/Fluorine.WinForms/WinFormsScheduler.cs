@@ -80,18 +80,10 @@ namespace Fluorine
             if (Current != null)
                 throw new ReactiveException("This thread already has a scheduler of another type.");
 
-            ClaimCurrentThread(typeof(WinFormsScheduler));
-            try
-            {
-                var context = SynchronizationContext.Current as WindowsFormsSynchronizationContext;
-                if (context == null)
-                    throw new ReactiveException("WinFormsScheduler requires a WindowsFormsSynchronizationContext on the calling thread.");
-                return new WinFormsScheduler(context);
-            }
-            finally
-            {
-                ReleaseClaim();
-            }
+            var context = SynchronizationContext.Current as WindowsFormsSynchronizationContext;
+            if (context == null)
+                throw new ReactiveException("WinFormsScheduler requires a WindowsFormsSynchronizationContext on the calling thread.");
+            return new WinFormsScheduler(context);
         }
 
         /// <summary>
@@ -253,7 +245,6 @@ namespace Fluorine
         {
             return StartOwnedThread(name,
                 ApartmentState.STA,
-                typeof(WinFormsScheduler),
                 () => new WinFormsScheduler(),
                 (s, a) =>
                 {

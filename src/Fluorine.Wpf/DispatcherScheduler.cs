@@ -95,7 +95,6 @@ namespace Fluorine
             return StartOwnedThread(
                 name,
                 ApartmentState.STA,
-                typeof(DispatcherScheduler),
                 () => new DispatcherScheduler(Dispatcher.CurrentDispatcher, true, false),
                 (scheduler, action) => scheduler.Queue(action),
                 _ => Dispatcher.Run());
@@ -132,19 +131,8 @@ namespace Fluorine
                 return existing;
             if (Current != null)
                 throw new ReactiveException("This thread already has a scheduler of another type.");
-
-            ClaimCurrentThread(typeof(DispatcherScheduler));
-            try
-            {
-                return new DispatcherScheduler(Dispatcher.CurrentDispatcher, false, true);
-            }
-            finally
-            {
-                ReleaseClaim();
-            }
+            return new DispatcherScheduler(Dispatcher.CurrentDispatcher, false, true);
         }
-
-
 
         /// <summary>
         /// How many work items this scheduler is running on the calling thread right now.

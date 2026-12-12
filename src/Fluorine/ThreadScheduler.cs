@@ -39,7 +39,6 @@ namespace Fluorine
             return StartOwnedThread(
                 name,
                 null,
-                typeof(ThreadScheduler),
                 () => new ThreadScheduler(false),
                 (scheduler, action) => scheduler.Queue(action),
                 scheduler => scheduler.RunLoop());
