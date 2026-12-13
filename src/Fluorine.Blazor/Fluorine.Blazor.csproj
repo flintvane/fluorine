@@ -14,4 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Fluorine\Fluorine.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fluorine.Tests" />
+  </ItemGroup>
 </Project>
