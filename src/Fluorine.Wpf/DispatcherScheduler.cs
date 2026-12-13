@@ -10,7 +10,7 @@ namespace Fluorine
     /// </summary>
     /// <remarks>
     /// <para>Get one with <see cref="AttachToCurrent"/> for the application's own UI thread, or with
-    /// <see cref="CreateNew"/> for a separate dispatcher thread. It lives in <c>Fluorine.Wpf</c>; the namespace is
+    /// <see cref="CreateNew(string, ApartmentState?)"/> for a separate dispatcher thread. It lives in <c>Fluorine.Wpf</c>; the namespace is
     /// <c>Fluorine</c>. A thread has at most one scheduler, of any type, and it stays the same object for as long as the
     /// thread lives. <see cref="Reactor()"/> picks it up through <see cref="Scheduler.Current"/> when created on that
     /// thread.</para>
@@ -18,9 +18,10 @@ namespace Fluorine
     /// at once; it never blocks. A reaction runs when the dispatcher reaches it, in order with the other queued work.
     /// Work that throws is logged through <see cref="Reactive.UnhandledException"/> and the dispatcher keeps going.</para>
     /// <para>After <see cref="Scheduler.Shutdown"/> or <see cref="Reactive.Shutdown"/> has finished, a scheduler
-    /// made by <see cref="CreateNew"/> ends the dispatcher thread it created, and one attached with
+    /// made by <see cref="CreateNew(string, ApartmentState?)"/> ends the dispatcher thread it created, and one attached with
     /// <see cref="AttachToCurrent"/> leaves the application's dispatcher running, so the application ends it as usual.
     /// <see cref="Scheduler.Current"/> is null on that thread afterwards, and work offered later is dropped.
+    /// Work that is still queued when the shutdown is requested does not run.
     /// See semantics-cs.md 3.7, 3.8 and 5.1–5.4.</para>
     /// </remarks>
     /// <example>
@@ -59,15 +60,19 @@ namespace Fluorine
         /// independent of the application's main one.
         /// </summary>
         /// <param name="name">The thread name, shown in logs and debuggers. It must not be null or empty.</param>
-        /// <exception cref="ReactiveException"><paramref name="name"/> is null or empty. No thread is created.</exception>
+        /// <param name="sta">Pass <see cref="ApartmentState.STA"/> to make the thread a single-threaded apartment
+        /// thread, which windows need. The default is not to set an apartment.</param>
+        /// <returns>The running scheduler.</returns>
+        /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty. No thread is created.</exception>
         /// <example>
         /// <code>
-        /// Window window = null;
-        /// var scheduler = DispatcherScheduler.CreateNew("tool-window", () =>
+        /// var scheduler = DispatcherScheduler.CreateNew("tool-window", ApartmentState.STA);
+        /// var window = scheduler.Run(() =>
         /// {
-        ///     window = new Window { Title = "Tools" };   // made on the new dispatcher thread
-        ///     new Reactor().Add(() => window.Title = "Count: " + count.Value);
-        ///     window.Show();
+        ///     var w = new Window { Title = "Tools" };   // made on the new dispatcher thread
+        ///     new Reactor().Add(() => w.Title = "Count: " + count.Value);
+        ///     w.Show();
+        ///     return w;
         /// });
         /// // later, from any thread:
         /// scheduler.Shutdown();   // ends the dispatcher thread that CreateNew started
@@ -97,6 +102,20 @@ namespace Fluorine
             return scheduler;
         }
 
+        /// <summary>
+        /// Starts a new dispatcher thread as <see cref="CreateNew(string, ApartmentState?)"/> does, then runs
+        /// <paramref name="action"/> on it with <see cref="Scheduler.Run(System.Action)"/> and returns when it has finished.
+        /// </summary>
+        /// <remarks>
+        /// The thread is not set to a single-threaded apartment; to create windows in the action, use
+        /// <c>CreateNew(name, ApartmentState.STA)</c> and <see cref="Scheduler.Run(System.Action)"/> instead.
+        /// If the action throws, the exception reaches the caller of <c>CreateNew</c> and is not logged; the
+        /// new scheduler keeps running. See semantics-cs.md 5.2.
+        /// </remarks>
+        /// <param name="name">The thread name, shown in logs and debuggers. It must not be null or empty.</param>
+        /// <param name="action">The action to run on the new thread.</param>
+        /// <returns>The running scheduler.</returns>
+        /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty. No thread is created.</exception>
         public static DispatcherScheduler CreateNew(string name, Action action)
         {
             var r = CreateNew(name);
@@ -146,7 +165,12 @@ namespace Fluorine
                 () => RunWhenNotShuttingDown(action));
         }
 
-        // When a shut down is called, we queue a request shutdown message. When that arrives, we do what needs to be done
+        /// <summary>
+        /// Requests the shutdown of this scheduler and returns without waiting. The cleanup runs on the
+        /// dispatcher thread once the item that is running has returned. A scheduler made by <c>CreateNew</c> then
+        /// ends its dispatcher; one attached with <see cref="AttachToCurrent"/> leaves it running.
+        /// See <see cref="Scheduler.Shutdown"/>.
+        /// </summary>
         public override void Shutdown()
         {
             if (!RequestShutdown()) return;

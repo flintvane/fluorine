@@ -34,8 +34,8 @@ class Program
         last.Value  = "Byron";
         first.Value = "Augusta";
 
-        Thread.Sleep(100);
-        // 5. Finish: drain the loop and dispose its reactors.
+        // 5. Wait until the loop has run what is queued, then finish.
+        loop.Run(() => { });
         Reactive.Shutdown();
     }
 }
@@ -48,7 +48,7 @@ Ada Lovelace
 Augusta Byron
 ```
 
-(The `Thread.Sleep` calls only make the output easy to follow; they are not needed for correctness.)
+(The first `Thread.Sleep` only makes the output easy to follow. `loop.Run(() => { })` returns when the loop has run everything queued before it, so the last run happens before the shutdown. Work that is still queued when the shutdown is requested does not run.)
 
 ## What happened
 
@@ -56,11 +56,11 @@ Augusta Byron
 2. **The registers.** `new Register<string>("Ada")` creates a register with an initial value. Storing an initial value triggers nothing (cs 1.7).
 3. **The reactor and the reaction.** `new Reactor(loop)` creates a reactor on the given scheduler (cs 2.3). `Add` creates the reaction and queues its first run on that loop (cs 2.7). The first run prints *Ada Lovelace*. While it runs, it reads `first` and `last`, so it now depends on both.
 4. **The writes.** Writing `last` queues a run. Writing `first` before that run has started queues nothing more: the run is already waiting. The single run sees both new values and prints *Augusta Byron*. The intermediate state *Ada Byron* is skipped, which is by design ([When reactions run](when-reactions-run.md)).
-5. **Shutdown.** `Reactive.Shutdown()` lets every scheduler run what is queued, disposes their reactors and returns when all are done ([Shutting down](shutdown.md)).
+5. **Shutdown.** `loop.Run(() => { })` waits until the loop has run what was queued before it. `Reactive.Shutdown()` then stops every scheduler, disposes their reactors and returns when all are done ([Shutting down](shutdown.md)).
 
 ## Dependencies follow the code
 
-Add these lines before the shutdown:
+Add these lines before `loop.Run(() => { })`:
 
 ```csharp
 first.Value = "";        // prints "Must have a first name"

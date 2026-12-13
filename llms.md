@@ -21,7 +21,7 @@ Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 3. A `Reactor` creates and owns reactions (`reactor.Add(() => ...)`) and is bound to one `Scheduler`, an event loop on one thread. Disposing the reactor disposes its reactions.
 4. Registers can be read and written from any thread; reactions run only on their scheduler's thread.
 5. Collections publish immutable pictures (versions). `newer.Diff(older)` lists the net changes; `target.Apply(changes)` replays them.
-6. `Reactive.Shutdown()` drains every scheduler and disposes the reactors that are still alive. Call it at the end of the program.
+6. `Reactive.Shutdown()` stops every scheduler, disposes the reactors that are still alive and waits until all have finished. Work that is still queued does not run, so finish what must happen first, for example with `scheduler.Run(() => { })` (R-SCHED-12). Call it at the end of the program.
 
 ## 2. Type chooser
 
@@ -102,22 +102,24 @@ Version 0.1.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 
 - **R-SCHED-1** A `Scheduler` is an event loop on one thread. Schedulers are created explicitly, live as long as the application, serve many reactors, and never block or starve each other. Any reactor can be given any scheduler.
 - **R-SCHED-2** A thread has at most one scheduler, of any type, and it is the same object for the thread's life. `Scheduler.Current` is the scheduler of the calling thread, or null. `Scheduler.ForThread(Thread)` returns the scheduler of that thread, or null when it has none or has shut down.
-- **R-SCHED-3** `CreateNew(string name, Action initial = null)` on `ThreadScheduler`, `DispatcherScheduler` and `WinFormsScheduler` creates a thread named `name` with a scheduler and a running loop. A null or empty name throws `ReactiveException` and creates no thread. `initial` is the first message the scheduler executes, before any other work including `Reactive.Shutdown`; `CreateNew` returns once it has finished and the loop keeps running. If `initial` throws, the exception goes unwrapped to `Reactive.UnhandledException` and `CreateNew` still returns. If the platform cannot bring up the thread or loop, its exception reaches the caller unchanged and unlogged, and no scheduler remains.
+- **R-SCHED-3** `CreateNew(string name)` on `ThreadScheduler` and `WinFormsScheduler`, and `DispatcherScheduler.CreateNew(string name, ApartmentState? sta = null)`, create a thread named `name` with a scheduler and a running loop, and return the scheduler once it is installed on the new thread; the loop keeps running. A null or empty name throws `ArgumentException` and creates no thread. The dispatcher thread is a single-threaded apartment thread only when `sta` asks for it (windows need `ApartmentState.STA`); the WinForms thread always is. `CreateNew(string name, Action action)` on each of the three is `CreateNew(name)` followed by `Run(action)` (R-SCHED-12): an exception of the action reaches the caller of `CreateNew`, is not logged, and the scheduler stays running. If the platform cannot bring up the thread or loop, its exception reaches the caller unchanged and unlogged, and no scheduler remains.
 - **R-SCHED-4** `DispatcherScheduler.AttachToCurrent()` attaches to the dispatcher of the calling thread; `WinFormsScheduler.AttachToCurrent()` to the WinForms `SynchronizationContext` of the calling thread, and throws `ReactiveException` when there is none. A scheduler of the same type already attached is returned. Attaching a scheduler of another type to a thread that has one, or constructing a second scheduler on it, throws `ReactiveException`.
 - **R-SCHED-5** The WinForms context exists once the message loop has started. `Application.Run(new Form())` constructs the form first, so attach and bind in `OnLoad`, not in a control constructor.
 - **R-SCHED-6** Nested message pumps are prohibited: a reaction runs no `ShowDialog`, `Application.DoEvents` or `Dispatcher.PushFrame`. A reaction starting while another runs on the thread throws `ReactiveException`, and everything after is undefined. To show a dialog from a reaction, call `reactor.Queue(() => ...)`.
-- **R-SCHED-7** `Scheduler.Queue(Action)` and `Reactor.Queue(Action)` run the action on the loop in order with the reactions. The action is not a reaction and records no reads. They never run it inline, never block and raise nothing of their own. An exception from the action goes to `Reactive.UnhandledException`. Actions queued before a shutdown began still run; later ones are ignored silently. `Scheduler.Queue(Reaction)` queues one run of that reaction.
-- **R-SCHED-8** `Scheduler.Shutdown()` (1) runs every reaction and action already queued, (2) ignores work arriving afterwards, including work queued by the reactions being drained, (3) disposes the reactors of the scheduler that are still alive, disconnecting their reactions, (4) returns. It works from any thread; on the scheduler's own thread, outside a reaction, it processes the open work itself. A second call returns when the shutdown has finished. Inside a reaction it throws `ReactiveException`: queue it as ordinary work or call it from outside the loop.
-- **R-SCHED-9** `Reactive.Shutdown()` tells every scheduler to finish, without waiting between them, then waits until all have finished. The restrictions of `Scheduler.Shutdown()` apply. Schedulers announce themselves to `Reactive`; a finished scheduler leaves its list.
-- **R-SCHED-10** After a shutdown: `Scheduler.Current` is null on that thread (it stays installed during the shutdown, because drained reactions run on it); work offered to the scheduler is dropped silently; a reactor created on it behaves as disposed; a reaction whose first run was refused never runs. The scheduler ends a loop it created (a `ThreadScheduler` thread ends; `CreateNew` of a dispatcher or WinForms scheduler ends its loop) and leaves an attached loop running for the application to end.
-- **R-SCHED-11** Writing your own scheduler: derive from `Scheduler`, construct it on the thread it owns (the protected constructor installs it there), implement `protected abstract void Schedule(Action)` (hand work to the loop, never run it inline), run reactions only through `protected void Run(Reaction)` on that thread and user actions through `RunUserAction(Action)`. Shutdown hooks: `OnShutdownRequested()`, `DrainOnOwnerThread()`, `OnShutdownFinished()`, `AcceptWork()`, `CompleteShutdown()`. `ThreadScheduler` is the compact example.
+- **R-SCHED-7** `Scheduler.Queue(Action)` and `Reactor.Queue(Action)` run the action on the loop in order with the reactions. The action is not a reaction and records no reads. They never run it inline, never block and raise nothing of their own. An exception from the action goes to `Reactive.UnhandledException`. Work still queued when a shutdown is requested does not run; work arriving later is ignored silently (R-SCHED-8). `Scheduler.Queue(Reaction)` queues one run of that reaction.
+- **R-SCHED-8** `Scheduler.Shutdown()` is a request: it returns at once without waiting, from any thread, also from inside a reaction (paused or not), which is then the last one the scheduler runs. From the request on: (1) queued reactions and actions no longer run, (2) the item running at that moment finishes, (3) new work and new reactors are refused silently, (4) the reactors that are still alive are disposed, disconnecting their reactions, and the scheduler is removed from its thread; that is the finish. The cleanup runs on the scheduler's own thread once the running item has returned, also for a scheduler attached to a UI loop. A second call starts nothing new. There is no per-scheduler wait; `Reactive.Shutdown()` waits (R-SCHED-9).
+- **R-SCHED-9** `Reactive.Shutdown()` requests the shutdown of every scheduler, without waiting between them, then waits until all have finished, except the scheduler of the calling thread, which it does not wait for. It can be called from inside a reaction. The rules of `Scheduler.Shutdown()` apply to each scheduler. Schedulers announce themselves to `Reactive`; a finished scheduler leaves its list.
+- **R-SCHED-10** After a shutdown has finished: `Scheduler.Current` is null on that thread (it stays installed until then, because the running item still runs on it); work offered to the scheduler is dropped silently; a reactor created on it behaves as disposed; a reaction whose first run was refused never runs. The scheduler ends a loop it created (a `ThreadScheduler` thread ends; `CreateNew` of a dispatcher or WinForms scheduler ends its loop) and leaves an attached loop running for the application to end.
+- **R-SCHED-11** Writing your own scheduler: derive from `Scheduler`, construct it on the thread it owns (the protected constructor installs it there), implement `public abstract void Queue(Action)` (place the work in the loop's queue, never run it inline, drop it when `IsFinishing`), and run reactions only through `protected void Run(Reaction)` on that thread; `Queue(Reaction)` hands its work to `Queue(Action)`. Shutdown: override `virtual void Shutdown()`; call `RequestShutdown()` (true for the first request), wake the loop, take no queued item once `IsFinishing`, and call `protected virtual CompleteShutdown()` on the owner thread after the running item has returned (it disposes the reactors, removes the scheduler from its thread and sets `_finished`). Helpers: `IsOwnerThread`, `RunWhenNotShuttingDown(Action)` (skips the item after the request, logs its exception), `Scheduler.ValidateSchedulerName(string)`. `ThreadScheduler` is the compact example.
+- **R-SCHED-12** `Scheduler.Run(Action)` runs the action on the scheduler and returns when it has run: inline on the scheduler's own thread, otherwise queued in order with the other work and awaited. The action is not a reaction and records no reads. An exception of the action is thrown again in the caller and not logged. If the scheduler finishes before the action ran, `Run` throws `ReactiveException`. A null action does nothing. `Scheduler.Run<T>(Func<T>)` returns the function's result; a null function returns `default(T)`. `scheduler.Run(() => { })` returns once all work queued before it has run.
+- **R-SCHED-13** Queued work does not survive a shutdown request. Do the work that must happen before `Shutdown()` or `Reactive.Shutdown()`: use `Run` to wait for it, as in `io.Run(() => File.WriteAllText(path, text)); io.Shutdown();`. Create objects on a loop thread with `var model = scheduler.Run(() => new Model())`.
 
 ### 3.7 Exceptions and logging
 
 - **R-EXC-1** An exception thrown by a reaction ends that run. The reaction stays connected to every register it read up to the throw and reruns when one changes or on `Reaction.Trigger()`; if it threw before reading anything, only `Trigger()` reruns it. The loop continues.
 - **R-EXC-2** "Logged" means raised through the static event `Reactive.UnhandledException` (`Action<Exception>`), unwrapped. With no handler a warning goes to the console. When a handler throws, a warning with both exceptions goes to the console and the loop continues.
-- **R-EXC-3** Only exceptions from user code with no caller are logged: from a reaction (also a `Computed` function and the `Dispose` of its old value), a queued action, or the `initial` action of `CreateNew`.
-- **R-EXC-4** `ReactiveException` signals a usage error of the library; platform exceptions from a scheduling call, such as the WPF dispatcher's, propagate unchanged. It derives from `Exception`, has the constructors `()`, `(string)` and `(string, Exception)`, is thrown to the caller and is not logged. Section 9 lists every case. Every other exception, from .NET or user code including an overridden `Schedule`, keeps its type and reaches its caller or `Reactive.UnhandledException`.
+- **R-EXC-3** Only exceptions from user code with no caller are logged: from a reaction (also a `Computed` function and the `Dispose` of its old value) or a queued action. The action of `Run` and of `CreateNew(name, action)` has a caller and is thrown again there (R-SCHED-12).
+- **R-EXC-4** `ReactiveException` signals a usage error of the library; platform exceptions from a scheduling call, such as the WPF dispatcher's, propagate unchanged. It derives from `Exception`, has the constructors `()`, `(string)` and `(string, Exception)`, is thrown to the caller and is not logged. Section 9 lists every case. Every other exception, from .NET or user code including an overridden `Queue(Action)`, keeps its type and reaches its caller or `Reactive.UnhandledException`.
 
 ### 3.8 Computed values
 
@@ -244,7 +246,7 @@ Do this, not that:
 - Create collections with `ReactiveSet<T>.Create(...)` and `ReactiveDictionary<TKey,TValue>.Create(...)` (R-CREATE-1).
 - Feed `Apply` a `Diff` of the same source collection; find changes with `newer.Diff(older)` on pictures of one collection (R-COL-8, R-COL-11).
 - Write controls inside reactions or `Queue` actions only (R-SCHED-7); queue dialogs, never `ShowDialog` in a reaction (R-SCHED-6).
-- Create the scheduler first (R-RXN-3); end with `Reactive.Shutdown()`, never inside a reaction (R-SCHED-8). An `AutoNotify` object needs no `Dispose` to be freed (R-AN-1). A plain `Reactor` lives until `Dispose` or shutdown unless created with `keepAlive: false`. `Dispose` a reactor to stop its reactions early (R-RXN-9).
+- Create the scheduler first (R-RXN-3); do the work that must happen, then end with `Reactive.Shutdown()`: work still queued at the request does not run (R-SCHED-8, R-SCHED-12). An `AutoNotify` object needs no `Dispose` to be freed (R-AN-1). A plain `Reactor` lives until `Dispose` or shutdown unless created with `keepAlive: false`. `Dispose` a reactor to stop its reactions early (R-RXN-9).
 - Attach `Reactive.UnhandledException` at startup (R-EXC-2).
 
 ## 8. Patterns
@@ -275,7 +277,8 @@ class Program
         first.Value = "Augusta";
         Thread.Sleep(100);
 
-        Reactive.Shutdown();       // drains "loop", disposes reactor
+        loop.Run(() => { });       // returns when the queued run has finished
+        Reactive.Shutdown();       // stops "loop", disposes reactor
     }
 }
 ```
@@ -435,11 +438,9 @@ jobs.Push("b");
 | Reactor on a thread without a scheduler | `Reactor()`, `Reactor(bool)` | R-RXN-3 |
 | Null scheduler | `Reactor(Scheduler)`, `Reactor(Scheduler, bool)` | R-RXN-3 |
 | Ending a pause that was not started | `Reaction.ContinueRecording()` at count zero | R-READ-7 |
-| Shutdown from inside a reaction | `Scheduler.Shutdown()` | R-SCHED-8 |
-| Shutdown of all schedulers from inside a reaction | `Reactive.Shutdown()` | R-SCHED-9 |
+| `Run` on a scheduler that finishes before the action ran | `Scheduler.Run(Action)`, `Scheduler.Run<T>(Func<T>)` | R-SCHED-12 |
 | Second scheduler on a thread | `AttachToCurrent` of another type; constructing a second scheduler | R-SCHED-4 |
 | Reaction started while another runs on the thread | a nested pump | R-SCHED-6 |
-| Null or empty thread name | `CreateNew` of `ThreadScheduler`, `DispatcherScheduler`, `WinFormsScheduler` | R-SCHED-3 |
 | No WinForms context | `WinFormsScheduler.AttachToCurrent()` | R-SCHED-4 |
 | `Diff` against a picture of another collection | `Diff` of a set, dictionary or multi-dictionary | R-COL-8 |
 | `Apply` step that does not fit the target | `Apply` of a set, dictionary or multi-dictionary | R-COL-11 |
@@ -455,8 +456,8 @@ Standard .NET exceptions:
 | `KeyNotFoundException` | indexer of a dictionary or its picture, absent key | R-COL-6, R-DICT-3 |
 | `ArgumentOutOfRangeException` | array or list index out of range; negative array length | R-ARR-1, R-ARR-2, R-LIST-2 |
 | `InvalidOperationException` | `ReactiveQueue.Pop` when empty; `ObservableCollectionConverter` with an unsupported value, a write to its collection, or `ConvertBack` | R-QUEUE-2, R-WPF-3, R-WPF-4 |
-| `ArgumentException` | `ConverterParameter` string naming no `DictionaryViewMode` | R-WPF-6 |
-| any exception of user code | reaction, `Computed` function, queued action, `initial` action: raised through `Reactive.UnhandledException` | R-EXC-1, R-EXC-3 |
+| `ArgumentException` | `ConverterParameter` string naming no `DictionaryViewMode`; null or empty name in `CreateNew` | R-WPF-6, R-SCHED-3 |
+| any exception of user code | reaction, `Computed` function, queued action: raised through `Reactive.UnhandledException`; the action of `Run` or `CreateNew(name, action)` is thrown again in the caller | R-EXC-1, R-EXC-3, R-SCHED-12 |
 
 ## 10. Index
 

@@ -10,14 +10,14 @@ namespace Fluorine
     /// </summary>
     /// <remarks>
     /// <para>Get one with <see cref="AttachToCurrent"/> for the application's UI thread, or with
-    /// <see cref="CreateNew"/> for a separate thread that runs its own message loop. It lives in
+    /// <see cref="CreateNew(string)"/> for a separate thread that runs its own message loop. It lives in
     /// <c>Fluorine.WinForms</c>; the namespace is <c>Fluorine</c>. A thread has at most one scheduler, of any type,
     /// and it stays the same object for as long as the thread lives. <see cref="Reactor()"/> and
     /// <c>FormsReactor</c> pick it up through <see cref="Scheduler.Current"/> when created on that thread.</para>
     /// <para><see cref="Scheduler.Queue(Action)"/> posts the work to the WinForms synchronisation context and
     /// returns at once; it never blocks. Work that throws is logged through
     /// <see cref="Reactive.UnhandledException"/> and the loop keeps going.</para>
-    /// <para>After the shutdown has finished, a scheduler made by <see cref="CreateNew"/> ends the message loop it
+    /// <para>After the shutdown has finished, a scheduler made by <see cref="CreateNew(string)"/> ends the message loop it
     /// created, and one attached with <see cref="AttachToCurrent"/> leaves the application's loop running.
     /// <see cref="Scheduler.Current"/> is null on that thread afterwards, and work offered later is dropped.
     /// See semantics-cs.md 3.7, 3.8 and 6.1–6.3.</para>
@@ -102,12 +102,22 @@ namespace Fluorine
             syncContext.Post(_ => RunWhenNotShuttingDown(action), null);
         }
 
+        /// <summary>
+        /// Requests the shutdown of this scheduler and returns without waiting. The cleanup runs on the UI thread
+        /// once the item that is running has returned. A scheduler made by <c>CreateNew</c> then ends its message
+        /// loop; one attached with <see cref="AttachToCurrent"/> leaves the application's loop running.
+        /// See <see cref="Scheduler.Shutdown"/>.
+        /// </summary>
         public override void Shutdown()
         {
             if (!RequestShutdown()) return;
             syncContext.Post(d => CompleteShutdown(), null);
         }
 
+        /// <summary>
+        /// Finishes the shutdown as <see cref="Scheduler.CompleteShutdown"/> does, and ends the message loop first
+        /// when this scheduler created it.
+        /// </summary>
         protected override void CompleteShutdown()
         {
             if (IsOwnerThread)
@@ -117,21 +127,21 @@ namespace Fluorine
 
         /// <summary>
         /// Starts a new thread named <paramref name="name"/> with a WinForms message loop running on it, and a scheduler
-        /// for that loop. It behaves as <c>DispatcherScheduler.CreateNew</c>, with a message loop in place of the dispatcher.
+        /// for that loop. It behaves as <c>ThreadScheduler.CreateNew</c>, with a message loop in place of the event loop.
         /// </summary>
         /// <remarks>
         /// <para>The thread is a single-threaded apartment thread, as WinForms requires.
-        /// The method returns once that message has finished, and the loop keeps
-        /// running. If the action throws, the exception goes to <see cref="Reactive.UnhandledException"/> and the
-        /// scheduler is still returned. When the thread or its scheduler cannot be brought up, the platform
-        /// exception reaches the caller unchanged and unlogged, and no scheduler remains for that thread.</para>
+        /// The method returns once the scheduler is installed on the new thread, and the loop keeps running. When
+        /// the thread or its scheduler cannot be brought up, the platform exception reaches the caller unchanged
+        /// and unlogged, and no scheduler remains for that thread.</para>
         /// </remarks>
         /// <param name="name">The thread name, shown in logs and debuggers. It must not be null or empty.</param>
         /// <returns>The running scheduler.</returns>
-        /// <exception cref="ReactiveException"><paramref name="name"/> is null or empty. No thread is created.</exception>
+        /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty. No thread is created.</exception>
         /// <example>
         /// <code>
-        /// var scheduler = WinFormsScheduler.CreateNew("tool-window", () =>
+        /// var scheduler = WinFormsScheduler.CreateNew("tool-window");
+        /// scheduler.Run(() =>
         /// {
         ///     var form = new Form { Text = "Tools" };   // made on the new message-loop thread
         ///     var forms = new FormsReactor();
@@ -224,6 +234,18 @@ namespace Fluorine
             return error != null ? throw error : created;
         }
 
+        /// <summary>
+        /// Starts a new message-loop thread as <see cref="CreateNew(string)"/> does, then runs <paramref name="a"/> on
+        /// it with <see cref="Scheduler.Run(System.Action)"/> and returns when it has finished.
+        /// </summary>
+        /// <remarks>
+        /// If the action throws, the exception reaches the caller of <c>CreateNew</c> and is not logged; the new
+        /// scheduler keeps running. See semantics-cs.md 6.1.
+        /// </remarks>
+        /// <param name="name">The thread name, shown in logs and debuggers. It must not be null or empty.</param>
+        /// <param name="a">The action to run on the new thread, for example to create a form.</param>
+        /// <returns>The running scheduler.</returns>
+        /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty. No thread is created.</exception>
         public static WinFormsScheduler CreateNew(string name, Action a)
         {
             var r = CreateNew(name);

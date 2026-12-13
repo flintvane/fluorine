@@ -49,7 +49,7 @@ A constructor with no scheduler on the thread throws `ReactiveException`, as `ne
 
 For every marked property, one reaction is added to that reactor (cs 11.3). It reads the getter. The first run records the dependencies and the value, and raises nothing: `INotifyPropertyChanged` notifies only on change (cs 11.4). A later run raises `PropertyChanged` with the property name when the getter returns a value that differs by `object.Equals`, and stores the new value.
 
-The reaction runs on the reactor's scheduler, so `PropertyChanged` is raised on that thread (cs 11.3). WPF bindings must hear it on the dispatcher thread. Create the model there: for example in `App.OnStartup` after `DispatcherScheduler.AttachToCurrent()`, or in the initial action of `DispatcherScheduler.CreateNew`.
+The reaction runs on the reactor's scheduler, so `PropertyChanged` is raised on that thread (cs 11.3). WPF bindings must hear it on the dispatcher thread. Create the model there: for example in `App.OnStartup` after `DispatcherScheduler.AttachToCurrent()`, or inside `Run` on the scheduler that `DispatcherScheduler.CreateNew` returns.
 
 The first run is queued, so it happens after the derived constructor has finished (cs 11.4). Property reactions are also created only when the first handler attaches to `PropertyChanged` (cs 11.6). Objects that nobody binds to cost no property reactions. Methods marked `[Reactive]` are different: they are added in the constructor; see [The Reactive attribute](reactive-attribute.md).
 

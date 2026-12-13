@@ -52,6 +52,10 @@ namespace Fluorine
         /// </summary>
         protected internal bool IsFinishing => _finishing;
 
+        /// <summary>
+        /// Set when the shutdown has finished. <see cref="CompleteShutdown"/> sets it; code that waits for the
+        /// end of the shutdown waits on it.
+        /// </summary>
         readonly protected ManualResetEventSlim _finished = new(false);
         internal bool IsFinished => _finished.IsSet;
 
@@ -139,6 +143,12 @@ namespace Fluorine
                 reaction.Run();
         }
 
+        /// <summary>
+        /// Runs <paramref name="action"/> on the calling thread unless a shutdown has been requested, and logs any
+        /// exception it throws through <see cref="Reactive.UnhandledException"/>. A derived scheduler uses it for
+        /// the items it takes from its loop, so queued work that is still waiting after the request does not run.
+        /// </summary>
+        /// <param name="action">The work to run. Null does nothing.</param>
         protected void RunWhenNotShuttingDown(Action action)
         {
             if (!IsFinishing)
@@ -160,18 +170,21 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// Finishes this scheduler: it runs everything still queued, disposes the reactors that are still
-        /// alive, and returns when that is done. Use <see cref="Reactive.Shutdown"/> to finish all schedulers at once.
+        /// Requests the shutdown of this scheduler and returns without waiting for it to finish. Use
+        /// <see cref="Reactive.Shutdown"/> to shut down all schedulers and wait for them.
         /// </summary>
         /// <remarks>
-        /// <para>After the shutdown has begun, new runs and actions are no longer queued. Called on the thread of
-        /// the scheduler itself, outside a reaction, it processes what is still open before it returns. It can be
-        /// called from any thread; a second call starts nothing new and returns when the shutdown has finished.</para>
-        /// <para>Afterward the scheduler is removed from its thread, so <see cref="Current"/> is null there. A
-        /// scheduler created by <c>CreateNew</c> ends its loop; one attached to an existing loop leaves that loop
-        /// running. See semantics-cs.md 3.6–3.8.</para>
+        /// <para>It can be called from any thread, also from inside a reaction, paused or not. From the request on,
+        /// queued reactions and queued actions no longer run, the item that is running at that moment finishes,
+        /// and new work and new reactors are refused silently. A reaction that calls it is the last one this
+        /// scheduler runs. A second call starts nothing new. Work that must happen is done before the request, for
+        /// example with <see cref="Run(System.Action)"/>.</para>
+        /// <para>The shutdown has finished when the reactors that are still alive have been disposed and the
+        /// scheduler has been removed from its thread, so <see cref="Current"/> is null there. The cleanup happens
+        /// on the scheduler's own thread, once the item that is running has returned. A scheduler created by
+        /// <c>CreateNew</c> then ends its loop; one attached to an existing loop leaves that loop running.
+        /// See semantics-cs.md 3.6–3.8.</para>
         /// </remarks>
-        /// <exception cref="ReactiveException">Called from inside a reaction, paused or not.</exception>
         public virtual void Shutdown()
         {
             if (!IsOwnerThread)
@@ -236,9 +249,9 @@ namespace Fluorine
         /// Implement it in a derived scheduler.
         /// </summary>
         /// <remarks>
-        /// Never run the action inline, and never block. <see cref="Queue(Fluorine.Reaction)"/> and
-        /// <see cref="Queue(Reaction)"/> hand all their work to this method. Check <see cref="IsFinishing"/> to drop
-        /// work that arrives after the shutdown began. See semantics-cs.md 3.2–3.4.
+        /// Never run the action inline, and never block. <see cref="Queue(Reaction)"/> hands all its work to
+        /// this method. Check <see cref="IsFinishing"/> to drop work that arrives after the shutdown began, and
+        /// do not run queued items once it is true. See semantics-cs.md 3.2–3.4.
         /// </remarks>
         /// <param name="action">The work to execute on the scheduler's thread.</param>
         public abstract void Queue(Action action);
@@ -246,8 +259,10 @@ namespace Fluorine
         bool _completing;
 
         /// <summary>
-        /// Marks the shutdown as finished: disposes the reactors of this scheduler that are still alive, removes the scheduler from its
-        /// thread and releases every waiting <see cref="Shutdown"/>.
+        /// Finishes the shutdown: disposes the reactors of this scheduler that are still alive, removes the
+        /// scheduler from its thread and releases everything that waits for the end, such as
+        /// <see cref="Reactive.Shutdown"/> and a <see cref="Run(System.Action)"/> whose action never ran.
+        /// A derived scheduler calls it on its own thread, after the item that was running has returned.
         /// </summary>
         protected virtual void CompleteShutdown()
         {
@@ -297,6 +312,11 @@ namespace Fluorine
             }
         }
 
+        /// <summary>
+        /// Checks the name that <c>CreateNew</c> of a scheduler gets. Derived schedulers call it before they create a thread.
+        /// </summary>
+        /// <param name="name">The thread name to check.</param>
+        /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty.</exception>
         public static void ValidateSchedulerName(string name)
         {
             if (string.IsNullOrWhiteSpace(name))
@@ -362,10 +382,22 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// Invokes the provided action on the scheduler and waits for it to finish. If this is that scheduler executes it inline
+        /// Runs <paramref name="action"/> on this scheduler and returns when it has run.
         /// </summary>
-        /// <param name="action">Action to be performed</param>
-        /// <exception cref="Exception">Any exception occuring on the other thread is retrieved and reposted to this caller</exception>
+        /// <remarks>
+        /// Called on the thread of the scheduler itself, it runs the action inline. From any other thread it
+        /// queues the action, in order with the other queued work, and waits for it. The action is not a
+        /// reaction and records no reads. An exception that the action throws is thrown again in the caller and
+        /// is not logged. See semantics-cs.md 3.17.
+        /// </remarks>
+        /// <param name="action">The work to run. Null does nothing.</param>
+        /// <exception cref="ReactiveException">The scheduler finished before the action ran.</exception>
+        /// <example>
+        /// <code>
+        /// io.Run(() =&gt; File.WriteAllText(path, text.Value));   // returns when the file is written
+        /// io.Shutdown();
+        /// </code>
+        /// </example>
         public void Run(Action action)
         {
             if (this == Current)
@@ -413,10 +445,22 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// Invokes the provided function on the scheduler and waits for it to finish. Returns the result when done.
+        /// Runs <paramref name="action"/> on this scheduler, returns when it has run, and gives back its result.
         /// </summary>
-        /// <param name="action">Function to be called</param>
-        /// <exception cref="Exception">Any exception occuring on the other thread is retrieved and reposted to this caller</exception>
+        /// <remarks>
+        /// It follows <see cref="Run(System.Action)"/>: inline on the thread of the scheduler, queued and awaited from
+        /// any other thread. An exception that the function throws is thrown again in the caller and is not logged.
+        /// See semantics-cs.md 3.18.
+        /// </remarks>
+        /// <typeparam name="T">The type of the result.</typeparam>
+        /// <param name="action">The function to run. Null returns <c>default(T)</c>.</param>
+        /// <returns>What <paramref name="action"/> returned.</returns>
+        /// <exception cref="ReactiveException">The scheduler finished before the function ran.</exception>
+        /// <example>
+        /// <code>
+        /// var person = wpf.Run(() =&gt; new Person());   // created on the dispatcher thread
+        /// </code>
+        /// </example>
         public T Run<T>(Func<T>? action)
             => action == null ? default(T) : Current == this ? action() : RunElsewhere(action);
 

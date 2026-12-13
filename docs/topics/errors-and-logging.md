@@ -25,7 +25,7 @@ Reactive.UnhandledException += ex =>
 - With no handler attached, a warning is written to the console.
 - When a handler throws, both errors are written to the console, and the loop continues.
 
-An exception thrown by a reaction, by a queued action or by a `CreateNew` initial action is passed as it is, unwrapped. `ReactiveException` is the type of the errors Fluorine itself detects (cs 7.2).
+An exception thrown by a reaction or by a queued action is passed as it is, unwrapped. `ReactiveException` is the type of the errors Fluorine itself detects (cs 7.2).
 
 ## Programming errors
 
@@ -36,19 +36,17 @@ ReactiveException signals an issue with the usage of the Fluorine library. It is
 | Creating a reactor on a thread without a scheduler | `new Reactor()` | cs 2.2 |
 | Passing a null scheduler to a reactor | `new Reactor(null)` | cs 2.3 |
 | Ending a pause that was not started | `ContinueRecording()` at a pause count of zero | cs 2.20 |
-| Shutting down a scheduler from inside a reaction | `Scheduler.Shutdown()` | cs 3.8 |
-| Shutting down all schedulers from inside a reaction | `Reactive.Shutdown()` | cs 3.11 |
 | Attempting to create a second scheduler on a thread | `CreateNew`, or `AttachToCurrent` of another type | cs 3.13 |
 | Starting a reaction while another one runs on the same thread (see [Rules of thumb](rules-of-thumb.md)) | the nested reaction start | cs 3.16 |
-| A null or empty thread name | `ThreadScheduler.CreateNew`, `DispatcherScheduler.CreateNew` | cs 4.2, 5.2 |
+| Running work on a scheduler that finishes before the work ran | `Scheduler.Run(Action)`, `Scheduler.Run<T>(Func<T>)` | cs 3.17, 3.18 |
 | Attaching WinForms on a thread without a WinForms context | `WinFormsScheduler.AttachToCurrent()` | cs 6.1 |
 | Diffing a collection picture against a picture of another collection | `Version.Diff(previous)` of a set, dictionary or multi-dictionary | cs 12.13, 12.42 |
 | Apply step that does not fit the target | `Apply` of a set, dictionary or multi-dictionary | cs 12.16, 12.17, 12.43 |
 | An `Apply` change of kind `Updated` | `Apply` of a multi-dictionary | cs 12.43 |
 
-Every other exception, from the .NET libraries or from your own code, including an overridden `Schedule`, keeps its own type. It reaches its caller, or `Reactive.UnhandledException`, as it is (cs 7.2).
+Every other exception, from the .NET libraries or from your own code, including an overridden `Queue(Action)`, keeps its own type. It reaches its caller, or `Reactive.UnhandledException`, as it is (cs 7.2).
 
-Logging through `Reactive.UnhandledException` is for exceptions from user code that has no caller to receive them: an unhandled exception from a reaction, from a queued action, or from a scheduler's `CreateNew` initial action (cs 7.3, 5.2).
+Logging through `Reactive.UnhandledException` is for exceptions from user code that has no caller to receive them: an unhandled exception from a reaction or from a queued action (cs 7.3). An exception from the action of `Run`, or of `CreateNew(name, action)`, has a caller: it is thrown again there and is not logged (cs 3.17, 4.2a).
 
 ## Writes and triggers
 

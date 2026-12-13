@@ -4,7 +4,7 @@
 
 `FormsReactor` binds WinForms controls to functions that read (and, for text boxes, write) your model. It is a `Reactor`, so its bindings are reactions: they subscribe to whatever registers the read function touches, and they run on the scheduler of the reactor. `WinFormsScheduler`, `FormsReactor` and `TextConverter` are in `Fluorine.WinForms`. Reference `Fluorine` and `Fluorine.WinForms` from a WinForms application. The namespace is `Fluorine`.
 
-Create it on the UI thread after `WinFormsScheduler` is attached, and dispose it before the controls. `WinFormsScheduler.CreateNew(name, initial)` starts a thread with a WinForms message loop, as `DispatcherScheduler.CreateNew` does for a dispatcher (cs 6.1). After shutdown, that created loop ends; a scheduler attached with `AttachToCurrent` leaves the application's loop running (cs 3.7).
+Create it on the UI thread after `WinFormsScheduler` is attached, and dispose it before the controls. `WinFormsScheduler.CreateNew(name)` starts a thread with a WinForms message loop, as `ThreadScheduler.CreateNew` does for an event loop (cs 6.1). Create the form there with `scheduler.Run(() => ...)`. After shutdown, that created loop ends; a scheduler attached with `AttachToCurrent` leaves the application's loop running (cs 3.7).
 
 ```csharp
 WinFormsScheduler.AttachToCurrent();

@@ -61,12 +61,13 @@ A thread has one scheduler. WPF and WinForms therefore cannot share a thread her
 [STAThread]
 static void Main()
 {
-    Person person = null;
-    var wpf = DispatcherScheduler.CreateNew("person-wpf", () =>
+    var wpf = DispatcherScheduler.CreateNew("person-wpf", ApartmentState.STA);
+    var person = wpf.Run(() =>
     {
-        person = new Person();
-        new PersonWindow(person).Show();
+        var p = new Person();
+        new PersonWindow(p).Show();
         new DictionaryViewsWindow().Show();
+        return p;
     });
 
     Application.EnableVisualStyles();
@@ -77,7 +78,7 @@ static void Main()
 }
 ```
 
-`CreateNew` returns after its initial action, so `person` is assigned before the WinForms window is created. The WinForms form is created on this thread. Closing the WinForms window returns from `Application.Run` and then shuts the WPF scheduler down. Closing only the WPF window leaves the WinForms window running; the `Person` stays alive with it.
+The WPF thread is a single-threaded apartment thread, which windows need. `Run` returns when the function has finished and gives back the `Person`, so `person` is assigned before the WinForms window is created. The WinForms form is created on this thread. Closing the WinForms window returns from `Application.Run` and then shuts the WPF scheduler down. Closing only the WPF window leaves the WinForms window running; the `Person` stays alive with it.
 
 ## The WPF window
 

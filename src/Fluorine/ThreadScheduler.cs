@@ -10,7 +10,7 @@ namespace Fluorine
     /// stay off the UI thread, such as I/O or heavy computations.
     /// </summary>
     /// <remarks>
-    /// Create it with <see cref="CreateNew"/>. Queueing never blocks. After <see cref="Scheduler.Shutdown"/>
+    /// Create it with <see cref="CreateNew(string)"/>. Queueing never blocks. After <see cref="Scheduler.Shutdown"/>
     /// has finished, the thread ends. See semantics-cs.md 4.1–4.3.
     /// </remarks>
     /// <example>
@@ -33,7 +33,7 @@ namespace Fluorine
         /// </summary>
         /// <param name="name">The thread name, shown in logs and debuggers.</param>
         /// <returns>The running scheduler.</returns>
-        /// <exception cref="ReactiveException"><paramref name="name"/> is null or empty. No thread is created.</exception>
+        /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty. No thread is created.</exception>
         public static ThreadScheduler CreateNew(string name)
         {
             ValidateSchedulerName(name);
@@ -66,12 +66,17 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// Starts a new thread named <paramref name="name"/> with a running loop and a scheduler on it.
+        /// Starts a new thread as <see cref="CreateNew(string)"/> does, then runs <paramref name="a"/> on it with
+        /// <see cref="Scheduler.Run(System.Action)"/> and returns when it has finished.
         /// </summary>
+        /// <remarks>
+        /// If the action throws, the exception reaches the caller of <c>CreateNew</c> and is not logged; the new
+        /// scheduler keeps running. See semantics-cs.md 4.2a.
+        /// </remarks>
         /// <param name="name">The thread name, shown in logs and debuggers.</param>
-        /// <param name="initial">Optional first action on the new thread, for example to create reactors there.</param>
+        /// <param name="a">The action to run on the new thread, for example to create reactors there.</param>
         /// <returns>The running scheduler.</returns>
-        /// <exception cref="ReactiveException"><paramref name="name"/> is null or empty. No thread is created.</exception>
+        /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty. No thread is created.</exception>
         public static ThreadScheduler CreateNew(string name, Action a)
         {
             var r = CreateNew(name);
@@ -93,6 +98,10 @@ namespace Fluorine
             }
         }
 
+        /// <summary>
+        /// Requests the shutdown of this scheduler and wakes its loop, which ends the thread once the item that is
+        /// running has returned. It does not wait. See <see cref="Scheduler.Shutdown"/>.
+        /// </summary>
         public override void Shutdown()
         {
             if (RequestShutdown())

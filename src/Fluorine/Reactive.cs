@@ -10,8 +10,8 @@ namespace Fluorine
     public static class Reactive
     {
         /// <summary>
-        /// Receives every exception that has no caller to go to: from a reaction, from a queued action, or from
-        /// the initial action of <c>CreateNew</c>. Attach a handler to log them your own way.
+        /// Receives every exception that has no caller to go to: from a reaction or from a queued action.
+        /// Attach a handler to log them your own way.
         /// </summary>
         /// <remarks>
         /// The handler runs on the thread where the exception happened. Without a handler, a warning is written
@@ -27,13 +27,14 @@ namespace Fluorine
         public static event Action<Exception> UnhandledException;
 
         /// <summary>
-        /// Finishes every scheduler. Call it when the application exits.
+        /// Shuts down every scheduler and waits until they have finished. Call it when the application exits.
         /// </summary>
         /// <remarks>
-        /// It tells all schedulers to finish without waiting between them, and returns when all have finished.
-        /// The rules of <see cref="Scheduler.Shutdown"/> apply to each. See semantics-cs.md 3.8 and 3.11.
+        /// It requests the shutdown of all schedulers without waiting between them, then waits for all of them,
+        /// except the scheduler of the calling thread, which it does not wait for. It can be called from inside a
+        /// reaction. The rules of <see cref="Scheduler.Shutdown"/> apply to each scheduler: work that is still
+        /// queued does not run, so finish what must happen first. See semantics-cs.md 3.8 and 3.11.
         /// </remarks>
-        /// <exception cref="ReactiveException">Called from inside a reaction.</exception>
         public static void Shutdown()
         {
             var schedulers = Scheduler.SnapshotAll();

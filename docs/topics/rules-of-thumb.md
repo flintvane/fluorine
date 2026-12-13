@@ -36,7 +36,7 @@ At most one reaction runs per thread (§10.4, cs 3.15). A reaction starting whil
 - Create objects with their own reactions once, and reuse them ([Derived values](derived-values.md)).
 - In `async` lambdas, read first and await later ([Async](async.md)).
 - Attach a handler to `Reactive.UnhandledException` ([Errors and logging](errors-and-logging.md)).
-- End with `Reactive.Shutdown()` ([Shutting down](shutdown.md)).
+- Finish the work that must happen, then end with `Reactive.Shutdown()`; work that is still queued does not run ([Shutting down](shutdown.md)).
 
 ---
 

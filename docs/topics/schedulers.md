@@ -8,27 +8,22 @@ A scheduler is an event loop that runs reactions, one at a time, on its own thre
 
 | Scheduler | For | How you get one |
 |---|---|---|
-| `ThreadScheduler` | a dedicated thread with its own loop | `ThreadScheduler.CreateNew(name, initial)` |
-| `DispatcherScheduler` | a WPF `Dispatcher` | `DispatcherScheduler.AttachToCurrent()` or `DispatcherScheduler.CreateNew(name, initial)` |
-| `WinFormsScheduler` | the WinForms message loop | `WinFormsScheduler.AttachToCurrent()` or `WinFormsScheduler.CreateNew(name, initial)` |
+| `ThreadScheduler` | a dedicated thread with its own loop | `ThreadScheduler.CreateNew(name)` |
+| `DispatcherScheduler` | a WPF `Dispatcher` | `DispatcherScheduler.AttachToCurrent()` or `DispatcherScheduler.CreateNew(name)` |
+| `WinFormsScheduler` | the WinForms message loop | `WinFormsScheduler.AttachToCurrent()` or `WinFormsScheduler.CreateNew(name)` |
 
 All derive from the abstract class `Scheduler` (cs 3.1). `ThreadScheduler` is in the `Fluorine` project. `DispatcherScheduler` is in `Fluorine.Wpf`. `WinFormsScheduler` is in `Fluorine.WinForms`. The namespace is `Fluorine` in each assembly.
 
 ### A loop thread
 
 ```csharp
-Scheduler io = ThreadScheduler.CreateNew("io", () =>
-{
-    // Runs on the new thread, with Scheduler.Current already set.
-    ioReactor = new Reactor();
-});
+ThreadScheduler io = ThreadScheduler.CreateNew("io");
+var ioReactor = io.Run(() => new Reactor());   // created on the new thread, where Scheduler.Current is io
 ```
 
-`CreateNew` starts a thread with the given name, so logs and debuggers show which thread is which, and installs the scheduler there. The name must be non-empty; a null or empty name throws `ReactiveException` before any thread exists (cs 5.2).
+`CreateNew` starts a thread with the given name, so logs and debuggers show which thread is which, and installs the scheduler there. It returns the scheduler once it is installed on the new thread, and the loop keeps running (cs 4.2, 5.2). The name must be non-empty; a null or empty name throws `ArgumentException` and creates no thread. When the thread or its scheduler cannot be brought up, for example because the platform refuses a dispatcher, the platform exception comes back to you unchanged and unlogged, and no scheduler remains for that thread (cs 4.2, §1.8).
 
-The optional action is the first message the new scheduler runs. Nothing runs before it, including work from `Reactive.Shutdown`. `CreateNew` returns the scheduler once the action has finished, and the loop keeps running on that thread (cs 4.2, 5.2).
-
-If the action throws, the exception goes unwrapped to `Reactive.UnhandledException`, and `CreateNew` still returns the scheduler. When the thread or its scheduler cannot be brought up, for example because the platform refuses a dispatcher, the platform exception comes back to you unchanged and unlogged, and no scheduler remains for that thread (cs 5.2, §1.8).
+`CreateNew(name, action)` is `CreateNew(name)` followed by `Run(action)`. If the action throws, the exception reaches the caller of `CreateNew` and is not logged; the scheduler stays running (cs 4.2a).
 
 ### WPF
 
@@ -43,7 +38,7 @@ public partial class App : Application
 }
 ```
 
-`AttachToCurrent` attaches a scheduler to the calling thread's dispatcher; calling it again returns the same scheduler (cs 5.3). `DispatcherScheduler.CreateNew` starts a new dispatcher thread, like `ThreadScheduler.CreateNew` (cs 5.2). To notify WPF bindings, derive the model from `AutoNotify` ([AutoNotify](autonotify.md)).
+`AttachToCurrent` attaches a scheduler to the calling thread's dispatcher; calling it again returns the same scheduler (cs 5.3). `DispatcherScheduler.CreateNew(name, sta)` starts a new dispatcher thread, like `ThreadScheduler.CreateNew` (cs 5.2). The thread is a single-threaded apartment thread only when `sta` asks for it. Windows need one, so a thread that hosts windows is created with `DispatcherScheduler.CreateNew("ui", ApartmentState.STA)`. To notify WPF bindings, derive the model from `AutoNotify` ([AutoNotify](autonotify.md)).
 
 ### WinForms
 
@@ -52,7 +47,7 @@ public partial class App : Application
 WinFormsScheduler.AttachToCurrent();
 ```
 
-The calling thread must have the WinForms `SynchronizationContext`; otherwise the call throws `ReactiveException` (cs 6.1). That context is installed when the message loop starts, not when a form or control is constructed. `Application.Run(new Form())` constructs the form first, so attach in `OnLoad` (or after `Application.Run` has begun), as [PersonEditor](person-editor.md) does. `WinFormsScheduler.CreateNew(name, initial)` behaves as `DispatcherScheduler.CreateNew` (cs 5.2, 6.1), with a WinForms message loop in place of the dispatcher. When shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7). To bind text, visibility and enabled state, use `FormsReactor` ([Binding a model to WinForms](winforms-binding.md)).
+The calling thread must have the WinForms `SynchronizationContext`; otherwise the call throws `ReactiveException` (cs 6.1). That context is installed when the message loop starts, not when a form or control is constructed. `Application.Run(new Form())` constructs the form first, so attach in `OnLoad` (or after `Application.Run` has begun), as [PersonEditor](person-editor.md) does. `WinFormsScheduler.CreateNew(name)` behaves as `ThreadScheduler.CreateNew` (cs 4.2, 6.1), with a WinForms message loop in place of the event loop, on a single-threaded apartment thread. When shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7). To bind text, visibility and enabled state, use `FormsReactor` ([Binding a model to WinForms](winforms-binding.md)).
 
 ## Finding the scheduler of a thread
 
@@ -67,7 +62,22 @@ A thread has at most one scheduler, of any type, and it stays the same object fo
 io.Queue(() => File.WriteAllText(path, text.Value));
 ```
 
-`Scheduler.Queue(Action)` runs the action on the loop, in order with the reaction runs (cs 3.3). It never runs inline and raises no exception of its own (§1.8). The action is not a reaction, so its reads subscribe nothing; an exception from it is logged. `Reactor.Queue(Action)` does the same through a reactor.
+`Scheduler.Queue(Action)` runs the action on the loop, in order with the reaction runs (cs 3.3). It never runs inline and raises no exception of its own (§1.8). The action is not a reaction, so its reads subscribe nothing; an exception from it is logged. `Reactor.Queue(Action)` does the same through a reactor. Work that is still queued when a shutdown is requested does not run ([Shutting down](shutdown.md)).
+
+## Running work and waiting for it
+
+```csharp
+io.Run(() => File.WriteAllText(path, text.Value));   // returns when the file is written
+var person = wpf.Run(() => new Person());             // returns what the function returned
+```
+
+`Scheduler.Run(Action)` runs the action on the scheduler and returns when it has run (cs 3.17). On the scheduler's own thread it runs the action inline. From any other thread it queues the action, in order with the other work, and waits for it. The action is not a reaction, so its reads subscribe nothing.
+
+- An exception thrown by the action is thrown again in the caller. It is not logged.
+- If the scheduler finishes before the action ran, `Run` throws `ReactiveException`.
+- A null action does nothing.
+
+`Scheduler.Run<T>(Func<T>)` does the same and returns the result of the function. A null function returns `default(T)` (cs 3.18).
 
 ## Schedulers side by side
 
@@ -86,11 +96,11 @@ ui.Add(() => resultLabel.Text = result.Value);
 `Scheduler` is abstract and can be derived from (cs 3.1). A custom scheduler:
 
 - is constructed on the thread it owns: the protected constructor installs it there, so `Scheduler.Current` and `Scheduler.ForThread` find it;
-- implements `protected abstract void Schedule(Action action)`, which hands the work to its loop and never runs it inline. `Queue(Reaction)` and `Queue(Action)` both go through it;
-- takes part in shutdown through the overridable `OnShutdownRequested()`, `DrainOnOwnerThread()` and `OnShutdownFinished()`, and uses `AcceptWork()` and `CompleteShutdown()` to follow the rules of [Shutting down](shutdown.md);
-- runs user actions through `RunUserAction(Action)`, which logs their exceptions.
+- implements `public abstract void Queue(Action action)`, which places the work in the queue of its loop and never runs it inline. `Queue(Reaction)` hands its work to it;
+- takes part in shutdown by overriding `Shutdown()`: it calls `RequestShutdown()`, which returns true for the first request, wakes its loop, and calls `CompleteShutdown()` on its own thread once the running item has returned. `IsFinishing` is true from the request on, `IsOwnerThread` tells whether the caller is the thread of the scheduler, and the loop takes no queued item once `IsFinishing` is true ([Shutting down](shutdown.md));
+- runs the items from its loop through `RunWhenNotShuttingDown(Action)`, which skips an item after the request and logs the exception of an item that throws.
 
-The scheduler runs a reaction through the protected `Run(Reaction)` of the base class, synchronously, on its own thread (cs 3.4). `Queue(Reaction)` passes exactly that call to `Schedule`. The loop of a scheduler created by `CreateNew` runs from its creation on. A scheduler that attaches to an existing loop uses that loop. When its shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7). `ThreadScheduler` in the source is a compact example of all of these.
+The scheduler runs a reaction through the protected `Run(Reaction)` of the base class, synchronously, on its own thread (cs 3.4). `Queue(Reaction)` passes exactly that call to `Queue(Action)`. The loop of a scheduler created by `CreateNew` runs from its creation on. A scheduler that attaches to an existing loop uses that loop. When its shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7). `ThreadScheduler` in the source is a compact example of all of these.
 
 ---
 
