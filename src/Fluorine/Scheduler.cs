@@ -245,8 +245,6 @@ namespace Fluorine
                 return _state < StateShuttingDown;
         }
 
-        private readonly CancellationTokenSource shuttingDown = new CancellationTokenSource();
-
         /// <summary>
         /// Marks the shutdown as finished: disposes the reactors of this scheduler that are still alive, removes the scheduler from its
         /// thread and releases every waiting <see cref="Shutdown"/>.
@@ -261,7 +259,6 @@ namespace Fluorine
                     _state = StateFinished;
                 }
 
-                shuttingDown.Cancel();
                 DisposeAllReactors();
                 Uninstall();
                 _finished.Set();
@@ -382,7 +379,7 @@ namespace Fluorine
             // We wrap it ourselves so we can pass an exception back to the called if it were to occur
             if (action != null)
             {
-                var ready = new ManualResetEventSlim(false);
+                using var ready = new ManualResetEventSlim(false);
                 Queue(() =>
                 {
                     try
@@ -405,15 +402,13 @@ namespace Fluorine
                 throw error;
         }
 
+        // Waits until the queued item has run, or until the shutdown has finished. CompleteShutdown always runs after the
+        // item that is running at that moment, so once _finished is set nothing can still set ready.
         private void WaitOrDie(ManualResetEventSlim ready)
         {
-            while (true)
-            {
-                ready.Wait(TimeSpan.FromSeconds(1));
-                if (ready.IsSet) return;
-                if (HasStartedShutdown)
-                    throw new ReactiveException("Shutting down scheduler");
-            }
+            WaitHandle.WaitAny(new[] { ready.WaitHandle, _finished.WaitHandle });
+            if (!ready.IsSet)
+                throw new ReactiveException("The scheduler shut down before the action ran");
         }
 
         /// <summary>
@@ -430,7 +425,7 @@ namespace Fluorine
             T result = default;
             Exception error = null;
 
-            var ready = new ManualResetEventSlim(false);
+            using var ready = new ManualResetEventSlim(false);
             Queue(() =>
             {
                 try
