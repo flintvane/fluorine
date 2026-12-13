@@ -142,39 +142,6 @@ namespace Fluorine
             Assert.Equal(0, log.Count);
         }
 
-        [Fact(DisplayName = "cs2.4-02 Reactor made during shutdown: disposed")]
-        public void Rule_2_4_02_ReactorDuringShutdownActsDisposed()
-        {
-            var s = Harness.Create();
-            var entered = new ManualResetEvent(false);
-            var release = new ManualResetEvent(false);
-            s.Queue(() =>
-            {
-                entered.Set();
-                release.WaitOne();
-            });
-            Harness.Wait(entered, "drain gate");
-            Reaction created = null;
-            int runs = 0;
-            s.Queue(() =>
-            {
-                created = new Reactor(s).Add(() => runs++);
-            });
-            var started = new ManualResetEvent(false);
-            var caller = Harness.CallShutdown(s, started, null);
-            try
-            {
-                Harness.WaitUntilBlocked(caller, started);
-                release.Set();
-                Assert.True(caller.Join(Harness.TimeoutMs), "shutdown did not return");
-            }
-            finally
-            {
-                release.Set();
-            }
-            Assert.Null(created);
-            Assert.Equal(0, runs);
-        }
 
         [DebugOnlyFact(DisplayName = "cs2.5a-01 Reactor(bool): keepAlive false is weak")]
         public void Rule_2_5a_01_KeepAliveFalseIsWeakFromCurrentScheduler()

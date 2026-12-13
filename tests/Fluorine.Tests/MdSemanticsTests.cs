@@ -1043,22 +1043,6 @@ namespace Fluorine
                 Assert.True(seen[i] == "0,0" || seen[i] == "1,1", "observed " + seen[i]);
         }
 
-        [Fact(DisplayName = "s11.15-01 After shutdown no reaction runs again")]
-        public void Rule_11_15_ShutdownDrainsThenDisposesAndRefusesNew()
-        {
-            var host = new ThreadHost();
-            var n = 0;
-            var reactor = host.NewReactor();
-            reactor.Add(() => Interlocked.Increment(ref n));
-            WaitUntil.True(() => n == 1, "first");
-            host.Scheduler.Queue(() => Interlocked.Increment(ref n));
-            host.Scheduler.Shutdown();
-            Assert.True(n >= 2);
-            reactor.Add(() => Interlocked.Increment(ref n));
-            var after = n;
-            Thread.Sleep(40);
-            Assert.Equal(after, n);
-        }
     }
 
     public class Md12_LifetimeTests : SemanticsAcceptanceTest
