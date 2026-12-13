@@ -33,7 +33,7 @@ namespace Fluorine
 
         static readonly object StaticLock = new();
         static readonly Dictionary<Thread, Scheduler> ByThread = new();
-        static readonly List<Scheduler> All = [];
+        internal static readonly List<Scheduler> All = [];
 
         // Reactors created with keepAlive: true (the default) are held strongly until they are
         // disposed or the scheduler shuts down. Reactors created with keepAlive: false are held
@@ -74,7 +74,20 @@ namespace Fluorine
         /// and <see cref="Current"/> and <see cref="ForThread"/> find it. See semantics-cs.md 3.6, 3.9 and 3.13.
         /// </remarks>
         /// <exception cref="ReactiveException">The calling thread already has a scheduler.</exception>
-        protected Scheduler() => Install();
+        protected Scheduler() 
+        {
+            lock(StaticLock)
+                Install();
+        }
+
+        // Sets the scheduler of the calling thread and returns the previous one. For schedulers whose
+        // items do not run on one fixed thread: set it around each item and restore it afterwards.
+        private protected static Scheduler SwapCurrent(Scheduler next)
+        {
+            var previous = _tCurrent;
+            _tCurrent = next;
+            return previous;
+        }
 
         /// <summary>
         /// The scheduler of the calling thread, or null when it has none.
@@ -102,10 +115,11 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// True when the calling thread is the thread this scheduler is installed on. Derived schedulers use it to
-        /// decide between running work directly during shutdown and posting it to the loop.
+        /// True when the calling thread is running this scheduler's work, that is, when <see cref="Current"/> is
+        /// this scheduler. Derived schedulers use it to decide between running work directly during shutdown and
+        /// posting it to the loop.
         /// </summary>
-        protected bool IsOwnerThread => _ownerThread != null && Thread.CurrentThread == _ownerThread;
+        protected bool IsCurrentScheduler => _tCurrent == this;
 
         /// <summary>
         /// Marks the shutdown as requested. Derived schedulers call it first in <see cref="Shutdown"/>.
@@ -183,8 +197,8 @@ namespace Fluorine
         /// </remarks>
         public virtual void Shutdown()
         {
-            if (!IsOwnerThread)
-                Queue(Shutdown);
+            if (!IsCurrentScheduler)
+                Queue(CompleteShutdown);
             else if (RequestShutdown())
                 CompleteShutdown();
         }
@@ -200,7 +214,7 @@ namespace Fluorine
             // If we are the owner thread then every shutdown has already processed the shutdown request and we are either outside
             // the message handling, in which case the shutdown was done, or we are inside the message handling and this is 
             // the last executing message. So if we are the owner thread we are done in any case
-            if (IsOwnerThread) return;
+            if (IsCurrentScheduler) return;
             _finished.Wait();
         }
 
@@ -272,6 +286,7 @@ namespace Fluorine
                 }
 
                 DisposeAllReactors();
+                lock(StaticLock)
                 Uninstall();
                 _finished.Set();
             }
@@ -295,18 +310,18 @@ namespace Fluorine
         static ReactiveException AlreadyHas(Type existing)
             => new($"This thread already has a scheduler of type {existing}");
 
-        void Install()
+        /// <summary>
+        /// Called under static lock
+        /// </summary>
+        protected virtual void Install()
         {
             var thread = Thread.CurrentThread;
-            lock (StaticLock)
-            {
-                if (ByThread.TryGetValue(thread, out var existing))
-                    throw AlreadyHas(existing.GetType());
-                _ownerThread = thread;
-                _tCurrent = this;
-                ByThread[thread] = this;
-                All.Add(this);
-            }
+            if (ByThread.TryGetValue(thread, out var existing))
+                throw AlreadyHas(existing.GetType());
+            _ownerThread = thread;
+            _tCurrent = this;
+            ByThread[thread] = this;
+            All.Add(this);
         }
 
         void DisposeAllReactors()
@@ -330,16 +345,16 @@ namespace Fluorine
                 t.DisposeFromShutdown();
         }
 
-        void Uninstall()
+        /// <summary>
+        /// Called under static lock
+        /// </summary>
+        protected virtual void Uninstall()
         {
             if (_tCurrent == this)
                 _tCurrent = null;
-            lock (StaticLock)
-            {
-                if (_ownerThread != null)
-                    ByThread.Remove(_ownerThread);
-                All.Remove(this);
-            }
+            if (_ownerThread != null)
+                ByThread.Remove(_ownerThread);
+            All.Remove(this);
         }
 
         /// <summary>

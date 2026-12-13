@@ -2,17 +2,18 @@
 
 # 8. Schedulers
 
-A scheduler is an event loop that runs reactions, one at a time, on its own thread. Schedulers are long-lived: typically one per loop thread, for the life of the application (cs 3.10).
+A scheduler runs reactions, one at a time, on a thread of its own or on the thread pool. Schedulers are long-lived: typically one per loop thread, for the life of the application (cs 3.10).
 
-## The three schedulers
+## The four schedulers
 
 | Scheduler | For | How you get one |
 |---|---|---|
 | `ThreadScheduler` | a dedicated thread with its own loop | `ThreadScheduler.CreateNew(name)` |
+| `PooledScheduler` | the .NET thread pool, without a thread of its own | `PooledScheduler.CreateNew(name)` |
 | `DispatcherScheduler` | a WPF `Dispatcher` | `DispatcherScheduler.AttachToCurrent()` or `DispatcherScheduler.CreateNew(name)` |
 | `WinFormsScheduler` | the WinForms message loop | `WinFormsScheduler.AttachToCurrent()` or `WinFormsScheduler.CreateNew(name)` |
 
-All derive from the abstract class `Scheduler` (cs 3.1). `ThreadScheduler` is in the `Fluorine` project. `DispatcherScheduler` is in `Fluorine.Wpf`. `WinFormsScheduler` is in `Fluorine.WinForms`. The namespace is `Fluorine` in each assembly.
+All derive from the abstract class `Scheduler` (cs 3.1). `ThreadScheduler` and `PooledScheduler` are in the `Fluorine` project. `DispatcherScheduler` is in `Fluorine.Wpf`. `WinFormsScheduler` is in `Fluorine.WinForms`. The namespace is `Fluorine` in each assembly.
 
 ### A loop thread
 
@@ -24,6 +25,23 @@ var ioReactor = io.Run(() => new Reactor());   // created on the new thread, whe
 `CreateNew` starts a thread with the given name, so logs and debuggers show which thread is which, and installs the scheduler there. It returns the scheduler once it is installed on the new thread, and the loop keeps running (cs 4.2, 5.2). The name must be non-empty; a null or empty name throws `ArgumentException` and creates no thread. When the thread or its scheduler cannot be brought up, for example because the platform refuses a dispatcher, the platform exception comes back to you unchanged and unlogged, and no scheduler remains for that thread (cs 4.2, §1.8).
 
 `CreateNew(name, action)` is `CreateNew(name)` followed by `Run(action)`. If the action throws, the exception reaches the caller of `CreateNew` and is not logged; the scheduler stays running (cs 4.2a).
+
+### The thread pool
+
+```csharp
+var pool = PooledScheduler.CreateNew("work");
+var reactor = new Reactor(pool);
+reactor.Add(() => Console.WriteLine(total.Value));
+```
+
+`PooledScheduler` is a scheduler without a thread of its own. It runs its items one at a time on the .NET thread pool, and each item may run on a different pool thread (cs 4.4). It follows the same rules as every other scheduler.
+
+- While one of its items runs, it is `Scheduler.Current` of the thread that runs it. `new Reactor()` there, or `AddReactiveMethods`, uses it.
+- At most one pooled scheduler exists at a time. Creating a second one before the first has finished its shutdown throws `ReactiveException`.
+- A null or empty name throws `ArgumentException`.
+- `Name` holds the name given to `CreateNew`, and `ToString()` returns it.
+- An item that waits, for example with `Run` on another scheduler, holds a pool thread while it waits.
+- `Shutdown()` works as for every other scheduler ([Shutting down](shutdown.md)): items still queued do not run, the running item finishes, and the reactors are disposed afterwards.
 
 ### WPF
 
