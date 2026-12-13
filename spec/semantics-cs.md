@@ -103,14 +103,14 @@ The classes below are the standard realisation of a register. Other storage mode
 ## 4. Thread scheduler
 
 4.1 `ThreadScheduler` is the scheduler for a plain thread with its own event loop.
-4.2 `ThreadScheduler.CreateNew(string name)` creates a new thread named `name`, so that logs and debuggers show which thread is which, with a scheduler and a running event loop on it (3.6). A null, empty or white-space `name` throws `ArgumentException` and creates no thread. It returns the scheduler once it is created and installed on the new thread, and the loop keeps running. When the thread or its scheduler cannot be brought up, the exception is passed back unchanged to the caller of `CreateNew` and is not logged (1.8, 7.2). No scheduler remains for that thread.
+4.2 `ThreadScheduler.CreateNew(string name)` creates a new thread named `name`, so that logs and debuggers show which thread is which, with a scheduler and a running event loop on it (3.6). It returns the scheduler once it is created and installed on the new thread, and the loop keeps running. When the thread or its scheduler cannot be brought up, the exception is passed back unchanged to the caller of `CreateNew` and is not logged (1.8, 7.2). No scheduler remains for that thread.
 4.2a `ThreadScheduler.CreateNew(string name, Action action)` is `CreateNew(name)` followed by `Run(action)` (3.17). If the action throws, the exception reaches the caller of `CreateNew`, and the scheduler stays running.
 4.3 `Queue` of a `ThreadScheduler` never blocks (3.2). Its `Shutdown()` follows 3.8, and the thread ends afterwards.
 
 ## 5. WPF Dispatcher scheduler
 
 5.1 `DispatcherScheduler` is the scheduler for a WPF `Dispatcher`.
-5.2 `DispatcherScheduler.CreateNew(string name, ApartmentState? sta = null)` creates a new thread named `name`, so that logs and debuggers show which thread is which, with a scheduler and a running dispatcher on it (3.6). A null, empty or white-space `name` throws `ArgumentException` and creates no thread. It returns the scheduler once it is created and installed on the new thread, and the dispatcher keeps running. The thread is a single-threaded apartment thread only when `sta` asks for it; by default it is not. `DispatcherScheduler.CreateNew(string name, Action action)` behaves as 4.2a.
+5.2 `DispatcherScheduler.CreateNew(string name, ApartmentState? sta = null)` creates a new thread named `name`, so that logs and debuggers show which thread is which, with a scheduler and a running dispatcher on it (3.6). It returns the scheduler once it is created and installed on the new thread, and the dispatcher keeps running. The thread is a single-threaded apartment thread only when `sta` asks for it; by default it is not. `DispatcherScheduler.CreateNew(string name, Action action)` behaves as 4.2a.
 5.3 `DispatcherScheduler.AttachToCurrent()` attaches a scheduler to the dispatcher of the calling thread. A thread has at most one scheduler: when one is already attached, that one is returned.
 5.4 `Queue` of a `DispatcherScheduler` hands the run to the dispatcher without blocking. Its `Shutdown()` follows 3.8.
 
