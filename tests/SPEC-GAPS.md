@@ -74,11 +74,9 @@ After shutdown `Scheduler.Current` is null, so `new Reactor()` there throws (cs2
 
 ## easier-scheduler shutdown (2026-12-13, branch easier-scheduler @ 3393d28)
 
-- ES1. Null/empty scheduler name: cs4.2/5.2 and cs10 say `ReactiveException`; the code (`Scheduler.ValidateSchedulerName`) throws `ArgumentException`, and the tests on the branch were changed to expect `ArgumentException` (rows cs4.2-05, cs5.2-03 still say ReactiveException). Spec or code to change?
 - ES2. `DispatcherScheduler.CreateNew` uses `Dispatcher.InvokeShutdown()`, which is a synchronous `Invoke` when called from another thread. cs3.8 says `Shutdown()` returns without waiting. Called while a long item runs on that dispatcher, Shutdown blocks until the item returns (cs3.8-21, cs3.17-02 would hang on Windows). `BeginInvokeShutdown` would match the spec.
 - ES3. `WinFormsScheduler.CreateNew`: Shutdown on its own thread calls `CompleteShutdown` at once (Current null, reactors disposed inside the running reaction). s11.16 says a scheduler with its own loop finishes when the current item returns, and cs3.6 that it stays installed until then. cs3.8-28 expects the spec behaviour.
-- ES4. Attached loop, Shutdown from another thread: when does it finish (DispatcherScheduler posts `CompleteShutdown` at Send priority, WinForms posts it)? The spec only says "at once" for the own thread. Tests only wait via `Reactive.Shutdown()`.
+- ES4. Resolved 2026-12-13 by spec b78337a (11.16, cs3.8): requested from another thread, the shutdown finishes on the scheduler's own thread once the item running there returns. The attached-loop rows cs3.8-17/19/22/24 and their tests match; they wait for the finish with `Reactive.Shutdown()`.
 - ES5. No public way to wait for one scheduler's shutdown to finish. Tests use `Reactive.Shutdown()` (cs3.11) or join the created thread (cs4.3). Is that intended?
 - ES6. `DispatcherScheduler.CreateNew(name, sta)`: the created thread is not a background thread (ThreadScheduler and WinForms threads are). Unspecified; a forgotten Shutdown keeps the process alive.
-- ES7. cs3.1-02 (a user-derived scheduler works) lost its test on the branch; cs3.1 still promises it. Re-add with the new abstract `Queue(Action)`?
 - ES8. Base-class default `Scheduler.Shutdown()` (a user scheduler that does not override it) finishes immediately on the calling thread, even from another thread while the owner thread runs an item. Is that what a custom scheduler should get, given cs3.8 "the item that is running finishes" first?
