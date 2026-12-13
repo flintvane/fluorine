@@ -84,7 +84,7 @@ namespace Fluorine
 
         // Sets the scheduler of the calling thread and returns the previous one. For schedulers whose
         // items do not run on one fixed thread: set it around each item and restore it afterwards.
-        protected internal static Scheduler SwapCurrent(Scheduler next)
+        internal static Scheduler SwapCurrent(Scheduler next)
         {
             var previous = _tCurrent;
             _tCurrent = next;
