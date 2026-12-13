@@ -10,6 +10,9 @@ namespace Fluorine
     /// </summary>
     public sealed class PuddleScheduler : PooledScheduler
     {
+        // The one thread this scheduler lives on: the thread that created it.
+        private readonly int _threadId = Environment.CurrentManagedThreadId;
+
         private PuddleScheduler(string name): base(name)
         {}
        
@@ -27,6 +30,8 @@ namespace Fluorine
         /// <exception cref="ReactiveException"></exception>
         public void Execute(Reaction r)
         {
+            if (Environment.CurrentManagedThreadId != _threadId)
+                throw new ReactiveException("A puddle scheduler can only execute on the thread that created it");
             var previous = SwapCurrent(this);
             if (previous != null) throw new ReactiveException("Cannot execute a reaction when another one is running");
             Run(r);
