@@ -5,8 +5,9 @@ using System.Collections.Generic;
 namespace Fluorine;
 
 /// <summary>
-/// The no scheduler has a public Run() method which will simply process the queue until no more messages remain
-/// After that it returns
+/// The no scheduler has a public Queue() method which will attempt to immediatelly execute the action.
+/// If that is not possible it ends up on a queue which is processed as soon as another message is added.
+/// This scheduler is not semantically 100%
 /// </summary>
 public sealed class NoScheduler : Scheduler
 {
@@ -41,7 +42,11 @@ public sealed class NoScheduler : Scheduler
     }
 
     public override void Queue(Action action)
-        => queue.Enqueue(action);
+    {
+        queue.Enqueue(action);
+        if (!running)
+            Run();
+    }
 
     private bool running;
 
@@ -59,12 +64,5 @@ public sealed class NoScheduler : Scheduler
 
         if (IsFinishing)
             CompleteShutdown();
-    }
-
-    public void Execute(Reaction reaction)
-    {
-        Queue(reaction);
-        if (!running)
-            Run();
     }
 }

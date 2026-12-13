@@ -22,16 +22,16 @@ namespace Fluorine
     /// reactor.Add(() =&gt; Console.WriteLine(total.Value));
     /// </code>
     /// </example>
-    public sealed class PooledScheduler : Scheduler
+    public class PooledScheduler : Scheduler
     {
         static readonly WaitCallback Pump = state => ((PooledScheduler)state).RunOne();
 
-        readonly Queue<Action> _queue = new();
+        readonly protected Queue<Action> _queue = new();
 
         // 1 while a pool task is queued or running for this scheduler. Guarantees one item at a time.
         int _scheduled;
 
-        PooledScheduler(string name) => Name = name;
+        protected PooledScheduler(string name) => Name = name;
 
         // Set when a pooled scheduler is present
         private static PooledScheduler TheOneAndOnly;
