@@ -86,12 +86,6 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// How many work items this scheduler is running on the calling thread right now.
-        /// </summary>
-        /// <remarks>It counts nested runs, which occur when a shutdown pumps messages from inside a work item.</remarks>
-        protected override int ExecutingWorkDepth => t_executing;
-
-        /// <summary>
         /// Posts <paramref name="action"/> to the WinForms synchronisation context, without blocking and without running it inline.
         /// </summary>
         /// <remarks>Work that arrives after the shutdown began is dropped. An exception from the action goes to
@@ -103,7 +97,7 @@ namespace Fluorine
             lock (this)
                 if (HasStartedShutdown)
                     return;
-            _context.Post(_ => Reactive.SafeInvoke(action), null);
+            _context.Post(_ => RunWhenNotShuttingDown(action), null);
         }
 
         public override void Shutdown()
@@ -113,14 +107,11 @@ namespace Fluorine
                 if (_state >= StateShuttingDown) return;
                 _state = StateShuttingDown;
             }
-
+            
             if (IsOwnerThread)
                 CompleteShutdown();
             else
-            {
-                _context.Post(d => CompleteShutdown(), null); // This is a problem.... Why would we wait until it finished?
-                WaitUntilFinished();
-            }
+                _context.Post(d => CompleteShutdown(), null);
         }
 
         protected override void CompleteShutdown()

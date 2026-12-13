@@ -125,8 +125,17 @@ namespace Fluorine
         /// <exception cref="ReactiveException">Another reaction is running on this thread, which means the
         /// scheduler runs a nested message pump.</exception>
         protected void Run(Reaction reaction)
-            => reaction.Run();
-        
+        {
+            if (!HasStartedShutdown)
+                reaction.Run();
+        }
+
+        protected void RunWhenNotShuttingDown(Action action)
+        {
+            if (!HasStartedShutdown)
+                Reactive.SafeInvoke(action);
+        }
+
         /// <summary>
         /// Queues one run of <paramref name="reaction"/>. The library calls it when a reaction is triggered.
         /// </summary>
@@ -162,13 +171,13 @@ namespace Fluorine
             CompleteShutdown();
             _finished.Set();
         }
-      
+
         internal static Scheduler[] SnapshotAll()
         {
             lock (StaticLock)
                 return [.. All];
         }
-        
+
         internal virtual void WaitUntilFinished()
         {
             _finished.Wait();
@@ -221,18 +230,6 @@ namespace Fluorine
         /// </remarks>
         /// <param name="action">The work to execute on the scheduler's thread.</param>
         public abstract void Queue(Action action);
-        
-        /// <summary>
-        /// How many work items are running on the calling thread right now. Derived schedulers override it to
-        /// report their own bookkeeping. The base returns zero.
-        /// </summary>
-        protected virtual int ExecutingWorkDepth => 0;
-
-        /// <summary>
-        /// How many work items are queued and not yet run. Derived schedulers override it to report their own
-        /// bookkeeping. The base returns zero.
-        /// </summary>
-        protected virtual int PendingWork => 0;
 
         /// <summary>
         /// Tells a derived scheduler whether new work may still be queued.
@@ -257,6 +254,7 @@ namespace Fluorine
                     if (_state == StateFinished) return;
                     _state = StateFinished;
                 }
+
                 DisposeAllReactors();
                 Uninstall();
                 _finished.Set();
@@ -299,8 +297,8 @@ namespace Fluorine
             if (string.IsNullOrWhiteSpace(name))
                 throw new ArgumentException("name cannot be empty", nameof(name));
         }
-        
-        static ReactiveException AlreadyHas(Type existing) 
+
+        static ReactiveException AlreadyHas(Type existing)
             => new($"This thread already has a scheduler of type {existing}");
 
         void AdoptCurrentThread(bool publish)
@@ -422,6 +420,7 @@ namespace Fluorine
                 });
                 ready.Wait();
             }
+
             return error != null ? throw error : result;
         }
     }

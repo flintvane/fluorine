@@ -141,10 +141,10 @@ namespace Fluorine
         public override void Queue(Action action)
         {
             if (action == null) return;
-            lock (this)
-                if (HasStartedShutdown)
-                    return;
-            _dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => Reactive.SafeInvoke(action)));
+            if (HasStartedShutdown)
+                return;
+            _dispatcher.BeginInvoke(DispatcherPriority.Normal, 
+                () => RunWhenNotShuttingDown(action));
         }
 
         // When a shut down is called, we queue a request shutdown message. When that arrives, we do what needs to be done
@@ -156,15 +156,17 @@ namespace Fluorine
                 _state = StateShuttingDown;
             }
 
-            // If I own the dispatcher... then we also stop that one
             if (_ownsDispatcher)
                 _dispatcher.InvokeShutdown();
             else if (IsOwnerThread)
+                // If I am running on someone else his dispatcher then we don't shut that one down
+                // we merely shut the scheduler down, and leave the parent loop as it is
                 CompleteShutdown();
             else
             {
-                _dispatcher.Queue(CompleteShutdown, DispatcherPriority.Send); // This is a problem.... Why would we wait until it finished?
-                WaitUntilFinished();
+                // If the dispatcher is on another thread and we don't own the dispatcher then 
+                // we can only request the scheduler shutdown on the other one and do nothing else
+                _dispatcher.Queue(CompleteShutdown, DispatcherPriority.Send);
             }
         }
     }
