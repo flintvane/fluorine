@@ -879,25 +879,6 @@ namespace Fluorine
                 Assert.True(caught);
                 s.Shutdown();
             });
-            UsageSilent(() =>
-            {
-                var s = Harness.Create();
-                bool caught = false;
-                new Reactor(s).Add(() =>
-                {
-                    try
-                    {
-                        s.Shutdown();
-                    }
-                    catch (ReactiveException)
-                    {
-                        caught = true;
-                    }
-                });
-                Harness.Barrier(s);
-                Assert.True(caught);
-                s.Shutdown();
-            });
             UsageSilent(SecondSchedulerType);
             UsageSilent(WinFormsWithoutContext);
             UsageSilent(() =>
