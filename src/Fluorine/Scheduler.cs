@@ -14,8 +14,7 @@ namespace Fluorine
     /// or delay each other, and one scheduler can serve many reactors. Schedulers are meant to live as long as
     /// the application.</para>
     /// <para>To write your own, derive from this class, construct it on the thread it owns, and implement
-    /// <see cref="Queue(System.Action)"/>. Take part in shutdown through <see cref="OnShutdownRequested"/>,
-    /// <see cref="DrainOnOwnerThread"/>, <see cref="OnShutdownFinished"/>, <see cref="AcceptWork"/> and
+    /// <see cref="Queue(System.Action)"/>. Take part in shutdown through <see cref="AcceptWork"/> and
     /// <see cref="CompleteShutdown"/>. <see cref="ThreadScheduler"/> is a compact example.
     /// See semantics-cs.md 3.1–3.16.</para>
     /// </remarks>
@@ -180,8 +179,8 @@ namespace Fluorine
 
         internal virtual void WaitUntilFinished()
         {
-            // If we are the owner thread then every shutdown has already process the shutdown request and we are either outside
-            // the message handling, in which case the shut down was done, or we are inside the message handling and this is 
+            // If we are the owner thread then every shutdown has already processed the shutdown request and we are either outside
+            // the message handling, in which case the shutdown was done, or we are inside the message handling and this is 
             // the last executing message. So if we are the owner thread we are done in any case
             if (IsOwnerThread) return;
             _finished.Wait();
