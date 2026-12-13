@@ -240,11 +240,8 @@ namespace Fluorine
             // The scheduler that runs this reaction is Scheduler.Current here: reactions run on their
             // scheduler's own thread, through Scheduler.Run(Reaction).
             var scheduler = Scheduler.Current;
-            if (scheduler != null)
-            {
-                scheduler.PauseCount = 0;
-                scheduler.CurrentReaction = this;
-            }
+            scheduler.PauseCount = 0;
+            scheduler.CurrentReaction = this;
             try
             {
                 lambda?.Invoke();
@@ -256,11 +253,8 @@ namespace Fluorine
             finally
             {
                 UnsubscribeStale(_executionCount);
-                if (scheduler != null)
-                {
-                    scheduler.PauseCount = 0;
-                    scheduler.CurrentReaction = null;
-                }
+                scheduler.PauseCount = 0;
+                scheduler.CurrentReaction = null;
             }
         }
 

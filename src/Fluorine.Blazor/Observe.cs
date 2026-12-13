@@ -51,7 +51,7 @@ namespace Fluorine
             _reaction = _reactor.Add("observe", () =>
             {
                 if (_rendering) ChildContent?.Invoke(_builder);   // run by Execute: Blazor's render, recorded
-                else Refresh();                                   // run by a trigger: reads nothing
+                else Reaction.Pause(StateHasChanged);             // run by a trigger: reads nothing, but will trigger a BuildRenderTree, which will again execute this reaction
             });
         }
 
@@ -73,10 +73,5 @@ namespace Fluorine
 
         /// <summary>Stops the reaction. The registers keep their values.</summary>
         public void Dispose() => _reactor?.Dispose();
-
-        // Runs on the scheduler as a reaction. It reads no register, so the reaction drops its dependencies.
-        // Blazor renders inside StateHasChanged on WebAssembly, and that render calls Execute, which cannot
-        // start while this item runs. So the render is posted to the browser's loop, after this item.
-        void Refresh() => ThreadPool.UnsafeQueueUserWorkItem(_ => _ = InvokeAsync(StateHasChanged), null);
     }
 }

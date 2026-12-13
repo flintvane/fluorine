@@ -1,12 +1,11 @@
 using System;
-using System.Collections.Generic;
-using System.Threading;
 
 namespace Fluorine
 {
     /// <summary>
     /// Assumes a single event pump and no other threads. This enables us to execute a reaction immediately if nothing
-    /// else is running, without even going through the queue
+    /// else is running, without even going through the queue. Nested reaction execution is supported. Needless to say
+    /// this is here for Blazor and for noone else
     /// </summary>
     public sealed class PuddleScheduler : PooledScheduler
     {
@@ -28,14 +27,33 @@ namespace Fluorine
         /// </summary>
         /// <param name="r"></param>
         /// <exception cref="ReactiveException"></exception>
-        public void Execute(Reaction r)
+        internal void Execute(Reaction r)
         {
             if (Environment.CurrentManagedThreadId != _threadId)
                 throw new ReactiveException("A puddle scheduler can only execute on the thread that created it");
             var previous = SwapCurrent(this);
-            if (previous != null) throw new ReactiveException("Cannot execute a reaction when another one is running");
-            Run(r);
+            if (previous != null) ExecuteInside(r);
+            else Run(r);
             SwapCurrent(previous);
+        }
+
+        private void ExecuteInside(Reaction reaction)
+        {
+            if (Reaction.IsRecording)
+                throw new ReactiveException("Cannot execute a reaction when another one is running");
+            var beforeR = CurrentReaction;
+            var beforeP = PauseCount;
+            try
+            {
+                CurrentReaction = null;
+                PauseCount = 0;
+                Run(reaction);
+            }
+            finally
+            {
+                CurrentReaction = beforeR;
+                PauseCount = beforeP;
+            }
         }
     }
 }
