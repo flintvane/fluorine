@@ -24,10 +24,6 @@ namespace Fluorine
     {
         readonly Queue<Action> _queue = new();
 
-        ThreadScheduler(bool announceImmediately) : base(announceImmediately)
-        {
-        }
-
         /// <summary>
         /// Starts a new thread named <paramref name="name"/> with a running loop and a scheduler on it.
         /// </summary>
@@ -45,9 +41,7 @@ namespace Fluorine
             {
                 try
                 {
-                    created = new ThreadScheduler(false);
-                    created.BindWithoutPublishing();
-                    created.Publish();
+                    created = new ThreadScheduler();
                     ready.Set();
                     created.RunLoop();
                 }

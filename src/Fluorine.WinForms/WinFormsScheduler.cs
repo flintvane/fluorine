@@ -46,7 +46,7 @@ namespace Fluorine
         // Private method to set up a WinForms synchronisation context
         private ApplicationContext appContext;
 
-        private WinFormsScheduler() : base(true)
+        private WinFormsScheduler()
             => appContext = new ApplicationContext();
 
         /// <summary>
@@ -167,7 +167,6 @@ namespace Fluorine
                     try
                     {
                         scheduler = new WinFormsScheduler();
-                        scheduler.BindWithoutPublishing();
                         var dispatcher = new Control();
                         _ = dispatcher.Handle;
                         scheduler.syncContext = SynchronizationContext.Current;
@@ -176,7 +175,6 @@ namespace Fluorine
                             ready.Set();
                             dispatcher.Dispose();
                         });
-                        scheduler.Publish();
                         created = scheduler;
                     }
                     catch (Exception ex)

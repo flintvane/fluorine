@@ -70,15 +70,7 @@ namespace Fluorine
         /// and <see cref="Current"/> and <see cref="ForThread"/> find it. See semantics-cs.md 3.6, 3.9 and 3.13.
         /// </remarks>
         /// <exception cref="ReactiveException">The calling thread already has a scheduler.</exception>
-        protected Scheduler() : this(true)
-        {
-        }
-
-        internal Scheduler(bool announceImmediately)
-        {
-            if (announceImmediately)
-                InstallOnCurrentThread();
-        }
+        protected Scheduler() => Install();
 
         /// <summary>
         /// The scheduler of the calling thread, or null when it has none.
@@ -286,33 +278,6 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// Installs this scheduler on the calling thread and announces it, as the protected constructor does.
-        /// </summary>
-        /// <exception cref="ReactiveException">The calling thread already has another scheduler.</exception>
-        protected void InstallOnCurrentThread() => AdoptCurrentThread(true);
-
-        internal void BindWithoutPublishing() => AdoptCurrentThread(false);
-
-        internal void Publish()
-        {
-            var thread = _ownerThread;
-            lock (StaticLock)
-            {
-                if (ByThread.TryGetValue(thread, out var mapped) && mapped != this)
-                {
-                    if (_tCurrent == this)
-                        _tCurrent = null;
-                    _ownerThread = null;
-                    throw AlreadyHas(mapped.GetType());
-                }
-
-                ByThread[thread] = this;
-                if (!All.Contains(this))
-                    All.Add(this);
-            }
-        }
-
-        /// <summary>
         /// Checks the name that <c>CreateNew</c> of a scheduler gets. Derived schedulers call it before they create a thread.
         /// </summary>
         /// <param name="name">The thread name to check.</param>
@@ -326,25 +291,17 @@ namespace Fluorine
         static ReactiveException AlreadyHas(Type existing)
             => new($"This thread already has a scheduler of type {existing}");
 
-        void AdoptCurrentThread(bool publish)
+        void Install()
         {
             var thread = Thread.CurrentThread;
-            if (_tCurrent != null && _tCurrent != this)
-                throw AlreadyHas(_tCurrent.GetType());
-
             lock (StaticLock)
             {
-                if (ByThread.TryGetValue(thread, out var mapped) && mapped != this)
-                    throw AlreadyHas(mapped.GetType());
-
+                if (ByThread.TryGetValue(thread, out var existing))
+                    throw AlreadyHas(existing.GetType());
                 _ownerThread = thread;
                 _tCurrent = this;
-                if (!publish)
-                    return;
-
                 ByThread[thread] = this;
-                if (!All.Contains(this))
-                    All.Add(this);
+                All.Add(this);
             }
         }
 
@@ -375,7 +332,7 @@ namespace Fluorine
                 _tCurrent = null;
             lock (StaticLock)
             {
-                if (_ownerThread != null && ByThread.TryGetValue(_ownerThread, out var mapped) && mapped == this)
+                if (_ownerThread != null)
                     ByThread.Remove(_ownerThread);
                 All.Remove(this);
             }

@@ -47,8 +47,7 @@ namespace Fluorine
         readonly Dispatcher _dispatcher;
         readonly bool _ownsDispatcher;
 
-        internal DispatcherScheduler(Dispatcher dispatcher, bool ownsDispatcher, bool announceImmediately)
-            : base(announceImmediately)
+        internal DispatcherScheduler(Dispatcher dispatcher, bool ownsDispatcher)
         {
             _dispatcher = dispatcher;
             _ownsDispatcher = ownsDispatcher;
@@ -88,7 +87,7 @@ namespace Fluorine
                 Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
                 dispatcher.Queue(() =>
                 {
-                    scheduler = new DispatcherScheduler(Dispatcher.CurrentDispatcher, true, true);
+                    scheduler = new DispatcherScheduler(Dispatcher.CurrentDispatcher, true);
                     ready.Set();
                 });
                 Reactive.SafeInvoke(Dispatcher.Run);
@@ -147,7 +146,7 @@ namespace Fluorine
                 return existing;
             if (Current != null)
                 throw new ReactiveException("This thread already has a scheduler of another type.");
-            return new DispatcherScheduler(Dispatcher.CurrentDispatcher, false, true);
+            return new DispatcherScheduler(Dispatcher.CurrentDispatcher, false);
         }
 
         /// <summary>
