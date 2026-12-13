@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
-builder.Services.AddFluorine();          // one PooledScheduler
+builder.Services.AddFluorine();          // one PuddleScheduler
 builder.Services.AddScoped<Person>();    // gets the scheduler by injection
 
 await builder.Build().RunAsync();
