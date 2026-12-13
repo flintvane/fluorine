@@ -103,11 +103,7 @@ namespace Fluorine
 
         public override void Shutdown()
         {
-            lock (this)
-            {
-                if (_state >= StateShuttingDown) return;
-                _state = StateShuttingDown;
-            }
+            if (!RequestShutdown()) return;
             
             if (IsOwnerThread)
                 CompleteShutdown();

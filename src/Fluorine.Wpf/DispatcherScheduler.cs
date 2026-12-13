@@ -150,11 +150,7 @@ namespace Fluorine
         // When a shut down is called, we queue a request shutdown message. When that arrives, we do what needs to be done
         public override void Shutdown()
         {
-            lock (this)
-            {
-                if (_state >= StateShuttingDown) return;
-                _state = StateShuttingDown;
-            }
+            if (!RequestShutdown()) return;
 
             if (_ownsDispatcher)
                 _dispatcher.InvokeShutdown();

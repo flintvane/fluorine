@@ -583,7 +583,7 @@ namespace Fluorine
         {
             if (action == null)
                 return;
-            if (!AcceptWork())
+            if (HasStartedShutdown)
                 return;
             Interlocked.Increment(ref _scheduleCalls);
             lock (_queue)
