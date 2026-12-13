@@ -11,7 +11,7 @@ namespace Fluorine
     /// </summary>
     /// <remarks>
     /// <para>The wrapper owns one reaction. Whenever Blazor builds the render tree, the fragment runs as that
-    /// reaction's recorded run, through <see cref="PuddleScheduler.Execute"/>, so the registers it reads become the
+    /// reaction's recorded run, through the scheduler's Execute, so the registers it reads become the
     /// reaction's dependencies and the fragment runs once per render. When one of them changes, the reaction runs
     /// again on the scheduler. That run reads nothing, which makes the reaction let go of its registers, and only
     /// asks Blazor for a new render. The new render records the registers it reads that time.</para>
@@ -36,9 +36,9 @@ namespace Fluorine
         RenderTreeBuilder _builder;
         bool _rendering;
 
-        /// <summary>The scheduler that runs this wrapper's reaction. Injected.</summary>
+        // The scheduler that runs this wrapper's reaction: the puddle (WASM) or the circuit's scheduler (server).
         [Inject]
-        public PuddleScheduler Scheduler { get; set; }
+        IRenderScheduler RenderScheduler { get; set; }
 
         /// <summary>The markup to keep up to date. Registers read while it is built become dependencies.</summary>
         [Parameter]
@@ -47,7 +47,7 @@ namespace Fluorine
         /// <summary>Creates the reaction. Its first run is queued, so it runs after this call returns.</summary>
         protected override void OnInitialized()
         {
-            _reactor = new Reactor(Scheduler, false);
+            _reactor = new Reactor((Scheduler)RenderScheduler, false);
             _reaction = _reactor.Add("autorender", () =>
             {
                 if (_rendering) ChildContent?.Invoke(_builder);   // run by Execute: Blazor's render, recorded
@@ -62,7 +62,7 @@ namespace Fluorine
             _rendering = true;
             try
             {
-                Scheduler.Execute(_reaction);
+                RenderScheduler.Execute(_reaction);
             }
             finally
             {

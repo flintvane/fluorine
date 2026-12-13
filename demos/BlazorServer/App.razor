@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <base href="/" />
+    <HeadOutlet @rendermode="RenderMode" />
+</head>
+<body>
+    <Routes @rendermode="RenderMode" />
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>
+
+@code {
+    // No prerendering: a prerender runs in the HTTP request's scope, on a static renderer, not in a circuit.
+    static readonly IComponentRenderMode RenderMode = new InteractiveServerRenderMode(prerender: false);
+}

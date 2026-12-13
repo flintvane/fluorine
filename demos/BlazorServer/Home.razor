@@ -1,0 +1,42 @@
+@page "/"
+@inject SharedState Shared
+@inject Visitor Visitor
+
+<PageTitle>Fluorine on Interactive Server</PageTitle>
+<h1>Interactive Server</h1>
+
+<h2>Shared by every circuit</h2>
+<input id="tag" @bind="draft" @bind:event="oninput" />
+<button id="add" @onclick="Add">Add tag</button>
+<AutoRender>
+    <label>Name <input id="name" @bind="Shared.Name.Value" @bind:event="oninput" /></label>
+    <p id="greeting">@Shared.Greeting.Value</p>
+    <p id="count">tags: @Shared.Tags.Count</p>
+    <ul id="tags">
+        @foreach (var tag in Shared.Tags.Values)
+        {
+            <li>@tag <button class="remove" @onclick="() => Shared.Tags.Remove(tag)">remove</button></li>
+        }
+    </ul>
+    <p id="render-probe">@Visitor.RenderProbe("shared")</p>
+</AutoRender>
+
+<h2>This circuit only</h2>
+<AutoRender>
+    <p id="visitor">visitor @Visitor.Id</p>
+    <button id="click" @onclick="() => Visitor.Clicks.Value++">Click</button>
+    <p id="clicks">clicks: @Visitor.Clicks.Value</p>
+    <p id="probe">@Visitor.Probe.Value</p>
+</AutoRender>
+
+@code {
+    string draft = "";
+
+    void Add()
+    {
+        var tag = draft.Trim();
+        if (tag.Length > 0)
+            Shared.Tags.Add(tag);
+        draft = "";
+    }
+}
