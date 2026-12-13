@@ -12,3 +12,16 @@ What was checked in headless Chrome (single-threaded WebAssembly, net8.0):
   (event handlers, `OnInitialized`) `Scheduler.Current` is null, so components pass the injected scheduler to `new Reactor(...)`.
 - `scheduler.Shutdown()` returns at once and the reactions stop. `Reactive.Shutdown()` called from a component throws
   `PlatformNotSupportedException` ("Cannot wait on monitors on this runtime"), because it waits for the scheduler to finish.
+
+## Sorted set (second `<Observe>` section)
+
+`TagsEditor` shows a `ReactiveSortedSet<string>` (`Tags.Set`, pre-filled with "blazor", "fluorine", "wasm") in its own
+`<Observe>` block: the count and the tags in sorted order, each with a remove button. The input, "Add" and
+"Add \"reactive\" in 300 ms" sit outside the block. Reading `Values` or `Count` while the block is built connects it to
+the set, so an add or remove renders only that section again; typing in the name box does not. Each section shows its
+own render counter (`renders`, `set renders`) and logs `render #n` / `set build #n` to the console.
+
+Checked in headless Chrome (net8.0): the list starts as blazor, fluorine, wasm; adding "Bob" gives blazor, Bob,
+fluorine, wasm; remove and the delayed add update the list and count. Adding "Bob" rendered the set section 3 times
+(filling the input, clicking Add, the change) and the greeting section 0 times; typing in the name box rendered the
+greeting section 3 times and the set section 0 times. No console exceptions besides the favicon 404.
