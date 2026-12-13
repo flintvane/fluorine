@@ -14,6 +14,8 @@ var app = builder.Build();
 app.UseAntiforgery();
 #if NET9_0_OR_GREATER
 app.MapStaticAssets();   // serves _framework/blazor.web.js from .NET 9 on
+#else
+app.UseStaticFiles();    // .NET 8: static web assets, including the SDK's hot-reload module the IDE asks for
 #endif
 app.MapGet("/circuits", (CircuitList list) => list.Report());
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
