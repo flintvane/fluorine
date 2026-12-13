@@ -35,8 +35,9 @@ public sealed class NoScheduler : Scheduler
 
     public override void Shutdown()
     {
-        queue.Clear();
-        CompleteShutdown();
+        RequestShutdown();
+        if (!running)
+            CompleteShutdown();
     }
 
     public override void Queue(Action action)
@@ -55,6 +56,9 @@ public sealed class NoScheduler : Scheduler
             SwapCurrent(null);
         }
         running = false;
+
+        if (IsFinishing)
+            CompleteShutdown();
     }
 
     public void Execute(Reaction reaction)
