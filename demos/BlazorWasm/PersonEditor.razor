@@ -1,7 +1,7 @@
 @inject Person Person
 
 <button id="tick" @onclick="Person.TickLater">Tick in 300 ms</button>
-<Observe>
+<AutoRender>
     <label>
         Name
         <input id="name" @bind="Person.Name.Value" @bind:event="oninput" />
@@ -10,4 +10,4 @@
     <p id="probe">@Person.Probe.Value</p>
     <p id="ticks">ticks: @Person.Ticks.Value</p>
     <p id="renders">@Person.RenderInfo()</p>
-</Observe>
+</AutoRender>

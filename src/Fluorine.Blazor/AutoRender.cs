@@ -29,7 +29,7 @@ namespace Fluorine
     /// &lt;/Observe&gt;
     /// </code>
     /// </example>
-    public sealed class Observe : ComponentBase, IDisposable
+    public sealed class AutoRender : ComponentBase, IDisposable
     {
         Reactor _reactor;
         Reaction _reaction;
@@ -48,7 +48,7 @@ namespace Fluorine
         protected override void OnInitialized()
         {
             _reactor = new Reactor(Scheduler, false);
-            _reaction = _reactor.Add("observe", () =>
+            _reaction = _reactor.Add("autorender", () =>
             {
                 if (_rendering) ChildContent?.Invoke(_builder);   // run by Execute: Blazor's render, recorded
                 else Reaction.Pause(StateHasChanged);             // run by a trigger: reads nothing, but will trigger a BuildRenderTree, which will again execute this reaction

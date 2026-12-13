@@ -4,7 +4,7 @@
 <input id="tag" @bind="draft" @bind:event="oninput" />
 <button id="add" @onclick="Add">Add</button>
 <button id="addlater" @onclick="Tags.AddLater">Add "reactive" in 300 ms</button>
-<Observe>
+<AutoRender>
     <p id="count">tags: @Tags.Set.Count</p>
     <ul id="tags">
         @foreach (var tag in Tags.Set.Values)
@@ -13,7 +13,7 @@
         }
     </ul>
     <p id="set-renders">@Tags.RenderInfo()</p>
-</Observe>
+</AutoRender>
 
 @code {
     // The draft is not a register: typing here changes nothing that a section reads.

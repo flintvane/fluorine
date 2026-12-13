@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Fluorine
 {
     /// <summary>
-    /// Registers the scheduler that <see cref="Observe"/> and your own components use.
+    /// Registers the scheduler that <see cref="AutoRender"/> and your own components use.
     /// </summary>
     public static class FluorineServiceCollectionExtensions
     {
