@@ -99,7 +99,7 @@ namespace Fluorine
         public override void Shutdown()
         {
             if (RequestShutdown())
-                if (!IsOwnerThread)
+                if (!IsCurrentScheduler)
                     lock (this)
                         Monitor.PulseAll(this);
         }

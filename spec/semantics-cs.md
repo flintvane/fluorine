@@ -100,12 +100,13 @@ The classes below are the standard realisation of a register. Other storage mode
 3.17 `Scheduler.Run(Action)` runs the action on the scheduler and returns when it has run. Called on the thread of the scheduler itself, it runs the action inline. Otherwise it queues the action (3.3) and waits for it. An exception thrown by the action is rethrown to the caller and is not logged. If the scheduler finishes before the action ran, the call throws `ReactiveException` (15.2). A null action does nothing.
 3.18 `Scheduler.Run<T>(Func<T>)` follows 3.17 and returns the result of the function. A null function returns `default(T)`.
 
-## 4. Thread scheduler
+## 4. Thread and pooled schedulers
 
 4.1 `ThreadScheduler` is the scheduler for a plain thread with its own event loop.
 4.2 `ThreadScheduler.CreateNew(string name)` creates a new thread named `name`, so that logs and debuggers show which thread is which, with a scheduler and a running event loop on it (3.6). It returns the scheduler once it is created and installed on the new thread, and the loop keeps running. When the thread or its scheduler cannot be brought up, the exception is passed back unchanged to the caller of `CreateNew` and is not logged (1.8, 7.2). No scheduler remains for that thread.
 4.2a `ThreadScheduler.CreateNew(string name, Action action)` is `CreateNew(name)` followed by `Run(action)` (3.17). If the action throws, the exception reaches the caller of `CreateNew`, and the scheduler stays running.
 4.3 `Queue` of a `ThreadScheduler` never blocks (3.2). Its `Shutdown()` follows 3.8, and the thread ends afterwards.
+4.4 `PooledScheduler` is a scheduler without a thread of its own. It runs its items one at a time on the thread pool, and each item may run on a different pool thread. It follows the same semantics as every other scheduler (section 3); while one of its items runs, it is the current scheduler of that thread. `PooledScheduler.CreateNew(string name)` creates it and returns it. At most one pooled scheduler exists at a time: creating a second one before the first has finished its shutdown throws `ReactiveException`.
 
 ## 5. WPF Dispatcher scheduler
 

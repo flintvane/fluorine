@@ -120,7 +120,7 @@ namespace Fluorine
         /// </summary>
         protected override void CompleteShutdown()
         {
-            if (IsOwnerThread)
+            if (IsCurrentScheduler)
                 appContext?.ExitThread();
             base.CompleteShutdown();
         }
