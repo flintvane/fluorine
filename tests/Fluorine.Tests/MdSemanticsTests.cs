@@ -241,12 +241,7 @@ namespace Fluorine
                 lock (_queue)
                     _queue.Enqueue(action);
             }
-
-            protected override void DrainOnOwnerThread()
-            {
-                Pump();
-            }
-
+            
             public void Pump()
             {
                 while (true)

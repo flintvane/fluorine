@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Windows.Forms;
 using Fluorine;
 
@@ -24,7 +25,7 @@ namespace PersonDemo
         [STAThread]
         static void Main()
         {
-            var wpf = DispatcherScheduler.CreateNew("person-wpf");
+            var wpf = DispatcherScheduler.CreateNew("person-wpf", ApartmentState.STA);
             var person=wpf.Run(() =>
             {
                 var person = new Person();

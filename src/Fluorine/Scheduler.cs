@@ -31,8 +31,6 @@ namespace Fluorine
     {
         [ThreadStatic] static Scheduler _tCurrent;
 
-        [ThreadStatic] static int _tDrainDepth;
-
         static readonly object StaticLock = new();
         static readonly Dictionary<Thread, Scheduler> ByThread = new();
         static readonly List<Scheduler> All = [];
@@ -159,52 +157,21 @@ namespace Fluorine
         /// <exception cref="ReactiveException">Called from inside a reaction, paused or not.</exception>
         public virtual void Shutdown()
         {
-            ThrowIfInsideReaction();
-            RequestShutdown();
-            if (IsOwnerThread)
-                DrainAndFinishOnOwnerThread();
-            if (_tDrainDepth > 0 && IsOwnerThread)
-                return;
-            _finished.Wait();
+            // Just immediately finish
+            // Inheritors very likely need to provide their own functionality
+            CompleteShutdown();
+            _finished.Set();
         }
-
+      
         internal static Scheduler[] SnapshotAll()
         {
             lock (StaticLock)
                 return [.. All];
         }
-
-        internal virtual void RequestShutdown()
-        {
-            lock (this)
-            {
-                if (_state >= StateShuttingDown) return;
-                _state = StateShuttingDown;
-            }
-            OnShutdownRequested();
-        }
-
+        
         internal virtual void WaitUntilFinished()
         {
             _finished.Wait();
-        }
-
-        internal void DrainAndFinishOnOwnerThread()
-        {
-            if (!IsOwnerThread)
-                return;
-            if (_tDrainDepth > 0)
-                return;
-            _tDrainDepth++;
-            try
-            {
-                DrainOnOwnerThread();
-                CompleteShutdown();
-            }
-            finally
-            {
-                _tDrainDepth--;
-            }
         }
 
         internal bool TryAddReactor(Reactor reactor)
@@ -254,34 +221,7 @@ namespace Fluorine
         /// </remarks>
         /// <param name="action">The work to execute on the scheduler's thread.</param>
         public abstract void Queue(Action action);
-
-        /// <summary>
-        /// Called once when the shutdown begins. Override it to wake the loop, so it can drain its queue and
-        /// call <see cref="CompleteShutdown"/>.
-        /// </summary>
-        protected virtual void OnShutdownRequested()
-        {
-        }
-
-        /// <summary>
-        /// Runs everything still queued, on the thread of the scheduler. Override it so that a shutdown called on
-        /// that thread can finish without returning to the loop.
-        /// </summary>
-        /// <remarks>The base calls it from <see cref="Shutdown"/> on the owner thread, followed by
-        /// <see cref="CompleteShutdown"/>. See semantics-cs.md 3.8.</remarks>
-        protected virtual void DrainOnOwnerThread()
-        {
-        }
-
-        /// <summary>
-        /// Called once when the shutdown has finished, after the reactors are disposed and the scheduler is
-        /// removed from its thread. Override it to end a loop the scheduler created.
-        /// </summary>
-        /// <remarks>See semantics-cs.md 3.7.</remarks>
-        protected virtual void OnShutdownFinished()
-        {
-        }
-
+        
         /// <summary>
         /// How many work items are running on the calling thread right now. Derived schedulers override it to
         /// report their own bookkeeping. The base returns zero.
@@ -306,22 +246,25 @@ namespace Fluorine
 
         /// <summary>
         /// Marks the shutdown as finished: disposes the reactors of this scheduler that are still alive, removes the scheduler from its
-        /// thread, calls <see cref="OnShutdownFinished"/> and releases every waiting <see cref="Shutdown"/>.
+        /// thread and releases every waiting <see cref="Shutdown"/>.
         /// </summary>
-        /// <remarks>Call it from the loop once the queue is empty after the shutdown began. A second call does
-        /// nothing. See semantics-cs.md 3.8.</remarks>
-        protected void CompleteShutdown()
+        protected virtual void CompleteShutdown()
         {
-            lock (this)
+            try
             {
-                if (_state == StateFinished)
-                    return;
-                _state = StateFinished;
+                lock (this)
+                {
+                    if (_state == StateFinished) return;
+                    _state = StateFinished;
+                }
+                DisposeAllReactors();
+                Uninstall();
+                _finished.Set();
             }
-            DisposeAllReactors();
-            Uninstall();
-            OnShutdownFinished();
-            _finished.Set();
+            catch (Exception e)
+            {
+                Reactive.OnUnhandledException(e);
+            }
         }
 
         /// <summary>
@@ -351,115 +294,12 @@ namespace Fluorine
             }
         }
 
-        internal void AbandonUnstarted()
-        {
-            RequestShutdown();
-            CompleteShutdown();
-        }
-
         public static void ValidateSchedulerName(string name)
         {
             if (string.IsNullOrWhiteSpace(name))
                 throw new ArgumentException("name cannot be empty", nameof(name));
         }
         
-        // The first message is queued before publication. Reactive.Shutdown can see a
-        // scheduler as soon as it is announced, which is before CreateNew returns.
-        /// <typeparam name="T">The scheduler type.</typeparam>
-        /// <param name="name">The thread name.</param>
-        /// <param name="apartment">The COM apartment of the new thread, or null to keep the default.</param>
-        /// <param name="construct">Creates the scheduler on the new thread.</param>
-        /// <param name="enqueueFirst">Queues the first message on the scheduler before it is published.</param>
-        /// <param name="runLoop">Runs the loop of the scheduler until it ends.</param>
-        /// <returns>The running scheduler.</returns>
-        /// <exception cref="ReactiveException"><paramref name="name"/> is null or empty.</exception>
-        protected static T StartOwnedThread<T>(
-            string name,
-            ApartmentState? apartment,
-            Func<T> construct,
-            Action<T, Action> enqueueFirst,
-            Action<T> runLoop) where T : Scheduler
-        {
-            ValidateSchedulerName(name);
-
-            Exception error = null;
-            T created = null;
-            var ready = new ManualResetEventSlim(false);
-            var thread = new Thread(() =>
-            {
-                T scheduler = null;
-                try
-                {
-                    try
-                    {
-                        scheduler = construct();
-                        scheduler.BindWithoutPublishing();
-                        enqueueFirst(scheduler, ready.Set);
-                        scheduler.Publish();
-                        created = scheduler;
-                    }
-                    catch (Exception ex)
-                    {
-                        error = ex;
-                        try
-                        {
-                            scheduler?.AbandonUnstarted();
-                        }
-                        catch (Exception nested)
-                        {
-                            error = new AggregateException(ex, nested);
-                        }
-
-                        ready.Set();
-                        return;
-                    }
-
-                    try
-                    {
-                        runLoop(scheduler);
-                    }
-                    catch (Exception ex)
-                    {
-                        Reactive.OnUnhandledException(ex);
-                        try
-                        {
-                            if (!scheduler.IsFinished)
-                                scheduler.AbandonUnstarted();
-                        }
-                        catch (Exception e2)
-                        {
-                            Reactive.OnUnhandledException(e2);
-                        }
-
-                        if (!ready.IsSet)
-                        {
-                            error = ex;
-                            ready.Set();
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    error = ex;
-                    ready.Set();
-                }
-            });
-
-            thread.IsBackground = true;
-            thread.Name = name;
-            // Only the Windows UI schedulers ask for an apartment (STA); other threads keep the default.
-            if (apartment.HasValue)
-            {
-#pragma warning disable CA1416
-                thread.SetApartmentState(apartment.Value);
-#pragma warning restore CA1416
-            }
-
-            thread.Start();
-            ready.Wait();
-            return error != null ? throw error : created;
-        }
-      
         static ReactiveException AlreadyHas(Type existing) 
             => new($"This thread already has a scheduler of type {existing}");
 
@@ -516,13 +356,6 @@ namespace Fluorine
                     ByThread.Remove(_ownerThread);
                 All.Remove(this);
             }
-        }
-
-        protected static void ThrowIfInsideReaction()
-        {
-            if (Reaction.Current == null)
-                return;
-            throw new ReactiveException("Cannot shut down from inside a reaction.");
         }
 
         /// <summary>

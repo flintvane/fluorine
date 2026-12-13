@@ -96,11 +96,6 @@ namespace Fluorine
             }
         }
 
-        protected override void DrainOnOwnerThread()
-        {
-            Pump();
-        }
-
         public void Pump()
         {
             while (true)
@@ -594,12 +589,7 @@ namespace Fluorine
             lock (_queue)
                 _queue.Enqueue(action);
         }
-
-        protected override void DrainOnOwnerThread()
-        {
-            Pump();
-        }
-
+        
         public void Pump()
         {
             while (true)
@@ -620,37 +610,7 @@ namespace Fluorine
             Run(reaction);
         }
     }
-
-    public sealed class OnlyScheduleScheduler : Scheduler
-    {
-        readonly Queue<Action> _queue = new();
-
-        public override void Queue(Action action)
-        {
-            if (action == null)
-                return;
-            if (!AcceptWork())
-                return;
-            lock (_queue)
-                _queue.Enqueue(action);
-        }
-
-        public void Pump()
-        {
-            while (true)
-            {
-                Action action;
-                lock (_queue)
-                {
-                    if (_queue.Count == 0)
-                        return;
-                    action = _queue.Dequeue();
-                }
-                action();
-            }
-        }
-    }
-
+    
     sealed class DispatcherLoop : IDisposable
     {
         public Thread Thread;

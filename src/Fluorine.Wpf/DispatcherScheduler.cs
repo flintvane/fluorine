@@ -74,7 +74,7 @@ namespace Fluorine
         /// scheduler.Shutdown();   // ends the dispatcher thread that CreateNew started
         /// </code>
         /// </example>
-        public static DispatcherScheduler CreateNew(string name)
+        public static DispatcherScheduler CreateNew(string name, ApartmentState? sta=null)
         {
             ValidateSchedulerName(name);
             var ready = new ManualResetEventSlim(false);
@@ -90,6 +90,8 @@ namespace Fluorine
                 Reactive.SafeInvoke(Dispatcher.Run);
                 scheduler.CompleteShutdown();
             }));
+            if (sta.HasValue)
+                thread.SetApartmentState(sta.Value);
             thread.Name = name;
             thread.Start();
             ready.Wait();
@@ -164,11 +166,6 @@ namespace Fluorine
                 _dispatcher.Queue(CompleteShutdown, DispatcherPriority.Send); // This is a problem.... Why would we wait until it finished?
                 WaitUntilFinished();
             }
-        }
-        
-        internal override void RequestShutdown()
-        {
-            Shutdown();
         }
     }
 }

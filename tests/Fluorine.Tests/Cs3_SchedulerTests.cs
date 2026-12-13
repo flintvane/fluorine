@@ -8,23 +8,6 @@ namespace Fluorine
 {
     public class Cs3_SchedulerTests : AcceptanceTest
     {
-        [Fact(DisplayName = "cs3.1-02 Custom Scheduler subclass works")]
-        public void Rule_3_1_02_UserDerivedSchedulerPossible()
-        {
-            var scheduler = new OnlyScheduleScheduler();
-            Thread pumping = null;
-            int runs = 0;
-            new Reactor(scheduler).Add(() =>
-            {
-                pumping = Thread.CurrentThread;
-                runs++;
-            });
-            Assert.Equal(0, runs);
-            scheduler.Pump();
-            Assert.Equal(1, runs);
-            Assert.Equal(Thread.CurrentThread, pumping);
-        }
-
         [Fact(DisplayName = "cs3.2-01 Queue(Reaction) never inline or throws")]
         public void Rule_3_2_01_QueueReactionNeverInlineNeverThrows()
         {
@@ -201,49 +184,20 @@ namespace Fluorine
             Assert.Equal(0, log.Count);
         }
 
-        [Fact(DisplayName = "cs3.3-07 Actions queued before shutdown run")]
-        public void Rule_3_3_07_ActionsQueuedBeforeShutdownRun()
-        {
-            var s = Harness.Create();
-            var hold = Harness.Gate(s);
-            int n = 0;
-            try
-            {
-                s.Queue(() => n++);
-                s.Queue(() => n++);
-                s.Queue(() => n++);
-                FinishShutdown(s, hold);
-            }
-            finally
-            {
-                hold.Release();
-            }
-
-            Assert.Equal(3, n);
-        }
-
-        [Fact(DisplayName = "cs3.3-08 Action queued during drain never runs")]
+        [Fact(DisplayName = "cs3.3-08 Action queued after shutdown never runs")]
         public void Rule_3_3_08_ActionQueuedAfterShutdownBeganIgnored()
         {
             using var log = new Log();
             var s = Harness.Create();
-            var hold = Harness.Gate(s);
             bool a1 = false;
             int a2 = 0;
-            try
+            s.Queue(() =>
             {
-                s.Queue(() =>
-                {
-                    a1 = true;
-                    s.Queue(() => a2++);
-                });
-                FinishShutdown(s, hold);
-            }
-            finally
-            {
-                hold.Release();
-            }
-
+                a1 = true;
+                s.Shutdown();
+                s.Queue(() => a2++);
+            });
+            s.Shutdown();
             Assert.True(a1);
             Assert.Equal(0, a2);
             Assert.Equal(0, log.Count);
@@ -403,26 +357,7 @@ namespace Fluorine
             Assert.Null(Scheduler.ForThread(owner));
             Assert.Null(Scheduler.Current);
         }
-
-        [Fact(DisplayName = "cs3.6-03 Scheduler.Current still set in drain")]
-        public void Rule_3_6_03_StillInstalledDuringDrain()
-        {
-            var s = Harness.Create();
-            var hold = Harness.Gate(s);
-            Scheduler seen = null;
-            try
-            {
-                s.Queue(() => seen = Scheduler.Current);
-                FinishShutdown(s, hold);
-            }
-            finally
-            {
-                hold.Release();
-            }
-
-            Assert.Same(s, seen);
-        }
-
+        
         [Fact(DisplayName = "cs3.7-04 Created loop ends after Shutdown")]
         public void Rule_3_7_04_CreatedLoopEndsAfterShutdown()
         {

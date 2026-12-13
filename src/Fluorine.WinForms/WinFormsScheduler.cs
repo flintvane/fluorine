@@ -41,7 +41,6 @@ namespace Fluorine
         [ThreadStatic] static int t_executing;
 
         private SynchronizationContext _context;
-        int _pending;
 
         WinFormsScheduler(SynchronizationContext context)
         {
@@ -93,11 +92,6 @@ namespace Fluorine
         protected override int ExecutingWorkDepth => t_executing;
 
         /// <summary>
-        /// How many work items have been posted to the message loop and have not finished yet.
-        /// </summary>
-        protected override int PendingWork => _pending;
-
-        /// <summary>
         /// Posts <paramref name="action"/> to the WinForms synchronisation context, without blocking and without running it inline.
         /// </summary>
         /// <remarks>Work that arrives after the shutdown began is dropped. An exception from the action goes to
@@ -105,106 +99,40 @@ namespace Fluorine
         /// <param name="action">The work to run on the UI thread. Null does nothing.</param>
         public override void Queue(Action action)
         {
-            if (action == null)
-                return;
+            if (action == null) return;
             lock (this)
-            {
                 if (HasStartedShutdown)
                     return;
-                _pending++;
-            }
-            try
-            {
-                _context.Post(_ => InvokeWork(action), null);
-            }
-            catch
-            {
-                NoteWorkFinished();
-                throw;
-            }
+            _context.Post(_ => Reactive.SafeInvoke(action), null);
         }
 
-        /// <summary>
-        /// Wakes the message loop so the shutdown can finish once the queued work is done.
-        /// </summary>
-        /// <remarks>When nothing is pending and the caller is another thread, it posts the message that completes the
-        /// shutdown to the UI thread.</remarks>
-        protected override void OnShutdownRequested()
+        public override void Shutdown()
         {
-            var postSentinel = false;
             lock (this)
             {
-                if (_pending == 0 && !IsOwnerThread)
-                    postSentinel = true;
+                if (_state >= StateShuttingDown) return;
+                _state = StateShuttingDown;
             }
 
-            if (!postSentinel)
-                return;
-            try
-            {
-                _context.Post(_ => CompleteShutdown(), null);
-            }
-            catch
-            {
+            if (IsOwnerThread)
                 CompleteShutdown();
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Runs the queued work on the UI thread when <see cref="Scheduler.Shutdown"/> is called there.
-        /// </summary>
-        /// <remarks>It processes window messages with <c>Application.DoEvents</c> until nothing but the current work item
-        /// is pending, so the call returns after the work that was queued before the shutdown has run.</remarks>
-        protected override void DrainOnOwnerThread()
-        {
-            while (true)
+            else
             {
-                int pending;
-                lock (this)
-                    pending = _pending;
-                if (pending <= t_executing)
-                    return;
-                Application.DoEvents();
+                _context.Post(d => CompleteShutdown(), null); // This is a problem.... Why would we wait until it finished?
+                WaitUntilFinished();
             }
         }
 
-        /// <summary>
-        /// Ends the message loop when this scheduler created it, and leaves it running when the scheduler attached to it.
-        /// </summary>
-        /// <remarks>See semantics-cs.md 3.7.</remarks>
-        protected override void OnShutdownFinished()
+        protected override void CompleteShutdown()
         {
             if (IsOwnerThread)
                 ctx?.ExitThread();
-        }
-
-        void InvokeWork(Action action)
-        {
-            t_executing++;
-            Reactive.SafeInvoke(action);
-            t_executing--;
-            NoteWorkFinished();
-        }
-
-        void NoteWorkFinished()
-        {
-            var complete = false;
-            lock (this)
-            {
-                if (_pending > 0)
-                    _pending--;
-                if (HasStartedShutdown && !IsFinished && _pending <= 0 && t_executing == 0)
-                    complete = true;
-            }
-
-            if (complete)
-                CompleteShutdown();
+            base.CompleteShutdown();
         }
 
         // Private method to set up a WinForms synchronisation context
         private ApplicationContext ctx;
-        private WinFormsScheduler(): base(true)
+        private WinFormsScheduler() : base(true)
         {
             ctx = new ApplicationContext();
         }
@@ -243,21 +171,88 @@ namespace Fluorine
         /// </example>
         public static WinFormsScheduler CreateNew(string name)
         {
-            return StartOwnedThread(name,
-                ApartmentState.STA,
-                () => new WinFormsScheduler(),
-                (s, a) =>
+            ValidateSchedulerName(name);
+
+            Exception error = null;
+            WinFormsScheduler created = null;
+            var ready = new ManualResetEventSlim(false);
+            var thread = new Thread(() =>
+            {
+                WinFormsScheduler scheduler = null;
+                try
                 {
-                    var dispatcher = new Control();
-                    _ = dispatcher.Handle;
-                    s._context = SynchronizationContext.Current;
-                    dispatcher.BeginInvoke(()=>
+                    try
                     {
-                        a?.Invoke();
-                        dispatcher.Dispose();
-                    });
-                },
-                (s) => Application.Run(s.ctx));
+                        scheduler = new WinFormsScheduler();
+                        scheduler.BindWithoutPublishing();
+                        var dispatcher = new Control();
+                        _ = dispatcher.Handle;
+                        scheduler._context = SynchronizationContext.Current;
+                        dispatcher.BeginInvoke(() =>
+                        {
+                            ready.Set();
+                            dispatcher.Dispose();
+                        });
+                        scheduler.Publish();
+                        created = scheduler;
+                    }
+                    catch (Exception ex)
+                    {
+                        error = ex;
+                        try
+                        {
+                            WinFormsScheduler tempQualifier = scheduler;
+                            if (tempQualifier != null)
+                            {
+                                tempQualifier.CompleteShutdown();
+                            }
+                        }
+                        catch (Exception nested)
+                        {
+                            error = new AggregateException(ex, nested);
+                        }
+
+                        ready.Set();
+                        return;
+                    }
+
+                    try
+                    {
+                       Application.Run(scheduler.ctx);
+                    }
+                    catch (Exception ex)
+                    {
+                        Reactive.OnUnhandledException(ex);
+                        try
+                        {
+                            if (!scheduler.IsFinished)
+                                scheduler.CompleteShutdown();
+                        }
+                        catch (Exception e2)
+                        {
+                            Reactive.OnUnhandledException(e2);
+                        }
+
+                        if (!ready.IsSet)
+                        {
+                            error = ex;
+                            ready.Set();
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    error = ex;
+                    ready.Set();
+                }
+            });
+            thread.IsBackground = true;
+            thread.Name = name;
+            // Only the Windows UI schedulers ask for an apartment (STA); other threads keep the default.
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            ready.Wait();
+            return error != null ? throw error : created;
         }
 
         public static WinFormsScheduler CreateNew(string name, Action a)
@@ -266,6 +261,5 @@ namespace Fluorine
             r.Run(a);
             return r;
         }
-        
     }
 }

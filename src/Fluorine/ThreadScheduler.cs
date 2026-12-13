@@ -36,12 +36,33 @@ namespace Fluorine
         /// <exception cref="ReactiveException"><paramref name="name"/> is null or empty. No thread is created.</exception>
         public static ThreadScheduler CreateNew(string name)
         {
-            return StartOwnedThread(
-                name,
-                null,
-                () => new ThreadScheduler(false),
-                (scheduler, action) => scheduler.Queue(action),
-                scheduler => scheduler.RunLoop());
+            ValidateSchedulerName(name);
+
+            Exception error = null;
+            ThreadScheduler created = null;
+            var ready = new ManualResetEventSlim(false);
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    created = new ThreadScheduler(false);
+                    created.BindWithoutPublishing();
+                    created.Publish();
+                    ready.Set();
+                    created.RunLoop();
+                }
+                catch (Exception ex)
+                {
+                    error = ex;
+                    created?.CompleteShutdown();
+                    ready.Set();
+                }
+            });
+            thread.IsBackground = true;
+            thread.Name = name;
+            thread.Start();
+            ready.Wait();
+            return error != null ? throw error : created;
         }
 
         /// <summary>
@@ -57,7 +78,7 @@ namespace Fluorine
             r.Run(a);
             return r;
         }
-        
+
         /// <inheritdoc/>
         public override void Queue(Action action)
         {
@@ -72,34 +93,31 @@ namespace Fluorine
             }
         }
 
-        /// <inheritdoc/>
-        protected override void OnShutdownRequested()
+        public override void Shutdown()
         {
             lock (this)
-                Monitor.PulseAll(this);
-        }
-
-        /// <inheritdoc/>
-        protected override void DrainOnOwnerThread()
-        {
-            while (true)
             {
-                Action work;
-                lock (this)
-                {
-                    if (_queue.Count == 0)
-                        return;
-                    work = _queue.Dequeue();
-                }
-                Reactive.SafeInvoke(work);
+                if (_state >= StateShuttingDown) return;
+                _state = StateShuttingDown;
             }
+
+            if (!IsOwnerThread)
+                lock (this)
+                    Monitor.PulseAll(this);
         }
 
         void RunLoop()
         {
-            while (RunNext())
+            try
             {
+                while (RunNext())
+                    ;
             }
+            catch (Exception ex)
+            {
+                Reactive.OnUnhandledException(ex);
+            }
+
             CompleteShutdown();
         }
 
@@ -119,6 +137,7 @@ namespace Fluorine
                     return false;
                 work = _queue.Dequeue();
             }
+
             Reactive.SafeInvoke(work);
             return true;
         }
