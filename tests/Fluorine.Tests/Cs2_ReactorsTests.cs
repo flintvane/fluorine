@@ -659,15 +659,24 @@ namespace Fluorine
         {
             using var host = new ThreadHost();
             var rec = false;
-            var paused = true;
+            ManualResetEventSlim latch1=new ManualResetEventSlim(false);
+            ManualResetEventSlim latch2=new ManualResetEventSlim(false);
             host.NewReactor().Add(() =>
             {
                 rec = Reaction.IsRecording;
-                Reaction.Pause(() => paused = Reaction.IsRecording);
+                latch1.Wait();
+                Reaction.Pause(() =>
+                {
+                    rec = Reaction.IsRecording;
+                    latch2.Wait();
+                });
+                rec = Reaction.IsRecording;
             });
             WaitUntil.True(() => rec, "recorded");
-            Assert.False(paused);
-            Assert.False(Reaction.IsRecording);
+            latch1.Set();
+            WaitUntil.True(()=> !rec,"paused");
+            latch2.Set();
+            WaitUntil.True(()=> rec,"recording again");
         }
 
         [Fact(DisplayName = "cs2.23-01 Unbalanced pause resets at next run")]
