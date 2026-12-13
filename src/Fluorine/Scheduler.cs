@@ -174,7 +174,9 @@ namespace Fluorine
         /// <exception cref="ReactiveException">Called from inside a reaction, paused or not.</exception>
         public virtual void Shutdown()
         {
-            if (RequestShutdown())
+            if (!IsOwnerThread)
+                Queue(Shutdown);
+            else if (RequestShutdown())
                 CompleteShutdown();
         }
 
