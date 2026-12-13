@@ -272,11 +272,11 @@ namespace Fluorine
                 Assert.True(forms.Thread.IsAlive, "WinForms thread ended; Current cannot be read on a live thread");
                 Scheduler seen = null;
                 var done = new ManualResetEvent(false);
-                forms.Form.BeginInvoke(new Action(() =>
+                forms.Form.BeginInvoke(() =>
                 {
                     seen = Scheduler.Current;
                     done.Set();
-                }));
+                });
                 Harness.Wait(done, "winforms Current");
                 Assert.Null(seen);
             }
@@ -318,7 +318,7 @@ namespace Fluorine
             Exception error = null;
             Scheduler forThread = null;
             var done = new ManualResetEvent(false);
-            forms.Form.BeginInvoke(new Action(() =>
+            forms.Form.BeginInvoke(() =>
             {
                 try
                 {
@@ -334,7 +334,7 @@ namespace Fluorine
 
                 forThread = Scheduler.ForThread(Thread.CurrentThread);
                 done.Set();
-            }));
+            });
             Harness.Wait(done, "second attach");
             Assert.IsType<ReactiveException>(error);
             Assert.Equal(0, log.Count);
@@ -375,13 +375,13 @@ namespace Fluorine
             DispatcherScheduler second = null;
             Scheduler current = null;
             Scheduler forThread = null;
-            loop.Dispatcher.Invoke(new Action(() =>
+            loop.Dispatcher.Invoke(() =>
             {
                 first = DispatcherScheduler.AttachToCurrent();
                 second = DispatcherScheduler.AttachToCurrent();
                 current = Scheduler.Current;
                 forThread = Scheduler.ForThread(Thread.CurrentThread);
-            }));
+            });
             Assert.Same(loop.Scheduler, first);
             Assert.Same(first, second);
             Assert.Same(first, current);
@@ -790,11 +790,11 @@ namespace Fluorine
             forms.Scheduler.Shutdown();
             bool ran = false;
             var done = new ManualResetEvent(false);
-            forms.Form.BeginInvoke(new Action(() =>
+            forms.Form.BeginInvoke(() =>
             {
                 ran = true;
                 done.Set();
-            }));
+            });
             Harness.Wait(done, "message after shutdown");
             Assert.True(ran);
             Assert.True(forms.Thread.IsAlive, "Application.Run ended");
@@ -1081,7 +1081,7 @@ namespace Fluorine
             using var forms = WinFormsLoop.Start();
             Exception error = null;
             var done = new ManualResetEvent(false);
-            forms.Form.BeginInvoke(new Action(() =>
+            forms.Form.BeginInvoke(() =>
             {
                 try
                 {
@@ -1093,7 +1093,7 @@ namespace Fluorine
                 }
 
                 done.Set();
-            }));
+            });
             Harness.Wait(done, "second scheduler type");
             Assert.IsType<ReactiveException>(error);
         }

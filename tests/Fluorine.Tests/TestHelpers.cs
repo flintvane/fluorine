@@ -90,7 +90,7 @@ namespace Fluorine
         {
             lock (this)
             {
-                if (HasStartedShutdown)
+                if (IsFinishing)
                     return;
                 _queue.Enqueue(action);
             }
@@ -198,7 +198,7 @@ namespace Fluorine
         {
             try
             {
-                if (Scheduler is { HasStartedShutdown: false })
+                if (Scheduler is { IsFinishing: false })
                     Scheduler.Shutdown();
             }
             catch
@@ -583,7 +583,7 @@ namespace Fluorine
         {
             if (action == null)
                 return;
-            if (HasStartedShutdown)
+            if (IsFinishing)
                 return;
             Interlocked.Increment(ref _scheduleCalls);
             lock (_queue)
@@ -997,8 +997,8 @@ namespace Fluorine
         {
             var left = (string[])actual.Clone();
             var right = (string[])expected.Clone();
-            Array.Sort(left);
-            Array.Sort(right);
+            Array.Sort(left, StringComparer.Ordinal);
+            Array.Sort(right, StringComparer.Ordinal);
             Assert.Equal(right, left);
         }
 

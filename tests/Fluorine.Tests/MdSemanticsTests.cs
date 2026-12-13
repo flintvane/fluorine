@@ -236,7 +236,7 @@ namespace Fluorine
                 var bomb = Bomb;
                 if (bomb != null)
                     throw bomb;
-                if (action == null || HasStartedShutdown)
+                if (action == null || IsFinishing)
                     return;
                 lock (_queue)
                     _queue.Enqueue(action);

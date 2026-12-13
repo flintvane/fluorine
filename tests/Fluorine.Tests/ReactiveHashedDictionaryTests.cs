@@ -118,7 +118,7 @@ namespace Fluorine
             var before = map.Entries;
             map.Clear();
             Assert.Equal(0, map.Count);
-            Assert.Equal(["Removed:a=1", "Removed:b=2"], Names(map.Entries.Diff(before)).OrderBy(x => x).ToArray());
+            Assert.Equal(["Removed:a=1", "Removed:b=2"], Names(map.Entries.Diff(before)).OrderBy(x => x, StringComparer.Ordinal).ToArray());
             var empty = map.Entries;
             map.Clear();
             Assert.Same(empty, map.Entries);
@@ -559,12 +559,12 @@ namespace Fluorine
 
                 ready.Value = true;
                 scheduler.Pump();
-                Assert.Equal(["Added:a=2"], applied.OrderBy(x => x).ToArray());
+                Assert.Equal(["Added:a=2"], applied.OrderBy(x => x, StringComparer.Ordinal).ToArray());
 
                 map.SetValue("a", 4);
                 map.Remove("a");
                 scheduler.Pump();
-                Assert.Equal(["Added:a=2", "Removed:a=2"], applied.OrderBy(x => x).ToArray());
+                Assert.Equal(["Added:a=2", "Removed:a=2"], applied.OrderBy(x => x, StringComparer.Ordinal).ToArray());
             }
             finally
             {
@@ -1523,7 +1523,8 @@ namespace Fluorine
                     expected.Add("Added:" + pair.Key + "=" + pair.Value);
             }
 
-            Assert.Equal([.. expected.OrderBy(x => x)], Names(changes).OrderBy(x => x).ToArray());
+            Assert.Equal([.. expected.OrderBy(x => x, StringComparer.Ordinal)], 
+                Names(changes).OrderBy(x => x, StringComparer.Ordinal).ToArray());
         }
 
         static void AssertSame(Dictionary<int, int> expected, ReactiveHashedDictionary<int, int> actual)

@@ -45,7 +45,6 @@ namespace Fluorine
     {
         readonly Dispatcher _dispatcher;
         readonly bool _ownsDispatcher;
-        DispatcherFrame _drainFrame;
 
         internal DispatcherScheduler(Dispatcher dispatcher, bool ownsDispatcher, bool announceImmediately)
             : base(announceImmediately)
@@ -141,7 +140,7 @@ namespace Fluorine
         public override void Queue(Action action)
         {
             if (action == null) return;
-            if (HasStartedShutdown)
+            if (IsFinishing)
                 return;
             _dispatcher.BeginInvoke(DispatcherPriority.Normal, 
                 () => RunWhenNotShuttingDown(action));

@@ -172,7 +172,7 @@ namespace Fluorine
         {
             if (_disposed != 0)
                 return null;
-            if (_scheduler != null && _scheduler.HasStartedShutdown)
+            if (_scheduler != null && _scheduler.IsFinishing)
                 return null;
 
             var reaction = new Reaction(this, name, lambda ?? (() => { }));

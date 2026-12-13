@@ -75,7 +75,7 @@ sealed class WinFormsLoop : IDisposable
         try
         {
             if (Form != null && Form.IsHandleCreated)
-                Form.BeginInvoke(new Action(Application.ExitThread));
+                Form.BeginInvoke(Application.ExitThread);
         }
         catch (Exception)
         {

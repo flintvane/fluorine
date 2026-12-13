@@ -86,7 +86,7 @@ namespace Fluorine
                 return;
             lock (this)
             {
-                if (HasStartedShutdown)
+                if (IsFinishing)
                     return;
                 _queue.Enqueue(action);
                 Monitor.Pulse(this);
@@ -125,9 +125,9 @@ namespace Fluorine
             Action work;
             lock (this)
             {
-                while (_queue.Count == 0 && !HasStartedShutdown)
+                while (_queue.Count == 0 && !IsFinishing)
                     Monitor.Wait(this);
-                if (_queue.Count == 0 || HasStartedShutdown)
+                if (_queue.Count == 0 || IsFinishing)
                     return false;
                 work = _queue.Dequeue();
             }

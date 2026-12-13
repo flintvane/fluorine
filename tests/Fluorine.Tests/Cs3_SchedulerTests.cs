@@ -424,11 +424,11 @@ namespace Fluorine
 
                 bool formsRan = false;
                 var formsDone = new ManualResetEvent(false);
-                forms.Form.BeginInvoke(new Action(() =>
+                forms.Form.BeginInvoke(() =>
                 {
                     formsRan = true;
                     formsDone.Set();
-                }));
+                });
 
                 Harness.Wait(dispatcherDone, "dispatcher message after shutdown");
                 Harness.Wait(formsDone, "winforms message after shutdown");

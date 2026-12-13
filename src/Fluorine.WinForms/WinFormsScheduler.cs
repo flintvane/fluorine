@@ -96,7 +96,7 @@ namespace Fluorine
         {
             if (action == null) return;
             lock (this)
-                if (HasStartedShutdown)
+                if (IsFinishing)
                     return;
             syncContext.Post(_ => RunWhenNotShuttingDown(action), null);
         }
@@ -123,18 +123,13 @@ namespace Fluorine
         /// for that loop. It behaves as <c>DispatcherScheduler.CreateNew</c>, with a message loop in place of the dispatcher.
         /// </summary>
         /// <remarks>
-        /// <para>The thread is a single-threaded apartment thread, as WinForms requires. <paramref name="initial"/> is the
-        /// first message the new scheduler runs; nothing runs before it, including work from
-        /// <see cref="Reactive.Shutdown"/>. The method returns once that message has finished, and the loop keeps
+        /// <para>The thread is a single-threaded apartment thread, as WinForms requires.
+        /// The method returns once that message has finished, and the loop keeps
         /// running. If the action throws, the exception goes to <see cref="Reactive.UnhandledException"/> and the
         /// scheduler is still returned. When the thread or its scheduler cannot be brought up, the platform
         /// exception reaches the caller unchanged and unlogged, and no scheduler remains for that thread.</para>
-        /// <para>Create forms and reactors for this thread inside <paramref name="initial"/> or in work queued afterwards,
-        /// because controls have to be made on the thread that runs their loop. When the shutdown has finished, the
-        /// scheduler ends the message loop it created (semantics-cs.md 3.7). See semantics-cs.md 5.2 and 6.1.</para>
         /// </remarks>
         /// <param name="name">The thread name, shown in logs and debuggers. It must not be null or empty.</param>
-        /// <param name="initial">Optional first action, run on the new thread with <see cref="Scheduler.Current"/> already set.</param>
         /// <returns>The running scheduler.</returns>
         /// <exception cref="ReactiveException"><paramref name="name"/> is null or empty. No thread is created.</exception>
         /// <example>

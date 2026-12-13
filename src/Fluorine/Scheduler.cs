@@ -15,7 +15,7 @@ namespace Fluorine
     /// the application.</para>
     /// <para>To write your own, derive from this class, construct it on the thread it owns, and implement
     /// <see cref="Queue(System.Action)"/>. Take part in shutdown through <see cref="RequestShutdown"/>,
-    /// <see cref="HasStartedShutdown"/> and <see cref="CompleteShutdown"/>. <see cref="ThreadScheduler"/> is a compact example.
+    /// <see cref="IsFinishing"/> and <see cref="CompleteShutdown"/>. <see cref="ThreadScheduler"/> is a compact example.
     /// See semantics-cs.md 3.1–3.16.</para>
     /// </remarks>
     /// <example>
@@ -45,10 +45,16 @@ namespace Fluorine
         const int MinWeakPrune = 32;
 
 
-        // Set once a shutdown has been requested. From then on queued work is eaten and nothing new is accepted.
-        // The scheduler is finished once _finished is set.
         volatile bool _finishing;
+
+        /// <summary>
+        /// True once a shutdown has been requested. Derived schedulers use it to drop work from then on.
+        /// </summary>
+        protected internal bool IsFinishing => _finishing;
+
         readonly protected ManualResetEventSlim _finished = new(false);
+        internal bool IsFinished => _finished.IsSet;
+
         Thread _ownerThread;
 
         /// <summary>
@@ -96,22 +102,10 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// The thread this scheduler is installed on, for derived schedulers.
-        /// </summary>
-        protected Thread OwnerThread => _ownerThread;
-
-        /// <summary>
         /// True when the calling thread is the thread this scheduler is installed on. Derived schedulers use it to
         /// decide between running work directly during shutdown and posting it to the loop.
         /// </summary>
         protected bool IsOwnerThread => _ownerThread != null && Thread.CurrentThread == _ownerThread;
-
-        /// <summary>
-        /// True once a shutdown has been requested. Derived schedulers use it to drop work from then on.
-        /// </summary>
-        protected internal bool HasStartedShutdown => _finishing;
-
-        internal bool IsFinished => _finished.IsSet;
 
         /// <summary>
         /// Marks the shutdown as requested. Derived schedulers call it first in <see cref="Shutdown"/>.
@@ -141,13 +135,13 @@ namespace Fluorine
         /// scheduler runs a nested message pump.</exception>
         protected void Run(Reaction reaction)
         {
-            if (!HasStartedShutdown)
+            if (!IsFinishing)
                 reaction.Run();
         }
 
         protected void RunWhenNotShuttingDown(Action action)
         {
-            if (!HasStartedShutdown)
+            if (!IsFinishing)
                 Reactive.SafeInvoke(action);
         }
 
@@ -161,9 +155,8 @@ namespace Fluorine
         /// <param name="reaction">The reaction to run.</param>
         public void Queue(Reaction reaction)
         {
-            if (reaction == null)
-                return;
-            Queue(() => Run(reaction));
+            if (reaction != null)
+                Queue(() => Run(reaction));
         }
 
         /// <summary>
@@ -181,10 +174,8 @@ namespace Fluorine
         /// <exception cref="ReactiveException">Called from inside a reaction, paused or not.</exception>
         public virtual void Shutdown()
         {
-            // Just immediately finish
-            // Inheritors very likely need to provide their own functionality
-            RequestShutdown();
-            CompleteShutdown();
+            if (RequestShutdown())
+                CompleteShutdown();
         }
 
         internal static Scheduler[] SnapshotAll()
@@ -244,14 +235,14 @@ namespace Fluorine
         /// </summary>
         /// <remarks>
         /// Never run the action inline, and never block. <see cref="Queue(Fluorine.Reaction)"/> and
-        /// <see cref="Queue(Reaction)"/> hand all their work to this method. Check <see cref="HasStartedShutdown"/> to drop
+        /// <see cref="Queue(Reaction)"/> hand all their work to this method. Check <see cref="IsFinishing"/> to drop
         /// work that arrives after the shutdown began. See semantics-cs.md 3.2–3.4.
         /// </remarks>
         /// <param name="action">The work to execute on the scheduler's thread.</param>
         public abstract void Queue(Action action);
 
         bool _completing;
-        
+
         /// <summary>
         /// Marks the shutdown as finished: disposes the reactors of this scheduler that are still alive, removes the scheduler from its
         /// thread and releases every waiting <see cref="Shutdown"/>.

@@ -331,12 +331,12 @@ namespace Fluorine
 
                 ready.Value = true;
                 scheduler.Pump();
-                Assert.Equal(["Added:2"], applied.OrderBy(x => x).ToArray());
+                Assert.Equal(["Added:2"], applied.OrderBy(x => x, StringComparer.Ordinal).ToArray());
 
                 set.Add(3);
                 set.Remove(2);
                 scheduler.Pump();
-                Assert.Equal(["Added:2", "Added:3", "Removed:2"], applied.OrderBy(x => x).ToArray());
+                Assert.Equal(["Added:2", "Added:3", "Removed:2"], applied.OrderBy(x => x, StringComparer.Ordinal).ToArray());
             }
             finally
             {
