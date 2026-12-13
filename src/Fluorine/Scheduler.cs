@@ -180,6 +180,10 @@ namespace Fluorine
 
         internal virtual void WaitUntilFinished()
         {
+            // If we are the owner thread then every shutdown has already process the shutdown request and we are either outside
+            // the message handling, in which case the shut down was done, or we are inside the message handling and this is 
+            // the last executing message. So if we are the owner thread we are done in any case
+            if (IsOwnerThread) return;
             _finished.Wait();
         }
 
@@ -241,6 +245,8 @@ namespace Fluorine
                 return _state < StateShuttingDown;
         }
 
+        private readonly CancellationTokenSource shuttingDown = new CancellationTokenSource();
+
         /// <summary>
         /// Marks the shutdown as finished: disposes the reactors of this scheduler that are still alive, removes the scheduler from its
         /// thread and releases every waiting <see cref="Shutdown"/>.
@@ -255,6 +261,7 @@ namespace Fluorine
                     _state = StateFinished;
                 }
 
+                shuttingDown.Cancel();
                 DisposeAllReactors();
                 Uninstall();
                 _finished.Set();
@@ -357,11 +364,19 @@ namespace Fluorine
         }
 
         /// <summary>
-        /// Invokes the provided action on the scheduler and waits for it to finish.
+        /// Invokes the provided action on the scheduler and waits for it to finish. If this is that scheduler executes it inline
         /// </summary>
         /// <param name="action">Action to be performed</param>
         /// <exception cref="Exception">Any exception occuring on the other thread is retrieved and reposted to this caller</exception>
         public void Run(Action action)
+        {
+            if (this == Current)
+                action?.Invoke();
+            else
+                RunElsewhere(action);
+        }
+
+        private void RunElsewhere(Action action)
         {
             Exception error = null;
             // We wrap it ourselves so we can pass an exception back to the called if it were to occur
@@ -383,11 +398,22 @@ namespace Fluorine
                         ready.Set();
                     }
                 });
-                ready.Wait();
+                WaitOrDie(ready);
             }
 
             if (error != null)
                 throw error;
+        }
+
+        private void WaitOrDie(ManualResetEventSlim ready)
+        {
+            while (true)
+            {
+                ready.Wait(TimeSpan.FromSeconds(1));
+                if (ready.IsSet) return;
+                if (HasStartedShutdown)
+                    throw new ReactiveException("Shutting down scheduler");
+            }
         }
 
         /// <summary>
@@ -395,32 +421,32 @@ namespace Fluorine
         /// </summary>
         /// <param name="action">Function to be called</param>
         /// <exception cref="Exception">Any exception occuring on the other thread is retrieved and reposted to this caller</exception>
-        public T Run<T>(Func<T> action)
-        {
-            Exception error = null;
-            T result = default;
-            // We wrap it ourselves so we can pass an exception back to the called if it were to occur
-            if (action != null)
-            {
-                var ready = new ManualResetEventSlim(false);
-                Queue(() =>
-                {
-                    try
-                    {
-                        result = action.Invoke();
-                    }
-                    catch (Exception ex)
-                    {
-                        error = ex;
-                    }
-                    finally
-                    {
-                        ready.Set();
-                    }
-                });
-                ready.Wait();
-            }
+        public T Run<T>(Func<T>? action)
+            => action == null ? default(T) : Current == this ? action() : RunElsewhere(action);
 
+        private T RunElsewhere<T>(Func<T> action)
+        {
+            // We wrap it ourselves so we can pass an exception back to the called if it were to occur
+            T result = default;
+            Exception error = null;
+
+            var ready = new ManualResetEventSlim(false);
+            Queue(() =>
+            {
+                try
+                {
+                    result = action.Invoke();
+                }
+                catch (Exception ex)
+                {
+                    error = ex;
+                }
+                finally
+                {
+                    ready.Set();
+                }
+            });
+            WaitOrDie(ready);
             return error != null ? throw error : result;
         }
     }

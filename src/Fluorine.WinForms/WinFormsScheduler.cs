@@ -38,14 +38,15 @@ namespace Fluorine
     /// </example>
     public sealed class WinFormsScheduler : Scheduler
     {
-        [ThreadStatic] static int t_executing;
+        private SynchronizationContext syncContext;
 
-        private SynchronizationContext _context;
-
-        WinFormsScheduler(SynchronizationContext context)
-        {
-            _context = context;
-        }
+        WinFormsScheduler(SynchronizationContext syncContext) 
+            => this.syncContext = syncContext;
+        
+        // Private method to set up a WinForms synchronisation context
+        private ApplicationContext appContext;
+        private WinFormsScheduler() : base(true) 
+            => appContext = new ApplicationContext();
 
         /// <summary>
         /// Attaches a scheduler to the WinForms synchronisation context of the calling thread. Call it on the UI thread
@@ -97,7 +98,7 @@ namespace Fluorine
             lock (this)
                 if (HasStartedShutdown)
                     return;
-            _context.Post(_ => RunWhenNotShuttingDown(action), null);
+            syncContext.Post(_ => RunWhenNotShuttingDown(action), null);
         }
 
         public override void Shutdown()
@@ -111,21 +112,14 @@ namespace Fluorine
             if (IsOwnerThread)
                 CompleteShutdown();
             else
-                _context.Post(d => CompleteShutdown(), null);
+                syncContext.Post(d => CompleteShutdown(), null);
         }
 
         protected override void CompleteShutdown()
         {
             if (IsOwnerThread)
-                ctx?.ExitThread();
+                appContext?.ExitThread();
             base.CompleteShutdown();
-        }
-
-        // Private method to set up a WinForms synchronisation context
-        private ApplicationContext ctx;
-        private WinFormsScheduler() : base(true)
-        {
-            ctx = new ApplicationContext();
         }
 
         /// <summary>
@@ -178,7 +172,7 @@ namespace Fluorine
                         scheduler.BindWithoutPublishing();
                         var dispatcher = new Control();
                         _ = dispatcher.Handle;
-                        scheduler._context = SynchronizationContext.Current;
+                        scheduler.syncContext = SynchronizationContext.Current;
                         dispatcher.BeginInvoke(() =>
                         {
                             ready.Set();
@@ -209,7 +203,7 @@ namespace Fluorine
 
                     try
                     {
-                       Application.Run(scheduler.ctx);
+                       Application.Run(scheduler.appContext);
                     }
                     catch (Exception ex)
                     {
