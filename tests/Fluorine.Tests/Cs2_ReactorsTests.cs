@@ -654,29 +654,23 @@ namespace Fluorine
             Assert.Equal(0, log.Count);
         }
 
-        [Fact(DisplayName = "cs2.22-01 IsRecording true only in unpaused run")]
+        [Fact(DisplayName = "cs2.22-01 cs2.22-02 IsRecording only when unpaused")]
         public void Rule_2_22_RecordingTrueOnlyWhenUnpausedReaction()
         {
             using var host = new ThreadHost();
-            var rec = false;
-            ManualResetEventSlim latch1=new ManualResetEventSlim(false);
-            ManualResetEventSlim latch2=new ManualResetEventSlim(false);
+            bool before = false, paused = true, after = false;
+            var done = new ManualResetEventSlim(false);
             host.NewReactor().Add(() =>
             {
-                rec = Reaction.IsRecording;
-                latch1.Wait();
-                Reaction.Pause(() =>
-                {
-                    rec = Reaction.IsRecording;
-                    latch2.Wait();
-                });
-                rec = Reaction.IsRecording;
+                before = Reaction.IsRecording;
+                Reaction.Pause(() => paused = Reaction.IsRecording);
+                after = Reaction.IsRecording;
+                done.Set();
             });
-            WaitUntil.True(() => rec, "recorded");
-            latch1.Set();
-            WaitUntil.True(()=> !rec,"paused");
-            latch2.Set();
-            WaitUntil.True(()=> rec,"recording again");
+            done.Wait();
+            Assert.True(before);
+            Assert.False(paused);
+            Assert.True(after);
         }
 
         [Fact(DisplayName = "cs2.23-01 Unbalanced pause resets at next run")]
