@@ -133,7 +133,7 @@ namespace Fluorine
             {
                 while (_queue.Count == 0 && !HasStartedShutdown)
                     Monitor.Wait(this);
-                if (_queue.Count == 0)
+                if (_queue.Count == 0 || HasStartedShutdown)
                     return false;
                 work = _queue.Dequeue();
             }
