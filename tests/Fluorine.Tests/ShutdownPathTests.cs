@@ -194,12 +194,8 @@ namespace Fluorine
 
             Assert.Null(error);
             Assert.True(rest);
-            // Created loop: finishes when the running item returns, so S is still installed (cs3.6, s11.16).
-            // Attached loop: finishes at once, so S is already removed inside the reaction (cs3.8).
-            if (x.OwnsLoop)
-                Assert.Same(x.S, currentAfter);
-            else
-                Assert.Null(currentAfter);
+            // The shutdown finishes only when the running reaction returns, created or attached loop, so S is still installed inside it (cs3.6, s11.16).
+            Assert.Same(x.S, currentAfter);
             x.LoopBarrier();
             Assert.False(queuedBefore);
             Assert.False(queuedAfter);
