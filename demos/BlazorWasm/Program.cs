@@ -6,5 +6,6 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.Services.AddFluorine();          // one PuddleScheduler
 builder.Services.AddScoped<Person>();    // gets the scheduler by injection
+builder.Services.AddScoped<Tags>();
 
 await builder.Build().RunAsync();
