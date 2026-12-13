@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 
 namespace Fluorine
@@ -388,8 +389,8 @@ namespace Fluorine
                 WaitOrDie(ready);
             }
 
-            if (error != null)
-                throw error;
+            if (error!=null)
+                ExceptionDispatchInfo.Capture(error).Throw();
         }
 
         // Waits until the queued item has run, or until the shutdown has finished. CompleteShutdown always runs after the
@@ -444,7 +445,9 @@ namespace Fluorine
                 }
             });
             WaitOrDie(ready);
-            return error != null ? throw error : result;
+            if (error!=null)
+                ExceptionDispatchInfo.Capture(error).Throw();
+            return result;
         }
     }
 }
