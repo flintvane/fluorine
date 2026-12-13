@@ -24,7 +24,6 @@ namespace Fluorine
     /// </example>
     public sealed class Reaction : IDisposable
     {
-        [ThreadStatic] static Reaction _tCurrent;
         /// <summary>
         /// The reaction running on the calling thread, paused or not, or null when none runs.
         /// </summary>
@@ -32,9 +31,8 @@ namespace Fluorine
         /// Reads are attributed to this reaction while <see cref="IsRecording"/> is true. Code that should
         /// behave differently inside a reaction can test it for null. See semantics-cs.md 2.18.
         /// </remarks>
-        public static Reaction Current => _tCurrent;
+        public static Reaction Current => Scheduler.Current?.CurrentReaction;
 
-        [ThreadStatic] static int _tPause;
         /// <summary>
         /// True when a read on the calling thread is recorded now: a reaction runs on this thread and is not paused.
         /// </summary>
@@ -43,7 +41,14 @@ namespace Fluorine
         /// <see cref="Pause()"/>). <see cref="Register.RecordRead"/> does nothing while it is false.
         /// See semantics-cs.md 2.22.
         /// </remarks>
-        public static bool IsRecording => _tCurrent != null && _tPause == 0;
+        public static bool IsRecording
+        {
+            get
+            {
+                var scheduler = Scheduler.Current;
+                return scheduler != null && scheduler.CurrentReaction != null && scheduler.PauseCount == 0;
+            }
+        }
 
         readonly Reactor _reactor;
         readonly Dictionary<Register, int> _deps = new();
@@ -85,9 +90,10 @@ namespace Fluorine
         /// </remarks>
         public static void PauseRecording()
         {
-            if (_tCurrent == null)
+            var scheduler = Scheduler.Current;
+            if (scheduler?.CurrentReaction == null)
                 return;
-            _tPause++;
+            scheduler.PauseCount++;
         }
 
         /// <summary>
@@ -97,11 +103,12 @@ namespace Fluorine
         /// <exception cref="ReactiveException">The running reaction has a pause count of zero. The count stays at zero.</exception>
         public static void ContinueRecording()
         {
-            if (_tCurrent == null)
+            var scheduler = Scheduler.Current;
+            if (scheduler?.CurrentReaction == null)
                 return;
-            if (_tPause <= 0)
+            if (scheduler.PauseCount <= 0)
                 throw new ReactiveException("ContinueRecording called with a pause count of zero.");
-            _tPause--;
+            scheduler.PauseCount--;
         }
 
         /// <summary>
@@ -230,8 +237,14 @@ namespace Fluorine
             Interlocked.Exchange(ref _queued, 0);
             Interlocked.Increment(ref _executionCount);
             var lambda = Volatile.Read(ref _lambda);
-            _tPause = 0;
-            _tCurrent = this;
+            // The scheduler that runs this reaction is Scheduler.Current here: reactions run on their
+            // scheduler's own thread, through Scheduler.Run(Reaction).
+            var scheduler = Scheduler.Current;
+            if (scheduler != null)
+            {
+                scheduler.PauseCount = 0;
+                scheduler.CurrentReaction = this;
+            }
             try
             {
                 lambda?.Invoke();
@@ -243,8 +256,11 @@ namespace Fluorine
             finally
             {
                 UnsubscribeStale(_executionCount);
-                _tPause = 0;
-                _tCurrent = null;
+                if (scheduler != null)
+                {
+                    scheduler.PauseCount = 0;
+                    scheduler.CurrentReaction = null;
+                }
             }
         }
 

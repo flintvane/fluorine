@@ -62,6 +62,10 @@ namespace Fluorine
 
         Thread _ownerThread;
 
+        // The reaction running on this scheduler, and its pause count. Reached through Scheduler.Current.
+        internal Reaction CurrentReaction;
+        internal int PauseCount;
+
         /// <summary>
         /// Creates the scheduler and installs it on the calling thread, which becomes the thread it owns.
         /// Call it from that thread.
