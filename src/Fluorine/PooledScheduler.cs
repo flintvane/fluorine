@@ -35,6 +35,7 @@ namespace Fluorine
 
         // Set when a pooled scheduler is present
         private static PooledScheduler TheOneAndOnly;
+
         /// <inheritdoc/>
         protected override void Install()
         {
@@ -52,7 +53,8 @@ namespace Fluorine
         }
 
         /// <summary>The name given to <see cref="CreateNew"/>, shown in logs and debuggers.</summary>
-        public string Name { get;private set;}
+        public string Name { get; private set; }
+
         /// <summary>Returns <see cref="Name"/>.</summary>
         public override string ToString() => Name;
 
@@ -135,7 +137,7 @@ namespace Fluorine
             lock (_queue)
                 return _queue.Count > 0;
         }
-        
+
         /// <summary>
         /// Requests the shutdown of this scheduler and returns without waiting. Items that are still queued do not
         /// run; the item that is running finishes, and the shutdown finishes after it. See <see cref="Scheduler.Shutdown"/>.
@@ -143,8 +145,8 @@ namespace Fluorine
         public override void Shutdown()
         {
             if (!RequestShutdown()) return;
-            if (IsCurrentScheduler) return;   // inside one of our items: RunOne completes it after the item
-            if (Interlocked.Exchange(ref _scheduled, 1) == 0) Start();   // idle: wake it; busy: the running task sees the flag
+            if (IsCurrentScheduler) return; // inside one of our items: RunOne completes it after the item
+            if (Interlocked.Exchange(ref _scheduled, 1) == 0) Start(); // idle: wake it; busy: the running task sees the flag
         }
     }
 }

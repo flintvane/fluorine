@@ -58,6 +58,7 @@ namespace Fluorine
         /// end of the shutdown waits on it.
         /// </summary>
         readonly protected ManualResetEventSlim _finished = new(false);
+
         internal bool IsFinished => _finished.IsSet;
 
         Thread _ownerThread;
@@ -75,9 +76,9 @@ namespace Fluorine
         /// and <see cref="Current"/> and <see cref="ForThread"/> find it. See semantics-cs.md 3.6, 3.9 and 3.13.
         /// </remarks>
         /// <exception cref="ReactiveException">The calling thread already has a scheduler.</exception>
-        protected Scheduler() 
+        protected Scheduler()
         {
-            lock(StaticLock)
+            lock (StaticLock)
                 Install();
         }
 
@@ -287,8 +288,8 @@ namespace Fluorine
                 }
 
                 DisposeAllReactors();
-                lock(StaticLock)
-                Uninstall();
+                lock (StaticLock)
+                    Uninstall();
                 _finished.Set();
             }
             catch (Exception e)
@@ -408,7 +409,7 @@ namespace Fluorine
                 WaitOrDie(ready);
             }
 
-            if (error!=null)
+            if (error != null)
                 ExceptionDispatchInfo.Capture(error).Throw();
         }
 
@@ -464,7 +465,7 @@ namespace Fluorine
                 }
             });
             WaitOrDie(ready);
-            if (error!=null)
+            if (error != null)
                 ExceptionDispatchInfo.Capture(error).Throw();
             return result;
         }

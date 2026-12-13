@@ -1,0 +1,66 @@
+﻿using System;
+using System.CodeDom;
+using System.Collections.Generic;
+
+namespace Fluorine;
+
+/// <summary>
+/// The no scheduler has a public Run() method which will simply process the queue until no more messages remain
+/// After that it returns
+/// </summary>
+public sealed class NoScheduler : Scheduler
+{
+    private readonly Queue<Action> queue = new Queue<Action>();
+    public static NoScheduler Create(string name) => new(name);
+
+    private NoScheduler(string name) => Name = name;
+    public string Name { get; set; }
+    public override string ToString() => Name;
+
+    private static NoScheduler Instance;
+
+    protected override void Install()
+    {
+        if (Instance != null)
+            throw new ReactiveException("Cannot set up no scheduler multiple times");
+        Instance = this;
+        All.Add(this);
+    }
+
+    protected override void Uninstall()
+    {
+        Instance = null;
+        base.Uninstall();
+    }
+
+    public override void Shutdown()
+    {
+        queue.Clear();
+        CompleteShutdown();
+    }
+
+    public override void Queue(Action action)
+        => queue.Enqueue(action);
+
+    private bool running;
+
+    public void Run()
+    {
+        running = true;
+        while (queue.Count > 0)
+        {
+            SwapCurrent(this);
+            var action = queue.Dequeue();
+            RunWhenNotShuttingDown(action);
+            SwapCurrent(null);
+        }
+        running = false;
+    }
+
+    public void Execute(Reaction reaction)
+    {
+        Queue(reaction);
+        if (!running)
+            Run();
+    }
+}
