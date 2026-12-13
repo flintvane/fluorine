@@ -63,12 +63,7 @@ namespace Fluorine
         /// <remarks>Call it on the UI thread after <see cref="WinFormsScheduler.AttachToCurrent"/>.
         /// See semantics-cs.md 2.2.</remarks>
         /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
-        public FormsReactor() : base(true)
-        {
-        }
-
-        /// <inheritdoc />
-        public FormsReactor(bool keepAlive): base(keepAlive)
+        public FormsReactor(bool keepAlive=true): base(keepAlive)
         {
         }
         

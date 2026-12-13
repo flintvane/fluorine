@@ -44,8 +44,7 @@ namespace Fluorine
         readonly HashSet<WeakReference<Reactor>> _weakReactors = [];
         int _weakPruneAt = MinWeakPrune;
         const int MinWeakPrune = 32;
-
-
+        
         volatile bool _finishing;
 
         /// <summary>
@@ -57,7 +56,7 @@ namespace Fluorine
         /// Set when the shutdown has finished. <see cref="CompleteShutdown"/> sets it; code that waits for the
         /// end of the shutdown waits on it.
         /// </summary>
-        readonly protected ManualResetEventSlim _finished = new(false);
+        protected readonly ManualResetEventSlim _finished = new(false);
         internal bool IsFinished => _finished.IsSet;
 
         Thread _ownerThread;
@@ -423,7 +422,7 @@ namespace Fluorine
         /// var person = wpf.Run(() =&gt; new Person());   // created on the dispatcher thread
         /// </code>
         /// </example>
-        public T Run<T>(Func<T>? action)
+        public T Run<T>(Func<T> action)
             => action == null ? default(T) : Current == this ? action() : RunElsewhere(action);
 
         private T RunElsewhere<T>(Func<T> action)
