@@ -1,0 +1,11 @@
+@using BlazorWasm
+@inject Person Person
+
+<Observe>
+    <label>
+        Name
+        <input id="name" @bind="Person.Name.Value" @bind:event="oninput" />
+    </label>
+    <p id="greeting" class="greeting">@Person.Greeting.Value</p>
+    <p id="probe">@Person.Probe.Value</p>
+</Observe>
