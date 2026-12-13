@@ -152,7 +152,10 @@ namespace Fluorine
             if (!RequestShutdown()) return;
 
             if (_ownsDispatcher)
-                _dispatcher.InvokeShutdown();
+            {
+                // Invoke shutdown on the own thread will hang as the thread cannot finish
+                _dispatcher.BeginInvokeShutdown(DispatcherPriority.Normal);
+            }
             else if (IsOwnerThread)
                 // If I am running on someone else his dispatcher then we don't shut that one down
                 // we merely shut the scheduler down, and leave the parent loop as it is

@@ -40,12 +40,13 @@ namespace Fluorine
     {
         private SynchronizationContext syncContext;
 
-        WinFormsScheduler(SynchronizationContext syncContext) 
+        WinFormsScheduler(SynchronizationContext syncContext)
             => this.syncContext = syncContext;
-        
+
         // Private method to set up a WinForms synchronisation context
         private ApplicationContext appContext;
-        private WinFormsScheduler() : base(true) 
+
+        private WinFormsScheduler() : base(true)
             => appContext = new ApplicationContext();
 
         /// <summary>
@@ -104,11 +105,7 @@ namespace Fluorine
         public override void Shutdown()
         {
             if (!RequestShutdown()) return;
-            
-            if (IsOwnerThread)
-                CompleteShutdown();
-            else
-                syncContext.Post(d => CompleteShutdown(), null);
+            syncContext.Post(d => CompleteShutdown(), null);
         }
 
         protected override void CompleteShutdown()
@@ -190,7 +187,7 @@ namespace Fluorine
 
                     try
                     {
-                       Application.Run(scheduler.appContext);
+                        Application.Run(scheduler.appContext);
                     }
                     catch (Exception ex)
                     {
