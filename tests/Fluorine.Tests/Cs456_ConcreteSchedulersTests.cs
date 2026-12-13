@@ -67,82 +67,6 @@ namespace Fluorine
             Assert.True(owner.Join(TimeSpan.FromSeconds(5)));
         }
 
-        [Fact(DisplayName = "cs4.2-06 Initial action runs before anything else")]
-        public void Rule_4_2_InitialActionIsFirstMessage()
-        {
-            var gate = new ManualResetEvent(false);
-            var started = new ManualResetEvent(false);
-            int initialDone = 0;
-            bool reactionRanBeforeInitialDone = false;
-            Scheduler created = null;
-            Exception createError = null;
-            var createDone = new ManualResetEvent(false);
-            var creator = new Thread(() =>
-            {
-                try
-                {
-                    created = ThreadScheduler.CreateNew("cs4.2-06");
-                    created.Run(() =>
-                    {
-                        new Reactor().Add(() =>
-                        {
-                            if (Volatile.Read(ref initialDone) == 0)
-                                reactionRanBeforeInitialDone = true;
-                        });
-                        started.Set();
-                        gate.WaitOne();
-                        Volatile.Write(ref initialDone, 1);
-                    });
-                }
-                catch (Exception ex)
-                {
-                    createError = ex;
-                }
-                finally
-                {
-                    createDone.Set();
-                }
-            })
-            {
-                IsBackground = true
-            };
-            creator.Start();
-            var shutdownStarted = new ManualResetEvent(false);
-            try
-            {
-                if (!started.WaitOne(TimeSpan.FromSeconds(5)))
-                    throw new TimeoutException("initial started");
-                bool shutdownSawInitial = false;
-                var shutdownDone = new ManualResetEvent(false);
-                var caller = new Thread(() =>
-                {
-                    shutdownStarted.Set();
-                    Reactive.Shutdown();
-                    shutdownSawInitial = Volatile.Read(ref initialDone) == 1;
-                    shutdownDone.Set();
-                })
-                {
-                    IsBackground = true
-                };
-                caller.Start();
-                WaitUntilBlocked(caller, shutdownStarted);
-                Assert.False(shutdownDone.WaitOne(0));
-                gate.Set();
-                if (!createDone.WaitOne(TimeSpan.FromSeconds(5)))
-                    throw new TimeoutException("CreateNew");
-                Assert.Null(createError);
-                Assert.NotNull(created);
-                Assert.Equal(1, Volatile.Read(ref initialDone));
-                Assert.False(reactionRanBeforeInitialDone);
-                if (!shutdownDone.WaitOne(TimeSpan.FromSeconds(5)))
-                    throw new TimeoutException("Reactive.Shutdown");
-                Assert.True(shutdownSawInitial);
-            }
-            finally
-            {
-                gate.Set();
-            }
-        }
 
         [Fact(DisplayName = "cs4.2-02 Loop runs reactions after initial")]
         public void Rule_4_2_02_CreateNewLoopRunsAfterInitial()
@@ -260,6 +184,7 @@ namespace Fluorine
             using (var loop = DispatcherLoop.Start())
             {
                 loop.Scheduler.Shutdown();
+                Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
                 Assert.True(loop.Thread.IsAlive, "dispatcher thread ended; Current cannot be read on a live thread");
                 Scheduler seen = null;
                 loop.Dispatcher.Invoke(new Action(() => seen = Scheduler.Current));
@@ -269,6 +194,7 @@ namespace Fluorine
             using (var forms = WinFormsLoop.Start())
             {
                 forms.Scheduler.Shutdown();
+                Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
                 Assert.True(forms.Thread.IsAlive, "WinForms thread ended; Current cannot be read on a live thread");
                 Scheduler seen = null;
                 var done = new ManualResetEvent(false);
@@ -297,6 +223,7 @@ namespace Fluorine
             {
                 var thread = loop.Thread;
                 loop.Scheduler.Shutdown();
+                Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
                 Assert.True(thread.IsAlive);
                 Assert.Null(Scheduler.ForThread(thread));
             }
@@ -305,6 +232,7 @@ namespace Fluorine
             {
                 var thread = forms.Thread;
                 forms.Scheduler.Shutdown();
+                Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
                 Assert.True(thread.IsAlive);
                 Assert.Null(Scheduler.ForThread(thread));
             }

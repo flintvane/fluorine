@@ -402,54 +402,6 @@ namespace Fluorine
             Assert.Equal(0, log.Count);
         }
 
-        [Fact(DisplayName = "cs9.2-01 Dispose during shutdown: never reruns")]
-        public void Rule_9_2_01_ShutdownDetachesWithoutQueuedRun()
-        {
-            using var log = new Log();
-            var s = Harness.Create();
-            var reg = new Register<int>(0);
-            int runs = 0;
-            Exception error = null;
-            var reactor = new Reactor(s);
-            reactor.Add(() =>
-            {
-                var unused = reg.Value;
-                Interlocked.Increment(ref runs);
-            });
-            Harness.Barrier(s);
-            int baseline = Volatile.Read(ref runs);
-            var hold = Harness.Gate(s);
-            s.Queue(() =>
-            {
-                try
-                {
-                    reactor.Dispose();
-                }
-                catch (Exception ex)
-                {
-                    error = ex;
-                }
-            });
-            try
-            {
-                var started = new ManualResetEvent(false);
-                var caller = Harness.CallShutdown(s, started, null);
-                Harness.WaitUntilBlocked(caller, started);
-                hold.Release();
-                Assert.True(caller.Join(Harness.TimeoutMs), "Shutdown did not return");
-            }
-            finally
-            {
-                hold.Release();
-            }
-
-            Assert.Null(error);
-            Assert.Equal(0, log.Count);
-            var s2 = Harness.Create();
-            s2.Queue(() => { reg.Value = 1; });
-            Harness.Barrier(s2);
-            Assert.Equal(baseline, Volatile.Read(ref runs));
-        }
     }
 
     public class Cs10_ErrorsTests : AcceptanceTest

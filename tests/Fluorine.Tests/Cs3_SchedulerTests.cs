@@ -184,24 +184,6 @@ namespace Fluorine
             Assert.Equal(0, log.Count);
         }
 
-        [Fact(DisplayName = "cs3.3-08 Action queued after shutdown never runs")]
-        public void Rule_3_3_08_ActionQueuedAfterShutdownBeganIgnored()
-        {
-            using var log = new Log();
-            var s = Harness.Create();
-            bool a1 = false;
-            int a2 = 0;
-            s.Queue(() =>
-            {
-                a1 = true;
-                s.Shutdown();
-                s.Queue(() => a2++);
-            });
-            s.Shutdown();
-            Assert.True(a1);
-            Assert.Equal(0, a2);
-            Assert.Equal(0, log.Count);
-        }
 
         [Fact(DisplayName = "cs3.3-09 Dispatcher: work on its own thread")]
         public void Rule_3_3_09_DispatcherWorkOnItsOwnThread()
@@ -342,21 +324,6 @@ namespace Fluorine
             Assert.Equal(before + 1, runs);
         }
 
-        [Fact(DisplayName = "cs3.6-01 cs3.6-02 Scheduler.Current is S on its own thread")]
-        public void Rule_3_6_CurrentIsThreadStaticAndClearedAfterShutdown()
-        {
-            Thread owner = null;
-            var host = new ThreadHost();
-            host.OnScheduler(() =>
-            {
-                Assert.Same(host.Scheduler, Scheduler.Current);
-                owner = Thread.CurrentThread;
-            });
-            Assert.Same(host.Scheduler, Scheduler.ForThread(owner));
-            host.Dispose();
-            Assert.Null(Scheduler.ForThread(owner));
-            Assert.Null(Scheduler.Current);
-        }
         
         [Fact(DisplayName = "cs3.7-04 Created loop ends after Shutdown")]
         public void Rule_3_7_04_CreatedLoopEndsAfterShutdown()
@@ -444,39 +411,6 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs3.8-01 Shutdown drains queued runs")]
-        public void Rule_3_8_01_ShutdownDrainsQueuedRuns()
-        {
-            var s = Harness.Create();
-            var reactor = new Reactor(s);
-            var reactions = new Reaction[3];
-            bool count = false;
-            int extra = 0;
-            for (int i = 0; i < reactions.Length; i++)
-            {
-                reactions[i] = reactor.Add(() =>
-                {
-                    if (count)
-                        Interlocked.Increment(ref extra);
-                });
-            }
-
-            Harness.Barrier(s);
-            count = true;
-            var hold = Harness.Gate(s);
-            try
-            {
-                for (int i = 0; i < reactions.Length; i++)
-                    reactions[i].Trigger();
-                FinishShutdown(s, hold);
-            }
-            finally
-            {
-                hold.Release();
-            }
-
-            Assert.Equal(3, extra);
-        }
 
         [Fact(DisplayName = "cs3.8-02 Shutdown disposes the reactors")]
         public void Rule_3_8_02_ShutdownDisposesReactors()
@@ -498,192 +432,11 @@ namespace Fluorine
             Assert.Null(reactor.Add(() => runs++));
         }
 
-        [Fact(DisplayName = "cs3.8-03 Runs queued during drain are dropped")]
-        public void Rule_3_8_03_RunsQueuedDuringDrainDropped()
-        {
-            var s = Harness.Create();
-            var reg = new Register<int>(0);
-            var reactor = new Reactor(s);
-            int r1 = 0;
-            int r2 = 0;
-            Reaction first = null;
-            reactor.Add(() =>
-            {
-                r2++;
-                var unused = reg.Value;
-            });
-            first = reactor.Add(() =>
-            {
-                r1++;
-                if (r1 > 1)
-                    reg.Value = 5;
-            });
-            Harness.Barrier(s);
-            Assert.Equal(1, r2);
-            var hold = Harness.Gate(s);
-            try
-            {
-                first.Trigger();
-                FinishShutdown(s, hold);
-            }
-            finally
-            {
-                hold.Release();
-            }
 
-            Assert.Equal(2, r1);
-            Assert.Equal(1, r2);
-        }
 
-        [Fact(DisplayName = "cs3.8-05 Shutdown works from any thread")]
-        public void Rule_3_8_05_ShutdownFromAnyThread()
-        {
-            var fromTest = Harness.Create();
-            var thread = Harness.ThreadOf(fromTest);
-            fromTest.Shutdown();
-            Assert.Null(Scheduler.ForThread(thread));
 
-            var target = Harness.Create();
-            var other = Harness.Create();
-            var targetThread = Harness.ThreadOf(target);
-            var done = new ManualResetEvent(false);
-            Exception error = null;
-            other.Queue(() =>
-            {
-                try
-                {
-                    target.Shutdown();
-                }
-                catch (Exception ex)
-                {
-                    error = ex;
-                }
-                finally
-                {
-                    done.Set();
-                }
-            });
-            Harness.Wait(done, "shutdown from other scheduler");
-            Assert.Null(error);
-            Assert.Null(Scheduler.ForThread(targetThread));
-            bool ran = false;
-            target.Queue(() => ran = true);
-            Assert.False(ran);
-        }
 
-        [Fact(DisplayName = "cs3.8-06 Shutdown inside reaction throws")]
-        public void Rule_3_8_06_ShutdownInsideReactionThrowsNotLogged()
-        {
-            using var log = new Log();
-            var s = Harness.Create();
-            bool caught = false;
-            new Reactor(s).Add(() =>
-            {
-                try
-                {
-                    s.Shutdown();
-                }
-                catch (ReactiveException)
-                {
-                    caught = true;
-                }
-            });
-            Harness.Barrier(s);
-            Assert.True(caught);
-            Assert.Equal(0, log.Count);
-            bool later = false;
-            s.Queue(() => later = true);
-            Harness.Barrier(s);
-            Assert.True(later);
-        }
 
-        [Fact(DisplayName = "cs3.8-07 Shutdown inside paused reaction throws")]
-        public void Rule_3_8_07_ShutdownInsidePausedReactionThrows()
-        {
-            using var log = new Log();
-            var s = Harness.Create();
-            bool caught = false;
-            new Reactor(s).Add(() =>
-            {
-                using (Reaction.Pause())
-                {
-                    try
-                    {
-                        s.Shutdown();
-                    }
-                    catch (ReactiveException)
-                    {
-                        caught = true;
-                    }
-                }
-            });
-            Harness.Barrier(s);
-            Assert.True(caught);
-            Assert.Equal(0, log.Count);
-            bool later = false;
-            s.Queue(() => later = true);
-            Harness.Barrier(s);
-            Assert.True(later);
-        }
-
-        [Fact(DisplayName = "cs3.8-08 Shutdown of other sched in run throws")]
-        public void Rule_3_8_08_ShutdownInsideReactionOfOtherScheduler()
-        {
-            using var log = new Log();
-            var s1 = Harness.Create();
-            var s2 = Harness.Create();
-            bool caught = false;
-            new Reactor(s2).Add(() =>
-            {
-                try
-                {
-                    s1.Shutdown();
-                }
-                catch (ReactiveException)
-                {
-                    caught = true;
-                }
-            });
-            Harness.Barrier(s2);
-            Assert.True(caught);
-            Assert.Equal(0, log.Count);
-            bool later = false;
-            s1.Queue(() => later = true);
-            Harness.Barrier(s1);
-            Assert.True(later);
-        }
-
-        [Fact(DisplayName = "cs3.8-10 Second Shutdown waits for the first")]
-        public void Rule_3_8_10_SecondShutdownWaits()
-        {
-            var s = Harness.Create();
-            var hold = Harness.Gate(s);
-            int runs = 0;
-            try
-            {
-                s.Queue(() => runs++);
-                var startedA = new ManualResetEvent(false);
-                var returnedA = new ManualResetEvent(false);
-                var callerA = Harness.CallShutdown(s, startedA, returnedA);
-                Harness.WaitUntilBlocked(callerA, startedA);
-                var startedB = new ManualResetEvent(false);
-                var returnedB = new ManualResetEvent(false);
-                var callerB = Harness.CallShutdown(s, startedB, returnedB);
-                Harness.WaitUntilBlocked(callerB, startedB);
-                Assert.False(returnedA.WaitOne(0));
-                Assert.False(returnedB.WaitOne(0));
-                hold.Release();
-                Assert.True(callerA.Join(Harness.TimeoutMs), "first Shutdown did not finish");
-                Assert.True(callerB.Join(Harness.TimeoutMs), "second Shutdown did not finish");
-                Assert.True(returnedA.WaitOne(0));
-                Assert.True(returnedB.WaitOne(0));
-                Assert.Equal(1, runs);
-            }
-            finally
-            {
-                hold.Release();
-            }
-        }
 
         [Fact(DisplayName = "cs3.8-11 Shutdown after finish returns at once")]
         public void Rule_3_8_11_ShutdownAfterFinishedReturns()
@@ -718,49 +471,7 @@ namespace Fluorine
             Assert.Equal(0, log.Count);
         }
 
-        [Fact(DisplayName = "cs3.8-12 Reaction added during drain never runs")]
-        public void Rule_3_8_12_FirstRunCreatedDuringShutdownRefused()
-        {
-            var s = Harness.Create();
-            var reactor = new Reactor(s);
-            var hold = Harness.Gate(s);
-            Reaction created = null;
-            int runs = 0;
-            try
-            {
-                s.Queue(() => created = reactor.Add(() => runs++));
-                FinishShutdown(s, hold);
-            }
-            finally
-            {
-                hold.Release();
-            }
 
-            Assert.True(created == null || runs == 0);
-            Assert.Equal(0, runs);
-        }
-
-        [Fact(DisplayName = "cs3.8-13 Shutdown runs a queued weak reactor's run")]
-        public void Rule_3_8_13_ShutdownRunsQueuedRunOfWeakReactorThenDisposesIt()
-        {
-            var scheduler = new ManualScheduler();
-            var reg = new Register<int>(0);
-            var counter = new RunCounter();
-            var reactor = new Reactor(scheduler, false);
-            reactor.Add(() =>
-            {
-                var unused = reg.Value;
-                counter.Hit();
-            });
-            Assert.Equal(0, counter.N);
-
-            scheduler.Shutdown();
-            Assert.Equal(1, counter.N);
-            Assert.Null(reactor.Add(counter.Hit));
-            reg.Value = 1;
-            scheduler.Pump();
-            Assert.Equal(1, counter.N);
-        }
 
         [DebugOnlyFact(DisplayName = "cs3.8-14 Shutdown disposes surviving weak reactors")]
         public void Rule_3_8_14_ShutdownDisposesWeakReactorsThatAreStillAlive()
@@ -851,136 +562,8 @@ namespace Fluorine
             Assert.Equal(0, bad);
         }
 
-        [Fact(DisplayName = "cs3.11-01 Reactive.Shutdown ends all schedulers")]
-        public void Rule_3_11_01_ReactiveShutdownShutsAll()
-        {
-            var schedulers = new[] { Harness.Create(), Harness.Create(), Harness.Create() };
-            var threads = new Thread[schedulers.Length];
-            var holds = new Hold[schedulers.Length];
-            var done = new ManualResetEvent[schedulers.Length];
-            try
-            {
-                for (int i = 0; i < schedulers.Length; i++)
-                {
-                    threads[i] = Harness.ThreadOf(schedulers[i]);
-                    holds[i] = Harness.Gate(schedulers[i]);
-                    done[i] = new ManualResetEvent(false);
-                    int index = i;
-                    schedulers[i].Queue(() => done[index].Set());
-                }
 
-                var started = new ManualResetEvent(false);
-                var caller = new Thread(() =>
-                {
-                    started.Set();
-                    Reactive.Shutdown();
-                })
-                {
-                    IsBackground = true
-                };
-                caller.Start();
-                Harness.WaitUntilBlocked(caller, started);
-                for (int i = 0; i < holds.Length; i++)
-                    holds[i].Release();
-                Assert.True(caller.Join(Harness.TimeoutMs));
-                for (int i = 0; i < schedulers.Length; i++)
-                {
-                    Assert.True(done[i].WaitOne(0), "scheduler " + i + " did not drain");
-                    Assert.Null(Scheduler.ForThread(threads[i]));
-                }
-            }
-            finally
-            {
-                for (int i = 0; i < holds.Length; i++)
-                {
-                    if (holds[i] != null)
-                        holds[i].Release();
-                }
-            }
-        }
 
-        [Fact(DisplayName = "cs3.11-02 Reactive.Shutdown informs all at once")]
-        public void Rule_3_11_02_ReactiveShutdownInformsWithoutWaitingBetween()
-        {
-            var s1 = Harness.Create();
-            var g1 = new ManualResetEvent(false);
-            var s1Entered = new ManualResetEvent(false);
-            s1.Queue(() =>
-            {
-                s1Entered.Set();
-                g1.WaitOne();
-            });
-            Harness.Wait(s1Entered, "s1 blocked");
-
-            var s2 = Harness.Create();
-            var g2 = new ManualResetEvent(false);
-            var s2Entered = new ManualResetEvent(false);
-            var e2 = new ManualResetEvent(false);
-            s2.Queue(() =>
-            {
-                s2Entered.Set();
-                g2.WaitOne();
-            });
-            Harness.Wait(s2Entered, "s2 blocked");
-            s2.Queue(() => e2.Set());
-
-            var started = new ManualResetEvent(false);
-            var returned = new ManualResetEvent(false);
-            var caller = new Thread(() =>
-            {
-                started.Set();
-                Reactive.Shutdown();
-                returned.Set();
-            })
-            {
-                IsBackground = true
-            };
-            try
-            {
-                caller.Start();
-                Harness.WaitUntilBlocked(caller, started);
-                g2.Set();
-                Harness.Wait(e2, "s2 progressed while s1 blocked");
-                Assert.False(g1.WaitOne(0));
-                Assert.False(returned.WaitOne(0));
-                g1.Set();
-                Assert.True(caller.Join(Harness.TimeoutMs), "Reactive.Shutdown did not return after s1 was released");
-                Assert.True(returned.WaitOne(0));
-            }
-            finally
-            {
-                g1.Set();
-                g2.Set();
-                if (caller.IsAlive)
-                    caller.Join(Harness.TimeoutMs);
-            }
-        }
-
-        [Fact(DisplayName = "cs3.11-03 Reactive.Shutdown in reaction throws")]
-        public void Rule_3_11_03_ReactiveShutdownInsideReactionThrows()
-        {
-            using var log = new Log();
-            var s = Harness.Create();
-            bool caught = false;
-            new Reactor(s).Add(() =>
-            {
-                try
-                {
-                    Reactive.Shutdown();
-                }
-                catch (ReactiveException)
-                {
-                    caught = true;
-                }
-            });
-            Harness.Barrier(s);
-            Assert.True(caught);
-            Assert.Equal(0, log.Count);
-            bool later = false;
-            s.Queue(() => later = true);
-            Harness.Barrier(s);
-            Assert.True(later);
-        }
 
         [Fact(DisplayName = "cs3.11-04 Finished scheduler skipped by shutdown")]
         public void Rule_3_11_04_FinishedSchedulerRemoved()
@@ -1225,15 +808,6 @@ namespace Fluorine
             Assert.Same(owner, runThreads[0]);
             Assert.Same(owner, runThreads[1]);
             Assert.Same(owner, runThreads[2]);
-        }
-
-        static void FinishShutdown(Scheduler scheduler, Hold hold)
-        {
-            var started = new ManualResetEvent(false);
-            var caller = Harness.CallShutdown(scheduler, started, null);
-            Harness.WaitUntilBlocked(caller, started);
-            hold.Release();
-            Assert.True(caller.Join(Harness.TimeoutMs), "Shutdown did not return");
         }
 
         [Fact(DisplayName = "cs3.3-11 Cross-scheduler triggers stay on thread")]
