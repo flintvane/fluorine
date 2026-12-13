@@ -43,12 +43,12 @@ namespace Fluorine
         readonly HashSet<WeakReference<Reactor>> _weakReactors = [];
         int _weakPruneAt = MinWeakPrune;
         const int MinWeakPrune = 32;
-        readonly protected ManualResetEventSlim _finished = new(false);
+
 
         // Set once a shutdown has been requested. From then on queued work is eaten and nothing new is accepted.
         // The scheduler is finished once _finished is set.
         volatile bool _finishing;
-        bool _completing;
+        readonly protected ManualResetEventSlim _finished = new(false);
         Thread _ownerThread;
 
         /// <summary>
@@ -250,6 +250,8 @@ namespace Fluorine
         /// <param name="action">The work to execute on the scheduler's thread.</param>
         public abstract void Queue(Action action);
 
+        bool _completing;
+        
         /// <summary>
         /// Marks the shutdown as finished: disposes the reactors of this scheduler that are still alive, removes the scheduler from its
         /// thread and releases every waiting <see cref="Shutdown"/>.

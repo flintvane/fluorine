@@ -182,11 +182,7 @@ namespace Fluorine
                         error = ex;
                         try
                         {
-                            WinFormsScheduler tempQualifier = scheduler;
-                            if (tempQualifier != null)
-                            {
-                                tempQualifier.CompleteShutdown();
-                            }
+                            scheduler?.CompleteShutdown();
                         }
                         catch (Exception nested)
                         {

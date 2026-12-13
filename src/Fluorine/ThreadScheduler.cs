@@ -95,11 +95,10 @@ namespace Fluorine
 
         public override void Shutdown()
         {
-            if (!RequestShutdown()) return;
-
-            if (!IsOwnerThread)
-                lock (this)
-                    Monitor.PulseAll(this);
+            if (RequestShutdown())
+                if (!IsOwnerThread)
+                    lock (this)
+                        Monitor.PulseAll(this);
         }
 
         void RunLoop()
@@ -113,7 +112,6 @@ namespace Fluorine
             {
                 Reactive.OnUnhandledException(ex);
             }
-
             CompleteShutdown();
         }
 
