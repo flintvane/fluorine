@@ -2,9 +2,9 @@
 
 # Fluorine for C#: topics
 
-The master list of the user documentation, in four sections: Guide, WPF, WinForms, and Comparison to other frameworks. Edit this list to add, remove or reorder topics; the pages in `topics/` follow it (see [README.md](maintaining.md)).
+The master list of the user documentation, in five sections: Guide, Collections, WPF, WinForms, and Comparison to other frameworks. Edit this list to add, remove or reorder topics; the pages in `topics/` follow it (see [README.md](maintaining.md)).
 
-Read the Guide in order; each topic builds on the ones before it. WPF and WinForms follow the Guide, then the comparison to other frameworks.
+Read the Guide in order; each topic builds on the ones before it. Collections, WPF and WinForms follow the Guide, then the comparison to other frameworks.
 
 Format, within each section: `N. [Title](topics/slug.md): description`
 
@@ -21,21 +21,24 @@ Format, within each section: `N. [Title](topics/slug.md): description`
 9. [Threads and consistency](topics/threads-and-consistency.md): Writing from any thread, what reactions on other threads see, and aggregate values for consistent state.
 10. [Pausing: reads that do not subscribe](topics/pausing.md): `Reaction.Pause` in its three shapes, and `Reaction.Current` / `Reaction.IsRecording`.
 11. [Signal registers and shadow registers](topics/signal-registers.md): A `Register` without a value, `TriggerReactions()`, and wrapping controls that hold their own data.
-12. [Reactive sets](topics/reactive-sets.md): `ReactiveSet<T>` for add, remove and membership; `Create` makes a hashed or sorted set; `Values` is the `SetVersion<T>` you enumerate and `Diff`.
-13. [Reactive dictionaries](topics/reactive-dictionaries.md): `ReactiveDictionary<TKey, TValue>` for add, replace and remove; `Create` makes a hashed or sorted dictionary; `Entries` is the `DictionaryVersion<TKey, TValue>` you enumerate and `Diff`.
-14. [Reactive sorted sets](topics/reactive-sorted-sets.md): `ReactiveSortedSet<T>` is the ordered kind of `ReactiveSet<T>`; `Create(preferSorting: true)` or `Create(IComparer<T>)` makes one; `Values` enumerates and `Diff` reports changes in comparer order.
-15. [Reactive sorted dictionaries](topics/reactive-sorted-dictionaries.md): `ReactiveSortedDictionary<TKey, TValue>` is the ordered kind of `ReactiveDictionary<TKey, TValue>`; `Create(preferSorting: true)` or `Create(IComparer<TKey>)` makes one; `Entries` enumerates and `Diff` reports changes in comparer order.
-16. [Reactive multi-dictionaries](topics/reactive-multi-dictionaries.md): `ReactiveMultiDictionary<TKey, TValue>` for a set of values per key, created with `Create`; `Entries` is the `MultiDictVersion<TKey, TValue>` you `Diff`.
-17. [Reactive arrays](topics/reactive-arrays.md): `ReactiveArray<T>` for a fixed row of slots; the indexer watches one slot, and `Version` diffs by index.
-18. [Reactive lists](topics/reactive-lists.md): `ReactiveList<T>` for insert, delete and presence; a position watch follows the index, and `Contains` follows whether a value occurs.
-19. [Reactive queues](topics/reactive-queues.md): `ReactiveQueue<T>` as a double-ended queue, first in, first out by default; `PushBack` and `PushFront` add at the tail and the head, `PopFront` and `PopBack` take from the head and the tail, and `Count` and `Clear` are reactive.
-20. [Derived values, self-writes and cycles](topics/derived-values.md): Reactions that write registers, reactions that follow a state, and reactions that create reactions.
-21. [Computed values](topics/computed.md): `Reactor.Computed` writes the result of a function into a register, which triggers only when the result changes.
-22. [Errors and logging](topics/errors-and-logging.md): Exceptions in reactions, `Reactive.UnhandledException`, `ReactiveException` and programming errors.
-23. [Shutting down](topics/shutdown.md): `Scheduler.Shutdown()` and `Reactive.Shutdown()`: stop, dispose, finish; `Scheduler.Run`.
-24. [Async code inside a reaction](topics/async.md): What part of an `async` lambda belongs to the run, and how to write one safely.
-25. [Rules of thumb](topics/rules-of-thumb.md): One reaction per thread, one entry and one exit, and a short checklist.
-26. [The Reactive attribute and the source generator](topics/reactive-attribute.md): `AddReactiveMethods` turns marked methods into reactions; the generator writes registers for partial properties.
+12. [Derived values, self-writes and cycles](topics/derived-values.md): Reactions that write registers, reactions that follow a state, and reactions that create reactions.
+13. [Computed values](topics/computed.md): `Reactor.Computed` writes the result of a function into a register, which triggers only when the result changes.
+14. [Errors and logging](topics/errors-and-logging.md): Exceptions in reactions, `Reactive.UnhandledException`, `ReactiveException` and programming errors.
+15. [Shutting down](topics/shutdown.md): `Scheduler.Shutdown()` and `Reactive.Shutdown()`: stop, dispose, finish; `Scheduler.Run`.
+16. [Async code inside a reaction](topics/async.md): What part of an `async` lambda belongs to the run, and how to write one safely.
+17. [Rules of thumb](topics/rules-of-thumb.md): One reaction per thread, one entry and one exit, and a short checklist.
+18. [The Reactive attribute and the source generator](topics/reactive-attribute.md): `AddReactiveMethods` turns marked methods into reactions; the generator writes registers for partial properties.
+
+## Collections
+
+1. [Reactive sets](topics/reactive-sets.md): `ReactiveSet<T>` for add, remove and membership; `Create` makes a hashed or sorted set; `Values` is the `SetVersion<T>` you enumerate and `Diff`.
+2. [Reactive dictionaries](topics/reactive-dictionaries.md): `ReactiveDictionary<TKey, TValue>` for add, replace and remove; `Create` makes a hashed or sorted dictionary; `Entries` is the `DictionaryVersion<TKey, TValue>` you enumerate and `Diff`.
+3. [Reactive sorted sets](topics/reactive-sorted-sets.md): `ReactiveSortedSet<T>` is the ordered kind of `ReactiveSet<T>`; `Create(preferSorting: true)` or `Create(IComparer<T>)` makes one; `Values` enumerates and `Diff` reports changes in comparer order.
+4. [Reactive sorted dictionaries](topics/reactive-sorted-dictionaries.md): `ReactiveSortedDictionary<TKey, TValue>` is the ordered kind of `ReactiveDictionary<TKey, TValue>`; `Create(preferSorting: true)` or `Create(IComparer<TKey>)` makes one; `Entries` enumerates and `Diff` reports changes in comparer order.
+5. [Reactive multi-dictionaries](topics/reactive-multi-dictionaries.md): `ReactiveMultiDictionary<TKey, TValue>` for a set of values per key, created with `Create`; `Entries` is the `MultiDictVersion<TKey, TValue>` you `Diff`.
+6. [Reactive arrays](topics/reactive-arrays.md): `ReactiveArray<T>` for a fixed row of slots; the indexer watches one slot, and `Version` diffs by index.
+7. [Reactive lists](topics/reactive-lists.md): `ReactiveList<T>` for insert, delete and presence; a position watch follows the index, and `Contains` follows whether a value occurs.
+8. [Reactive queues](topics/reactive-queues.md): `ReactiveQueue<T>` as a double-ended queue, first in, first out by default; `PushBack` and `PushFront` add at the tail and the head, `PopFront` and `PopBack` take from the head and the tail, and `Count` and `Clear` are reactive.
 
 ## WPF
 

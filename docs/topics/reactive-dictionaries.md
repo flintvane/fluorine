@@ -1,6 +1,6 @@
 [← Reactive sets](reactive-sets.md) · [Topics](../index.md) · [Reactive sorted sets →](reactive-sorted-sets.md)
 
-# 13. Reactive dictionaries
+# 2. Reactive dictionaries
 
 `ReactiveDictionary<TKey, TValue>` is a mutable dictionary that publishes immutable pictures of its entries. Fluorine has two kinds: `ReactiveHashedDictionary<TKey, TValue>`, with no order, and `ReactiveSortedDictionary<TKey, TValue>`, in key comparer order. Create a dictionary with `ReactiveDictionary<TKey, TValue>.Create`. Use the dictionary to add, replace, remove and look up keys. Use a `DictionaryVersion<TKey, TValue>` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
 

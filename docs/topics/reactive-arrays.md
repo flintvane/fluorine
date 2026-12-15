@@ -1,6 +1,6 @@
 [← Reactive multi-dictionaries](reactive-multi-dictionaries.md) · [Topics](../index.md) · [Reactive lists →](reactive-lists.md)
 
-# 17. Reactive arrays
+# 6. Reactive arrays
 
 `ReactiveArray<T>` is a fixed-length sequence that publishes immutable pictures of its slots. Use the array to read and replace a slot. Use a `Version` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
 

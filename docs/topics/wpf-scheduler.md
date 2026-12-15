@@ -1,4 +1,4 @@
-[← The Reactive attribute and the source generator](reactive-attribute.md) · [Topics](../index.md) · [AutoNotify: notifying WPF →](autonotify.md)
+[← Reactive queues](reactive-queues.md) · [Topics](../index.md) · [AutoNotify: notifying WPF →](autonotify.md)
 
 # 1. The WPF scheduler
 
@@ -35,4 +35,4 @@ To notify WPF bindings, derive the model from `AutoNotify` ([AutoNotify](autonot
 
 *Spec references: cs 3.7, 5.2, 5.3. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
-[← The Reactive attribute and the source generator](reactive-attribute.md) · [Topics](../index.md) · [AutoNotify: notifying WPF →](autonotify.md)
+[← Reactive queues](reactive-queues.md) · [Topics](../index.md) · [AutoNotify: notifying WPF →](autonotify.md)

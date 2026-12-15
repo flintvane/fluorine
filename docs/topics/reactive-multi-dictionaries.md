@@ -1,6 +1,6 @@
 [← Reactive sorted dictionaries](reactive-sorted-dictionaries.md) · [Topics](../index.md) · [Reactive arrays →](reactive-arrays.md)
 
-# 16. Reactive multi-dictionaries
+# 5. Reactive multi-dictionaries
 
 `ReactiveMultiDictionary<TKey, TValue>` keeps a set of values for each key. A key with one of its values is a pair; a pair is present or absent. A key is present while at least one value is stored under it, and leaves with its last value. Use the multi-dictionary to add and remove pairs, and to look up a key or a pair. Use `Entries` for an immutable picture of the pairs, keep that picture across reaction runs, and `Diff` it against a later picture.
 

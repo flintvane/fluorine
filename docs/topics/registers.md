@@ -64,15 +64,7 @@ title.Name = "page title";
 
 `Register` (without a type argument, created with `new Register()`) is the base class: a register that only remembers its readers and can be triggered. It is covered in [Signal registers and shadow registers](signal-registers.md).
 
-`ReactiveSet<T>` is a set built on that base: add and remove members, react when one appears or disappears, and keep an immutable picture to compare later. Create one with `ReactiveSet<T>.Create`. The two kinds are `ReactiveHashedSet<T>` and `ReactiveSortedSet<T>` ([Reactive sets](reactive-sets.md)).
-
-`ReactiveDictionary<TKey, TValue>` is a dictionary built on that base: a `ReactiveHashedDictionary<TKey, TValue>` or a `ReactiveSortedDictionary<TKey, TValue>`, created with `ReactiveDictionary<TKey, TValue>.Create`. Add, replace and remove entries, react to one key or to the whole picture, and keep an immutable picture to compare later ([Reactive dictionaries](reactive-dictionaries.md)).
-
-`ReactiveSortedSet<T>` and `ReactiveSortedDictionary<TKey, TValue>` are the same idea, kept in comparer order. Create a sorted set with `ReactiveSet<T>.Create(preferSorting: true)`, and a sorted dictionary with `ReactiveDictionary<TKey, TValue>.Create(preferSorting: true)` ([Reactive sorted sets](reactive-sorted-sets.md), [Reactive sorted dictionaries](reactive-sorted-dictionaries.md)).
-
-`ReactiveMultiDictionary<TKey, TValue>` is built on that base too. It holds a set of values for each key, created with `ReactiveMultiDictionary<TKey, TValue>.Create`, and `Entries` is the picture of its pairs that you `Diff` ([Reactive multi-dictionaries](reactive-multi-dictionaries.md)).
-
-`ReactiveArray<T>` is a fixed-length sequence of slots ([Reactive arrays](reactive-arrays.md)). `ReactiveList<T>` is a variable-length sequence: insert and delete shift later positions, and `Contains` follows whether a value occurs at least once ([Reactive lists](reactive-lists.md)). `ReactiveQueue<T>` is a double-ended queue, first in, first out by default: `PushBack` adds at the tail, `PushFront` adds at the head, `PopFront` and `TryPopFront` take from the head, and `PopBack` and `TryPopBack` take from the tail ([Reactive queues](reactive-queues.md)).
+The reactive collections are registers too: sets, dictionaries, their sorted kinds, multi-dictionaries, arrays, lists and queues. They have their own section, which starts with [Reactive sets](reactive-sets.md).
 
 ---
 

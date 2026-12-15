@@ -1,6 +1,6 @@
-[← Signal registers and shadow registers](signal-registers.md) · [Topics](../index.md) · [Reactive dictionaries →](reactive-dictionaries.md)
+[← The Reactive attribute and the source generator](reactive-attribute.md) · [Topics](../index.md) · [Reactive dictionaries →](reactive-dictionaries.md)
 
-# 12. Reactive sets
+# 1. Reactive sets
 
 `ReactiveSet<T>` is a mutable set that publishes immutable pictures of its members. Fluorine has two kinds: `ReactiveHashedSet<T>`, with no order, and `ReactiveSortedSet<T>`, in comparer order. Create a set with `ReactiveSet<T>.Create`. Use the set to add, remove and test membership. Use a `SetVersion<T>` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
 
@@ -180,4 +180,4 @@ To show a set in a WPF `ItemsControl` or `ListBox`, use `ObservableCollectionCon
 
 *Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; `Apply` follows cs 12.16; versions and `Diff` follow cs 12.12–12.15; `ReactiveSet<T>` follows cs 12.1; `Create` follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
-[← Signal registers and shadow registers](signal-registers.md) · [Topics](../index.md) · [Reactive dictionaries →](reactive-dictionaries.md)
+[← The Reactive attribute and the source generator](reactive-attribute.md) · [Topics](../index.md) · [Reactive dictionaries →](reactive-dictionaries.md)

@@ -1,6 +1,6 @@
 [← Reactive dictionaries](reactive-dictionaries.md) · [Topics](../index.md) · [Reactive sorted dictionaries →](reactive-sorted-dictionaries.md)
 
-# 14. Reactive sorted sets
+# 3. Reactive sorted sets
 
 `ReactiveSortedSet<T>` is the ordered kind of [`ReactiveSet<T>`](reactive-sets.md): a mutable set that publishes immutable pictures of its members, kept in comparer order. Create one with `ReactiveSet<T>.Create(IComparer<T>)`, or with `Create(preferSorting: true)` when `T` is comparable. Use the set to add, remove and test membership. Use a `SetVersion<T>` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
 

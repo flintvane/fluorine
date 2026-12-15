@@ -4,7 +4,7 @@
 
 `demos/PersonEditor` opens the same `Person` in a WinForms window and a WPF window. Typing in either window updates the other. The model has no reference to either UI framework. A second WPF window demonstrates `ObservableCollectionConverter` on a `ReactiveHashedDictionary` and a `ReactiveSortedDictionary`.
 
-The demo targets net48, net8.0-windows and net10.0-windows, with WPF and WinForms, and uses C# 13. It references `Fluorine`, `Fluorine.Wpf` and `Fluorine.WinForms`. The namespace is `Fluorine`; WPF XAML uses `assembly=Fluorine.Wpf` for the converter. `[Reactive]` partial properties are written by the Fluorine source generator. `Person.Tags` is a `ReactiveSortedSet<string>`: the WPF window shows it through `ObservableCollectionConverter`, and the WinForms window fills a `ListBox` by enumerating the set.
+The demo targets net48, net8.0-windows, net9.0-windows, net10.0-windows and net11.0-windows, with WPF and WinForms, and uses C# 13. It references `Fluorine`, `Fluorine.Wpf` and `Fluorine.WinForms`. The namespace is `Fluorine`; WPF XAML uses `assembly=Fluorine.Wpf` for the converter. `[Reactive]` partial properties are written by the Fluorine source generator. `Person.Tags` is a `ReactiveSortedSet<string>`: the WPF window shows it through `ObservableCollectionConverter`, and the WinForms window fills a `ListBox` by enumerating the set.
 
 ## Building and running
 

@@ -1,6 +1,6 @@
-[← Reactive lists](reactive-lists.md) · [Topics](../index.md) · [Derived values, self-writes and cycles →](derived-values.md)
+[← Reactive lists](reactive-lists.md) · [Topics](../index.md) · [The WPF scheduler →](wpf-scheduler.md)
 
-# 19. Reactive queues
+# 8. Reactive queues
 
 `ReactiveQueue<T>` is a double-ended queue of elements. It is used first in, first out by default: `PushBack` adds at the tail, and `PopFront` and `TryPopFront` take from the head. `PushFront` adds at the head, and `PopBack` and `TryPopBack` take from the tail. `Count` is the number of elements, and `Clear` removes them all. Elements are taken, not held as a picture.
 
@@ -126,4 +126,4 @@ Each element is taken by exactly one pop, at either end, from a reaction or from
 
 *The queue follows cs 12.34–12.37. Recording follows §7.1. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
-[← Reactive lists](reactive-lists.md) · [Topics](../index.md) · [Derived values, self-writes and cycles →](derived-values.md)
+[← Reactive lists](reactive-lists.md) · [Topics](../index.md) · [The WPF scheduler →](wpf-scheduler.md)

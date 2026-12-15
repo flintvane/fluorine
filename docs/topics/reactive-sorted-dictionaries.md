@@ -1,6 +1,6 @@
 [← Reactive sorted sets](reactive-sorted-sets.md) · [Topics](../index.md) · [Reactive multi-dictionaries →](reactive-multi-dictionaries.md)
 
-# 15. Reactive sorted dictionaries
+# 4. Reactive sorted dictionaries
 
 `ReactiveSortedDictionary<TKey, TValue>` is a mutable dictionary that publishes immutable pictures of its entries, kept in key order. It is a `ReactiveDictionary<TKey, TValue>` ([`ReactiveDictionary<TKey, TValue>`](reactive-dictionaries.md#reactivedictionarytkey-tvalue)). Use the dictionary to add, replace, remove and look up keys. Use a `DictionaryVersion<TKey, TValue>` to enumerate what is there now, keep that picture across reaction runs, and compare it with a later picture.
 

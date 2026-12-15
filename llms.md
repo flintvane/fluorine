@@ -6,9 +6,9 @@ Fluorine is not Rx, `INotifyPropertyChanged` or MobX: there is no `Subscribe`, n
 
 | Package (assembly) | Contents | Target frameworks |
 |---|---|---|
-| `Fluorine` | registers, reactors, reactions, `Scheduler`, `ThreadScheduler`, `Reactive`, reactive collections, `AutoNotify` | net48, net8.0, net10.0 |
-| `Fluorine.Wpf` | `DispatcherScheduler`, `ObservableCollectionConverter`, `DictionaryViewMode` | net48, net8.0-windows, net10.0-windows |
-| `Fluorine.WinForms` | `WinFormsScheduler`, `FormsReactor`, `TextConverter<T>`, `TextConverters` | net48, net8.0-windows, net10.0-windows |
+| `Fluorine` | registers, reactors, reactions, `Scheduler`, `ThreadScheduler`, `Reactive`, reactive collections, `AutoNotify` | net48, net8.0, net9.0, net10.0, net11.0 |
+| `Fluorine.Wpf` | `DispatcherScheduler`, `ObservableCollectionConverter`, `DictionaryViewMode` | net48, net8.0-windows, net9.0-windows, net10.0-windows, net11.0-windows |
+| `Fluorine.WinForms` | `WinFormsScheduler`, `FormsReactor`, `TextConverter<T>`, `TextConverters` | net48, net8.0-windows, net9.0-windows, net10.0-windows, net11.0-windows |
 
 Version 0.3.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluorine="clr-namespace:Fluorine;assembly=Fluorine.Wpf"`. Source, topic pages and issues: github.com/flintvane/fluorine.
 

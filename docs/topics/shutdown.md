@@ -1,6 +1,6 @@
 [← Errors and logging](errors-and-logging.md) · [Topics](../index.md) · [Async code inside a reaction →](async.md)
 
-# 23. Shutting down
+# 15. Shutting down
 
 A shutdown is a request. The scheduler stops processing, lets the item that is running finish, disposes the reactors that are still alive, and leaves its thread.
 

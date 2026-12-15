@@ -2,15 +2,15 @@
 
 # Maintaining these docs
 
-User documentation for the C# implementation of Fluorine. The core `Fluorine` project targets net48, net8.0 and net10.0. `Fluorine.Wpf` and `Fluorine.WinForms` target net48, net8.0-windows and net10.0-windows.
+User documentation for the C# implementation of Fluorine. The core `Fluorine` project targets net48, net8.0, net9.0, net10.0 and net11.0. `Fluorine.Wpf` and `Fluorine.WinForms` target net48, net8.0-windows, net9.0-windows, net10.0-windows and net11.0-windows.
 
 ## Structure
 
-The user documentation is grouped into four sections, in this order: Guide, WPF, WinForms, and Comparison to other frameworks. Topics are numbered within their section.
+The user documentation is grouped into five sections, in this order: Guide, Collections, WPF, WinForms, and Comparison to other frameworks. Topics are numbered within their section.
 
-- `docs/index.md`: the master list, with a headed section for each of those four. This is the file to edit.
+- `docs/index.md`: the master list, with a headed section for each of those five. This is the file to edit.
 - `topics/<slug>.md`: one page per topic, written out in detail. Each page starts with a navigation line (previous, list, next) that follows the reading order across sections, and ends with references to the spec.
-- `README.md` and `mkdocs.yml`: the same four sections, in the same order. The published nav is the `nav` list in `mkdocs.yml`.
+- `README.md` and `mkdocs.yml`: the same five sections, in the same order. The published nav is the `nav` list in `mkdocs.yml`.
 - `logo.png`: copy of `repo/branding/fluorine-logo.png`.
 
 ## Sources

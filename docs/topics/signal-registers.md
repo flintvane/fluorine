@@ -1,4 +1,4 @@
-[← Pausing: reads that do not subscribe](pausing.md) · [Topics](../index.md) · [Reactive sets →](reactive-sets.md)
+[← Pausing: reads that do not subscribe](pausing.md) · [Topics](../index.md) · [Derived values, self-writes and cycles →](derived-values.md)
 
 # 11. Signal registers and shadow registers
 
@@ -51,10 +51,10 @@ This is the purpose of the manual trigger. Objects whose state changes inside th
 
 To bind a model to WinForms text, visibility and enabled state, `FormsReactor` is the dedicated helper ([Binding a model to WinForms](winforms-binding.md)).
 
-A set of members, with reactions that follow one element or the whole picture, is a [`ReactiveSet<T>`](reactive-sets.md): a [`ReactiveHashedSet<T>`](reactive-sets.md) or a [`ReactiveSortedSet<T>`](reactive-sorted-sets.md). A dictionary of entries, with reactions that follow one key's presence, one key's value, or the whole picture, is a [`ReactiveDictionary<TKey, TValue>`](reactive-dictionaries.md): a [`ReactiveHashedDictionary<TKey, TValue>`](reactive-dictionaries.md) or a [`ReactiveSortedDictionary<TKey, TValue>`](reactive-sorted-dictionaries.md). A dictionary of sets, where each key holds a group of values, is a [`ReactiveMultiDictionary<TKey, TValue>`](reactive-multi-dictionaries.md). A fixed row of slots is a [`ReactiveArray<T>`](reactive-arrays.md). A sequence you insert into and delete from is a [`ReactiveList<T>`](reactive-lists.md). A double-ended queue, first in, first out by default, whose pops follow whether a new element is available at their end, is a [`ReactiveQueue<T>`](reactive-queues.md).
+Collections of members, entries or slots are registers with a value-less base too; they are covered in the Collections section, which starts with [Reactive sets](reactive-sets.md).
 
 ---
 
 *Spec references: §4.5, §12.8, §14.1, §14.2, §14.4; cs 1.1-1.5. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
-[← Pausing: reads that do not subscribe](pausing.md) · [Topics](../index.md) · [Reactive sets →](reactive-sets.md)
+[← Pausing: reads that do not subscribe](pausing.md) · [Topics](../index.md) · [Derived values, self-writes and cycles →](derived-values.md)
