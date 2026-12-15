@@ -34,7 +34,7 @@ Version 0.2.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 | Set of values per key | `ReactiveMultiDictionary<TKey,TValue>` | `ReactiveMultiDictionary<TKey,TValue>.Create(...)` | `ContainsKey`: presence. `TryGetValues`, `Contains(k,v)`: the whole group of k. `Entries`, `Keys`, `Count`, `KeyCount`, enumeration: whole |
 | Fixed-length slots | `ReactiveArray<T>` | `new ReactiveArray<T>(length)` or `(IEnumerable<T>)` | indexer: that slot. `Value`, `Count`, `Length`, enumeration: whole |
 | Sequence | `ReactiveList<T>` | `new ReactiveList<T>()` or `(IEnumerable<T>)` | indexer: that position. `Contains(x)`: whether x occurs. `Value`, `Count`, `IndexOf`, enumeration: whole |
-| FIFO of work items | `ReactiveQueue<T>` | `new ReactiveQueue<T>()` or `(IEnumerable<T>)` | `Pop`, `TryPop`: whether a new head is available |
+| Queue of work items, FIFO by default, LIFO with `PopBack` | `ReactiveQueue<T>` | `new ReactiveQueue<T>()` or `(IEnumerable<T>)` | `PopFront`, `TryPopFront`: whether a new head is available; `PopBack`, `TryPopBack`: the same at the tail; `Count`: the number of elements |
 | Derived value | `reactor.Computed(register, func)` | register is yours | (the function's reads) |
 | WPF `INotifyPropertyChanged` | `AutoNotify` | derive; stored properties are `[Reactive] public partial T Name { get; set; }` (generator `Fluorine.Generators.dll`, R-RM-4); derived values are getters marked `[AutoNotify]` | (the getters' reads) |
 | Text, visibility, enabled in WinForms | `FormsReactor` | `new FormsReactor()` | (the read functions' reads) |
@@ -203,10 +203,12 @@ Version 0.2.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 
 ### 4.7 Queues
 
-- **R-QUEUE-1** `ReactiveQueue<T>` is first in, first out. `Push` adds at the tail; `Pop` and `TryPop` take from the head. Constructors: parameterless, or with initial contents (null throws `ArgumentNullException`); construction triggers nothing. Elements are not compared.
-- **R-QUEUE-2** `Pop` and `TryPop` record a read on whether a new element is available at the head, also when the queue is empty. `TryPop` returns false on an empty queue; `Pop` throws `InvalidOperationException` after recording the read. `Push` records nothing.
-- **R-QUEUE-3** A push triggers only when the queue was empty, because the pushed element is then the new head. Every pop that removes an element triggers, including the pop that empties the queue. A reaction that pops one element per run takes buffered elements one per run and runs once more after the last, when `TryPop` returns false; a reaction that drains the queue in one run gets one follow-up run that finds it empty. A run that calls neither `Pop` nor `TryPop` drops the watch.
-- **R-QUEUE-4** Each element is taken by exactly one pop, from a reaction or outside one. Pushes from one thread keep their order. Which of several popping reactions takes an element is not specified.
+- **R-QUEUE-1** `ReactiveQueue<T>` is a double-ended queue, first in, first out by default. `PushBack` adds at the tail, `PushFront` adds at the head. `PopFront` and `TryPopFront` take from the head, `PopBack` and `TryPopBack` take from the tail. `Count` is the number of elements; `Clear` removes all. Constructors: parameterless, or with initial contents, head first (null throws `ArgumentNullException`); construction triggers nothing. Elements are not compared. All members can be called from any thread; creation needs no scheduler.
+- **R-QUEUE-2** `PopFront` and `TryPopFront` record a read on whether a new element is available at the head, also when the queue is empty; `PopBack` and `TryPopBack` record the same read at the tail. `TryPopBack` and `TryPopFront` return false on an empty queue; `PopFront` and `PopBack` throw `InvalidOperationException` after recording the read. `Count` records a read on the number of elements. `PushBack`, `PushFront` and `Clear` record nothing.
+- **R-QUEUE-3** A write triggers the readers of an end when that end changes: an element is added or taken there, or the queue becomes empty or non-empty. Each end wakes only its own readers. `PushBack` triggers the head only when the queue was empty, and always the tail. `PushFront` always triggers the head, and the tail only when the queue was empty. Every pop triggers its own end, including the pop that empties the queue; a pop that empties the queue also triggers the other end. A reaction that pops one element per run takes buffered elements one per run and runs once more after the last, when `TryPopFront` returns false; a reaction that drains the queue in one run gets one follow-up run that finds it empty. A run that calls no pop method drops the watch on the ends.
+- **R-QUEUE-4** Each element is taken by exactly one pop, at either end, from a reaction or outside one. Pushes from one thread keep their order. Which of several popping reactions takes an element is not specified.
+- **R-QUEUE-5** Every write that changes the number of elements triggers the readers of `Count`. `Clear` on a non-empty queue triggers both ends and `Count`; on an empty queue it triggers nothing.
+- **R-QUEUE-6** For last in, first out, add with `PushBack` and take with `PopBack` or `TryPopBack`. For urgent items, add with `PushFront` so they are taken before the queued ones.
 
 ## 5. AutoNotify and reactive methods
 
@@ -422,12 +424,26 @@ source.Set(new[] { "Ada", "Byron" });                // mirror follows
 var jobs = new ReactiveQueue<string>();
 reactor.Add("worker", () =>
 {
-    while (jobs.TryPop(out string job))
+    while (jobs.TryPopFront(out string job))
         Console.WriteLine("handling " + job);
 });
 
-jobs.Push("a");                                      // any thread
-jobs.Push("b");
+jobs.PushBack("a");                                      // any thread
+jobs.PushBack("b");
+```
+
+**Queue as a stack**
+
+```csharp
+var steps = new ReactiveQueue<string>();
+reactor.Add("undo", () =>
+{
+    if (steps.TryPopBack(out string step))           // last pushed first
+        Console.WriteLine("undo " + step);
+});
+
+steps.PushBack("a");
+steps.PushBack("b");                                     // undo b, then undo a
 ```
 
 ## 9. Exceptions
@@ -457,7 +473,7 @@ Standard .NET exceptions:
 | `ArgumentNullException` | null sequence for `Set`, `Apply` or a constructor; null dictionary or multi-dictionary key; null argument of a `FormsReactor.Bind*` | R-COL-11, R-DICT-1, R-MDICT-2, R-FORMS-1 |
 | `KeyNotFoundException` | indexer of a dictionary or its picture, absent key | R-COL-6, R-DICT-3 |
 | `ArgumentOutOfRangeException` | array or list index out of range; negative array length | R-ARR-1, R-ARR-2, R-LIST-2 |
-| `InvalidOperationException` | `ReactiveQueue.Pop` when empty; `ObservableCollectionConverter` with an unsupported value, a write to its collection, or `ConvertBack` | R-QUEUE-2, R-WPF-3, R-WPF-4 |
+| `InvalidOperationException` | `ReactiveQueue.PopFront` or `PopBack` when empty; `ObservableCollectionConverter` with an unsupported value, a write to its collection, or `ConvertBack` | R-QUEUE-2, R-WPF-3, R-WPF-4 |
 | `ArgumentException` | `ConverterParameter` string naming no `DictionaryViewMode`; null or empty name in `CreateNew` | R-WPF-6, R-SCHED-3, R-SCHED-14 |
 | any exception of user code | reaction, `Computed` function, queued action: raised through `Reactive.UnhandledException`; the action of `Run` or `CreateNew(name, action)` is thrown again in the caller | R-EXC-1, R-EXC-3, R-SCHED-12 |
 

@@ -15,46 +15,46 @@ namespace Fluorine
         {
             var queue = new ReactiveQueue<string>();
             var same = new Same();
-            queue.Push("a");
-            queue.Push(null);
-            queue.Push("a");
+            queue.PushBack("a");
+            queue.PushBack(null);
+            queue.PushBack("a");
 
-            Assert.Equal("a", queue.Pop());
-            Assert.Null(queue.Pop());
-            Assert.Equal("a", queue.Pop());
-            var empty = Assert.Throws<InvalidOperationException>(queue.Pop);
+            Assert.Equal("a", queue.PopFront());
+            Assert.Null(queue.PopFront());
+            Assert.Equal("a", queue.PopFront());
+            var empty = Assert.Throws<InvalidOperationException>(queue.PopFront);
             Assert.Equal("The queue is empty.", empty.Message);
 
             string missing = "sentinel";
-            Assert.False(queue.TryPop(out missing));
+            Assert.False(queue.TryPopFront(out missing));
             Assert.Null(missing);
 
             var numbers = new ReactiveQueue<int>();
             int zero = 5;
-            Assert.False(numbers.TryPop(out zero));
+            Assert.False(numbers.TryPopFront(out zero));
             Assert.Equal(0, zero);
-            numbers.Push(0);
-            Assert.True(numbers.TryPop(out zero));
+            numbers.PushBack(0);
+            Assert.True(numbers.TryPopFront(out zero));
             Assert.Equal(0, zero);
 
             var instances = new ReactiveQueue<Same>();
-            instances.Push(same);
-            instances.Push(same);
-            Assert.Same(same, instances.Pop());
-            Assert.Same(same, instances.Pop());
+            instances.PushBack(same);
+            instances.PushBack(same);
+            Assert.Same(same, instances.PopFront());
+            Assert.Same(same, instances.PopFront());
         }
 
         [Fact]
         public void ConstructorStoresTheSequenceAndRejectsNull()
         {
             var queue = new ReactiveQueue<string>(new[] { "a", null, "a" });
-            Assert.Equal("a", queue.Pop());
-            Assert.Null(queue.Pop());
-            Assert.Equal("a", queue.Pop());
-            Assert.False(queue.TryPop(out _));
+            Assert.Equal("a", queue.PopFront());
+            Assert.Null(queue.PopFront());
+            Assert.Equal("a", queue.PopFront());
+            Assert.False(queue.TryPopFront(out _));
 
             var empty = new ReactiveQueue<int>(new int[0]);
-            Assert.False(empty.TryPop(out _));
+            Assert.False(empty.TryPopFront(out _));
             Assert.Throws<ArgumentNullException>(() => new ReactiveQueue<int>(null));
         }
 
@@ -74,10 +74,10 @@ namespace Fluorine
         {
             var queue = new ReactiveQueue<Boom>();
             var item = new Boom();
-            queue.Push(item);
-            queue.Push(item);
-            Assert.Same(item, queue.Pop());
-            Assert.Same(item, queue.Pop());
+            queue.PushBack(item);
+            queue.PushBack(item);
+            Assert.Same(item, queue.PopFront());
+            Assert.Same(item, queue.PopFront());
         }
 
         [Fact]
@@ -90,16 +90,16 @@ namespace Fluorine
                 var seen = new List<int>();
                 new Reactor(scheduler).Add(() =>
                 {
-                    if (queue.TryPop(out var item))
+                    if (queue.TryPopFront(out var item))
                         seen.Add(item);
                 });
                 scheduler.Pump();
                 Assert.Empty(seen);
 
-                queue.Push(1);
+                queue.PushBack(1);
                 scheduler.Pump();
                 Assert.Equal(new[] { 1 }, seen.ToArray());
-                queue.Push(1);
+                queue.PushBack(1);
                 scheduler.Pump();
                 Assert.Equal(new[] { 1, 1 }, seen.ToArray());
                 scheduler.Pump();
@@ -110,7 +110,7 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.35-01 Empty TryPop subscribes; push reruns")]
+        [Fact(DisplayName = "cs12.35-01 Empty TryPopFront subscribes; push reruns")]
         public void WaitingTryPopRerunsWhenPushMakesAHead()
         {
             var scheduler = new ManualScheduler();
@@ -123,7 +123,7 @@ namespace Fluorine
                 new Reactor(scheduler).Add(() =>
                 {
                     runs++;
-                    var popped=queue.TryPop(out var seentm);
+                    var popped=queue.TryPopFront(out var seentm);
                     found |= popped;
                     if(popped) seen=seentm;
                 });
@@ -132,7 +132,7 @@ namespace Fluorine
                 Assert.False(found);
                 Assert.Equal("no",seen);
 
-                queue.Push(null);
+                queue.PushBack(null);
                 scheduler.Pump();
                 Assert.Equal(3, runs);
                 Assert.True(found);
@@ -140,7 +140,7 @@ namespace Fluorine
                 scheduler.Pump();
                 Assert.Equal(3, runs);
 
-                queue.Push("b");
+                queue.PushBack("b");
                 scheduler.Pump();
                 Assert.Equal(5, runs);
                 Assert.Equal("b", seen);
@@ -163,7 +163,7 @@ namespace Fluorine
                 new Reactor(scheduler).Add(() =>
                 {
                     runs++;
-                    if (queue.TryPop(out var item))
+                    if (queue.TryPopFront(out var item))
                         seen.Add(item);
                 });
                 scheduler.Pump();
@@ -171,7 +171,7 @@ namespace Fluorine
                 Assert.Equal(4, runs);
                 scheduler.Pump();
                 Assert.Equal(4, runs);
-                Assert.False(queue.TryPop(out _));
+                Assert.False(queue.TryPopFront(out _));
             }
             finally
             {
@@ -191,7 +191,7 @@ namespace Fluorine
                 new Reactor(scheduler).Add(() =>
                 {
                     runs++;
-                    while (queue.TryPop(out var item))
+                    while (queue.TryPopFront(out var item))
                         seen.Add(item);
                 });
                 scheduler.Pump();
@@ -200,8 +200,8 @@ namespace Fluorine
                 scheduler.Pump();
                 Assert.Equal(2, runs);
 
-                queue.Push(4);
-                queue.Push(5);
+                queue.PushBack(4);
+                queue.PushBack(5);
                 scheduler.Pump();
                 Assert.Equal(new[] { 1, 2, 3, 4, 5 }, seen.ToArray());
                 Assert.Equal(4, runs);
@@ -225,8 +225,8 @@ namespace Fluorine
                     runs++;
                     if (runs == 1)
                     {
-                        queue.Push("a");
-                        Assert.True(queue.TryPop(out var item));
+                        queue.PushBack("a");
+                        Assert.True(queue.TryPopFront(out var item));
                         Assert.Equal("a", item);
                     }
                 });
@@ -234,7 +234,7 @@ namespace Fluorine
                 Assert.Equal(2, runs);
                 // scheduler.Pump();
                 // Assert.Equal(1, runs);
-                Assert.False(queue.TryPop(out _));
+                Assert.False(queue.TryPopFront(out _));
             }
             finally
             {
@@ -249,22 +249,22 @@ namespace Fluorine
             try
             {
                 var queue = new ReactiveQueue<string>();
-                queue.Push("hidden");
+                queue.PushBack("hidden");
                 var runs = 0;
                 string paused = null;
                 new Reactor(scheduler).Add(() =>
                 {
                     runs++;
-                    Reaction.Pause(() => queue.TryPop(out paused));
+                    Reaction.Pause(() => queue.TryPopFront(out paused));
                 });
                 scheduler.Pump();
                 Assert.Equal(1, runs);
                 Assert.Equal("hidden", paused);
 
-                queue.Push("later");
+                queue.PushBack("later");
                 scheduler.Pump();
                 Assert.Equal(1, runs);
-                Assert.Equal("later", queue.Pop());
+                Assert.Equal("later", queue.PopFront());
             }
             finally
             {
@@ -287,25 +287,25 @@ namespace Fluorine
                     runs++;
                     if (!watch)
                         return;
-                    if (queue.TryPop(out var item))
+                    if (queue.TryPopFront(out var item))
                         seen.Add(item);
                 });
                 scheduler.Pump();
                 Assert.Equal(1, runs);
 
-                queue.Push("a");
-                queue.Push("b");
+                queue.PushBack("a");
+                queue.PushBack("b");
                 watch = false;
                 scheduler.Pump();
                 Assert.Equal(2, runs);
                 Assert.Empty(seen);
 
-                queue.Push("c");
+                queue.PushBack("c");
                 scheduler.Pump();
                 Assert.Equal(2, runs);
-                Assert.Equal("a", queue.Pop());
-                Assert.Equal("b", queue.Pop());
-                Assert.Equal("c", queue.Pop());
+                Assert.Equal("a", queue.PopFront());
+                Assert.Equal("b", queue.PopFront());
+                Assert.Equal("c", queue.PopFront());
             }
             finally
             {
@@ -324,7 +324,7 @@ namespace Fluorine
                 var reaction = new Reactor(scheduler).Add(() =>
                 {
                     runs++;
-                    queue.TryPop(out _);
+                    queue.TryPopFront(out _);
                 });
                 scheduler.Pump();
                 Assert.Equal(1, runs);
@@ -335,11 +335,11 @@ namespace Fluorine
                 Assert.True(reaction.ExecutionCount > afterDispose);
                 var settled = reaction.ExecutionCount;
 
-                queue.Push("z");
+                queue.PushBack("z");
                 scheduler.Pump();
                 Assert.Equal(1, runs);
                 Assert.Equal(settled, reaction.ExecutionCount);
-                Assert.Equal("z", queue.Pop());
+                Assert.Equal("z", queue.PopFront());
             }
             finally
             {
@@ -347,7 +347,7 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.35-02 Pop on empty subscribes, then throws")]
+        [Fact(DisplayName = "cs12.35-02 PopFront on empty subscribes, then throws")]
         public void PopOnEmptySubscribesThenThrows()
         {
             var scheduler = new ManualScheduler();
@@ -362,7 +362,7 @@ namespace Fluorine
                 new Reactor(scheduler).Add(() =>
                 {
                     runs++;
-                    got = queue.Pop();
+                    got = queue.PopFront();
                 });
                 scheduler.Pump();
                 Assert.Equal(1, runs);
@@ -371,7 +371,7 @@ namespace Fluorine
                 Assert.IsType<InvalidOperationException>(error);
                 Assert.Equal("The queue is empty.", error.Message);
 
-                queue.Push(4);
+                queue.PushBack(4);
                 scheduler.Pump();
                 Assert.Equal(3, runs);
                 Assert.Equal(4, got);
@@ -386,23 +386,23 @@ namespace Fluorine
             }
         }
 
-        [Fact(DisplayName = "cs12.37-01 Pop outside reaction takes the head")]
+        [Fact(DisplayName = "cs12.37-01 PopFront outside reaction takes the head")]
         public void OutsidePopRemovesTheHeadTheReactionWouldHaveTaken()
         {
             var scheduler = new ManualScheduler();
             try
             {
                 var queue = new ReactiveQueue<string>();
-                queue.Push("a");
-                queue.Push("b");
-                Assert.Equal("a", queue.Pop());
+                queue.PushBack("a");
+                queue.PushBack("b");
+                Assert.Equal("a", queue.PopFront());
 
                 var runs = 0;
                 var seen = new List<string>();
                 new Reactor(scheduler).Add(() =>
                 {
                     runs++;
-                    if (queue.TryPop(out var item))
+                    if (queue.TryPopFront(out var item))
                         seen.Add(item);
                 });
                 scheduler.Pump();
@@ -428,17 +428,17 @@ namespace Fluorine
                 var second = new List<int>();
                 new Reactor(scheduler).Add(() =>
                 {
-                    if (queue.TryPop(out var item))
+                    if (queue.TryPopFront(out var item))
                         first.Add(item);
                 });
                 new Reactor(scheduler).Add(() =>
                 {
-                    if (queue.TryPop(out var item))
+                    if (queue.TryPopFront(out var item))
                         second.Add(item);
                 });
                 scheduler.Pump();
                 for (var i = 0; i < 6; i++)
-                    queue.Push(i);
+                    queue.PushBack(i);
                 scheduler.Pump();
 
                 var taken = first.Concat(second).OrderBy(item => item).ToArray();
@@ -465,7 +465,7 @@ namespace Fluorine
             var done = new ManualResetEventSlim(false);
             host.NewReactor().Add(() =>
             {
-                while (queue.TryPop(out var item))
+                while (queue.TryPopFront(out var item))
                 {
                     got.Add(item);
                     if (got.Count == total)
@@ -484,7 +484,7 @@ namespace Fluorine
                     {
                         var start = id * each;
                         for (var i = 0; i < each; i++)
-                            queue.Push(start + i);
+                            queue.PushBack(start + i);
                     }
                     catch (Exception ex)
                     {
@@ -527,7 +527,7 @@ namespace Fluorine
                     {
                         var start = id * each;
                         for (var i = 0; i < each; i++)
-                            queue.Push(new Box(start + i));
+                            queue.PushBack(new Box(start + i));
                     }
                     catch (Exception ex)
                     {
@@ -541,7 +541,7 @@ namespace Fluorine
             var started = Stopwatch.StartNew();
             while (got.Count < total)
             {
-                if (queue.TryPop(out var box))
+                if (queue.TryPopFront(out var box))
                 {
                     if (box.A != box.B || box.B != box.C || box.C != box.D)
                         throw new InvalidOperationException("Torn queue element " + box.A);

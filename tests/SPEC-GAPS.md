@@ -80,3 +80,7 @@ After shutdown `Scheduler.Current` is null, so `new Reactor()` there throws (cs2
 - ES5. No public way to wait for one scheduler's shutdown to finish. Tests use `Reactive.Shutdown()` (cs3.11) or join the created thread (cs4.3). Is that intended?
 - ES6. `DispatcherScheduler.CreateNew(name, sta)`: the created thread is not a background thread (ThreadScheduler and WinForms threads are). Unspecified; a forgotten Shutdown keeps the process alive.
 - ES8. Base-class default `Scheduler.Shutdown()` (a user scheduler that does not override it) finishes immediately on the calling thread, even from another thread while the owner thread runs an item. Is that what a custom scheduler should get, given cs3.8 "the item that is running finishes" first?
+
+## Double-ended ReactiveQueue (2026-12-15, branch deque)
+
+- DQ1. cs12.36 says a push wakes the head readers only when the queue was empty (and `PushFront` the tail readers, a `PopBack` that leaves elements not the head readers, `Clear` wakes both ends). With the public API a test cannot observe those clauses: a read at an end that finds an element takes it and so triggers its own reaction, so no reader is ever subscribed to an end of a non-empty queue. Only the cases with an empty queue (a waiting reader is woken) and `Count` are testable. Is the "not woken" part meant as an implementation promise only, or is there a non-consuming read of an end (a `Peek`) in mind?

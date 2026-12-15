@@ -72,7 +72,7 @@ title.Name = "page title";
 
 `ReactiveMultiDictionary<TKey, TValue>` is built on that base too. It holds a set of values for each key, created with `ReactiveMultiDictionary<TKey, TValue>.Create`, and `Entries` is the picture of its pairs that you `Diff` ([Reactive multi-dictionaries](reactive-multi-dictionaries.md)).
 
-`ReactiveArray<T>` is a fixed-length sequence of slots ([Reactive arrays](reactive-arrays.md)). `ReactiveList<T>` is a variable-length sequence: insert and delete shift later positions, and `Contains` follows whether a value occurs at least once ([Reactive lists](reactive-lists.md)). `ReactiveQueue<T>` is a first-in, first-out queue: `Push` adds at the tail, and `Pop` and `TryPop` take from the head ([Reactive queues](reactive-queues.md)).
+`ReactiveArray<T>` is a fixed-length sequence of slots ([Reactive arrays](reactive-arrays.md)). `ReactiveList<T>` is a variable-length sequence: insert and delete shift later positions, and `Contains` follows whether a value occurs at least once ([Reactive lists](reactive-lists.md)). `ReactiveQueue<T>` is a double-ended queue, first in, first out by default: `PushBack` adds at the tail, `PushFront` adds at the head, `PopFront` and `TryPopFront` take from the head, and `PopBack` and `TryPopBack` take from the tail ([Reactive queues](reactive-queues.md)).
 
 ---
 
