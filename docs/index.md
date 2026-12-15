@@ -39,13 +39,15 @@ Format, within each section: `N. [Title](topics/slug.md): description`
 
 ## WPF
 
-1. [AutoNotify: notifying WPF](topics/autonotify.md): Derive a model from `AutoNotify`, mark properties, and raise `PropertyChanged` when their getters change.
-2. [Showing a reactive set in WPF](topics/observable-collections.md): `ObservableCollectionConverter` keeps a WPF `ObservableCollection` in step with a reactive set or dictionary.
+1. [The WPF scheduler](topics/wpf-scheduler.md): `DispatcherScheduler` attaches to the UI thread or starts a dispatcher thread, and what shutdown does to it.
+2. [AutoNotify: notifying WPF](topics/autonotify.md): Derive a model from `AutoNotify`, mark properties, and raise `PropertyChanged` when their getters change.
+3. [Showing a reactive set in WPF](topics/observable-collections.md): `ObservableCollectionConverter` keeps a WPF `ObservableCollection` in step with a reactive set or dictionary.
 
 ## WinForms
 
-1. [Binding a model to WinForms](topics/winforms-binding.md): `FormsReactor` binds text, visibility and enabled state, with `TextConverter` for typed values.
-2. [PersonEditor: one model in two windows](topics/person-editor.md): A demo that shows the same `Person` in WinForms and WPF, and how to build and run it.
+1. [The WinForms scheduler](topics/winforms-scheduler.md): `WinFormsScheduler` attaches to the message loop in `OnLoad` or starts a message-loop thread, and what shutdown does to it.
+2. [Binding a model to WinForms](topics/winforms-binding.md): `FormsReactor` binds text, visibility and enabled state, with `TextConverter` for typed values.
+3. [PersonEditor: one model in two windows](topics/person-editor.md): A demo that shows the same `Person` in WinForms and WPF, and how to build and run it.
 
 ## Comparison to other frameworks
 

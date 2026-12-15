@@ -1,10 +1,10 @@
-[← Showing a reactive set in WPF](observable-collections.md) · [Topics](../index.md) · [PersonEditor →](person-editor.md)
+[← The WinForms scheduler](winforms-scheduler.md) · [Topics](../index.md) · [PersonEditor →](person-editor.md)
 
-# 1. Binding a model to WinForms
+# 2. Binding a model to WinForms
 
 `FormsReactor` binds WinForms controls to functions that read (and, for text boxes, write) your model. It is a `Reactor`, so its bindings are reactions: they subscribe to whatever registers the read function touches, and they run on the scheduler of the reactor. `WinFormsScheduler`, `FormsReactor` and `TextConverter` are in `Fluorine.WinForms`. Reference `Fluorine` and `Fluorine.WinForms` from a WinForms application. The namespace is `Fluorine`.
 
-Create it on the UI thread after `WinFormsScheduler` is attached, and dispose it before the controls. `WinFormsScheduler.CreateNew(name)` starts a thread with a WinForms message loop, as `ThreadScheduler.CreateNew` does for an event loop (cs 6.1). Create the form there with `scheduler.Run(() => ...)`. After shutdown, that created loop ends; a scheduler attached with `AttachToCurrent` leaves the application's loop running (cs 3.7).
+Create it on the UI thread after `WinFormsScheduler` is attached, and dispose it before the controls. [The WinForms scheduler](winforms-scheduler.md) explains how to attach it and how to start a message-loop thread.
 
 ```csharp
 WinFormsScheduler.AttachToCurrent();
@@ -18,7 +18,7 @@ forms.BindEnabled(saveButton, () => person.Age >= 1);
 
 `FormsReactor()` uses `Scheduler.Current`. `FormsReactor(Scheduler)` uses the scheduler you pass. Either constructor throws `ReactiveException` when there is no scheduler, as `Reactor` does. There is no `keepAlive` constructor: a `FormsReactor` is always kept alive until it is disposed or the scheduler shuts down.
 
-The WinForms synchronisation context exists once the message loop has started. `Application.Run(new Form())` constructs the form first, so attach and bind in `OnLoad`, not in the control constructor. [PersonEditor](person-editor.md) follows that order.
+Attach and bind in `OnLoad`, not in the control constructor, because the WinForms synchronisation context exists once the message loop has started. [PersonEditor](person-editor.md) follows that order.
 
 ## Text
 
@@ -91,4 +91,4 @@ For the lower-level pattern of wrapping a control that holds its own data, see [
 
 *FormsReactor builds on reactors, pausing and `WinFormsScheduler` (cs 2, 2.24, 6). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
-[← Showing a reactive set in WPF](observable-collections.md) · [Topics](../index.md) · [PersonEditor →](person-editor.md)
+[← The WinForms scheduler](winforms-scheduler.md) · [Topics](../index.md) · [PersonEditor →](person-editor.md)

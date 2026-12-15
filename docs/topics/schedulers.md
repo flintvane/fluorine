@@ -43,29 +43,9 @@ reactor.Add(() => Console.WriteLine(total.Value));
 - An item that waits, for example with `Run` on another scheduler, holds a pool thread while it waits.
 - `Shutdown()` works as for every other scheduler ([Shutting down](shutdown.md)): items still queued do not run, the running item finishes, and the reactors are disposed afterwards.
 
-### WPF
+### WPF and WinForms
 
-```csharp
-public partial class App : Application
-{
-    protected override void OnStartup(StartupEventArgs e)
-    {
-        base.OnStartup(e);
-        DispatcherScheduler.AttachToCurrent();
-    }
-}
-```
-
-`AttachToCurrent` attaches a scheduler to the calling thread's dispatcher; calling it again returns the same scheduler (cs 5.3). `DispatcherScheduler.CreateNew(name, sta)` starts a new dispatcher thread, like `ThreadScheduler.CreateNew` (cs 5.2). The thread is a single-threaded apartment thread only when `sta` asks for it. Windows need one, so a thread that hosts windows is created with `DispatcherScheduler.CreateNew("ui", ApartmentState.STA)`. To notify WPF bindings, derive the model from `AutoNotify` ([AutoNotify](autonotify.md)).
-
-### WinForms
-
-```csharp
-// After the message loop has started, for example in OnLoad:
-WinFormsScheduler.AttachToCurrent();
-```
-
-The calling thread must have the WinForms `SynchronizationContext`; otherwise the call throws `ReactiveException` (cs 6.1). That context is installed when the message loop starts, not when a form or control is constructed. `Application.Run(new Form())` constructs the form first, so attach in `OnLoad` (or after `Application.Run` has begun), as [PersonEditor](person-editor.md) does. `WinFormsScheduler.CreateNew(name)` behaves as `ThreadScheduler.CreateNew` (cs 4.2, 6.1), with a WinForms message loop in place of the event loop, on a single-threaded apartment thread. When shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7). To bind text, visibility and enabled state, use `FormsReactor` ([Binding a model to WinForms](winforms-binding.md)).
+[The WPF scheduler](wpf-scheduler.md) explains `DispatcherScheduler`. [The WinForms scheduler](winforms-scheduler.md) explains `WinFormsScheduler`.
 
 ## Finding the scheduler of a thread
 

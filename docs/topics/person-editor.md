@@ -1,6 +1,6 @@
 [← Binding a model to WinForms](winforms-binding.md) · [Topics](../index.md) · [Comparison with other frameworks →](comparison.md)
 
-# 2. PersonEditor: one model in two windows
+# 3. PersonEditor: one model in two windows
 
 `demos/PersonEditor` opens the same `Person` in a WinForms window and a WPF window. Typing in either window updates the other. The model has no reference to either UI framework. A second WPF window demonstrates `ObservableCollectionConverter` on a `ReactiveHashedDictionary` and a `ReactiveSortedDictionary`.
 

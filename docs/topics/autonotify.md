@@ -1,6 +1,6 @@
-[← The Reactive attribute and the source generator](reactive-attribute.md) · [Topics](../index.md) · [Showing a reactive set in WPF →](observable-collections.md)
+[← The WPF scheduler](wpf-scheduler.md) · [Topics](../index.md) · [Showing a reactive set in WPF →](observable-collections.md)
 
-# 1. AutoNotify: notifying WPF
+# 2. AutoNotify: notifying WPF
 
 WPF bindings listen to `INotifyPropertyChanged`. `AutoNotify` is a model base class that raises `PropertyChanged` when a marked getter starts returning a different value (cs 11). It lives in the `Fluorine` project. The getter reads registers in the usual way, so the notification is just another reaction: it runs on the scheduler where the object was created.
 
@@ -84,4 +84,4 @@ The same object can be bound from WinForms without `PropertyChanged`: a `FormsRe
 
 *Spec references: cs 11, 11.6, 2.2. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
-[← The Reactive attribute and the source generator](reactive-attribute.md) · [Topics](../index.md) · [Showing a reactive set in WPF →](observable-collections.md)
+[← The WPF scheduler](wpf-scheduler.md) · [Topics](../index.md) · [Showing a reactive set in WPF →](observable-collections.md)

@@ -49,7 +49,7 @@ protected override void OnExit(ExitEventArgs e)   // WPF App
 }
 ```
 
-A `DispatcherScheduler` attached with `AttachToCurrent()` leaves the dispatcher running after its shutdown; the application ends it as usual. One created with `DispatcherScheduler.CreateNew` ends its dispatcher thread.
+A `DispatcherScheduler` ([The WPF scheduler](wpf-scheduler.md)) attached with `AttachToCurrent()` leaves the dispatcher running after its shutdown; the application ends it as usual. One created with `DispatcherScheduler.CreateNew` ends its dispatcher thread.
 
 ## After a shutdown
 

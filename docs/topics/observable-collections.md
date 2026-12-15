@@ -1,6 +1,6 @@
-[← AutoNotify: notifying WPF](autonotify.md) · [Topics](../index.md) · [Binding a model to WinForms →](winforms-binding.md)
+[← AutoNotify: notifying WPF](autonotify.md) · [Topics](../index.md) · [The WinForms scheduler →](winforms-scheduler.md)
 
-# 2. Showing a reactive set in WPF
+# 3. Showing a reactive set in WPF
 
 A WPF `ItemsControl` or `ListBox` binds to an `ObservableCollection`. `ObservableCollectionConverter` is an `IValueConverter` that turns a reactive set or dictionary into an `ObservableCollection` and keeps that collection in step with the source.
 
@@ -72,4 +72,4 @@ A `ReactiveHashedDictionary` has no order: `Added` appends the entry, and `Remov
 
 *`ObservableCollectionConverter` is described here from the C# library. The collection is kept in step through a reaction on the constructing thread's scheduler.*
 
-[← AutoNotify: notifying WPF](autonotify.md) · [Topics](../index.md) · [Binding a model to WinForms →](winforms-binding.md)
+[← AutoNotify: notifying WPF](autonotify.md) · [Topics](../index.md) · [The WinForms scheduler →](winforms-scheduler.md)
