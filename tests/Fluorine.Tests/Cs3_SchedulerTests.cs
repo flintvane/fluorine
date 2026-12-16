@@ -241,7 +241,7 @@ namespace Fluorine
             int before = ts.ScheduleCalls;
             ts.Queue(() => order.Add("a"));
             Assert.Equal(before + 1, ts.ScheduleCalls);
-            ts.Queue(reaction);
+            reaction.RequestRun();
             Assert.Equal(before + 2, ts.ScheduleCalls);
             Assert.Equal(["r"], order.Snapshot());
             Assert.Equal(1, runs);

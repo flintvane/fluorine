@@ -74,15 +74,15 @@ namespace Fluorine
         /// and <see cref="Current"/> and <see cref="ForThread"/> find it. See semantics-cs.md 3.6, 3.9 and 3.13.
         /// </remarks>
         /// <exception cref="ReactiveException">The calling thread already has a scheduler.</exception>
-        protected Scheduler() 
+        protected Scheduler()
         {
-            lock(StaticLock)
+            lock (StaticLock)
                 Install();
         }
 
         // Sets the scheduler of the calling thread and returns the previous one. For schedulers whose
         // items do not run on one fixed thread: set it around each item and restore it afterwards.
-        private protected static Scheduler SwapCurrent(Scheduler next)
+        internal static Scheduler SwapCurrent(Scheduler next)
         {
             var previous = _tCurrent;
             _tCurrent = next;
@@ -173,7 +173,7 @@ namespace Fluorine
         /// the run is not queued. See semantics-cs.md 3.2.
         /// </remarks>
         /// <param name="reaction">The reaction to run.</param>
-        public void Queue(Reaction reaction)
+        internal void Queue(Reaction reaction)
         {
             if (reaction != null)
                 Queue(() => Run(reaction));
@@ -286,8 +286,8 @@ namespace Fluorine
                 }
 
                 DisposeAllReactors();
-                lock(StaticLock)
-                Uninstall();
+                lock (StaticLock)
+                    Uninstall();
                 _finished.Set();
             }
             catch (Exception e)
@@ -357,6 +357,8 @@ namespace Fluorine
             All.Remove(this);
         }
 
+        #region Synchronous fuckery
+
         /// <summary>
         /// Runs <paramref name="action"/> on this scheduler and returns when it has run.
         /// </summary>
@@ -407,7 +409,7 @@ namespace Fluorine
                 WaitOrDie(ready);
             }
 
-            if (error!=null)
+            if (error != null)
                 ExceptionDispatchInfo.Capture(error).Throw();
         }
 
@@ -437,7 +439,7 @@ namespace Fluorine
         /// var person = wpf.Run(() =&gt; new Person());   // created on the dispatcher thread
         /// </code>
         /// </example>
-        public T Run<T>(Func<T> action)
+        public T Run<T>(Func<T>? action)
             => action == null ? default(T) : Current == this ? action() : RunElsewhere(action);
 
         private T RunElsewhere<T>(Func<T> action)
@@ -463,9 +465,40 @@ namespace Fluorine
                 }
             });
             WaitOrDie(ready);
-            if (error!=null)
+            if (error != null)
                 ExceptionDispatchInfo.Capture(error).Throw();
             return result;
         }
+
+        #endregion
+
+        #region Even more synchronous fuckery
+
+        private readonly HashSet<Reaction> outerReactions = new HashSet<Reaction>();
+
+        protected internal virtual void Execute(Reaction reaction)
+        {
+            if (IsFinishing) 
+                return;
+            if (!IsCurrentScheduler)
+                throw new ReactiveException("Execute can only be performed on the correct thread");
+            if (Reaction.IsRecording)
+                throw new ReactiveException("Cannot execute a reaction when another one is running");
+            var beforeR = CurrentReaction;
+            var added = beforeR != null && outerReactions.Add(beforeR);
+            var beforeP = PauseCount;
+            try
+            {
+                reaction.NestedRun(outerReactions.Contains(reaction));
+            }
+            finally
+            {
+                CurrentReaction = beforeR;
+                PauseCount = beforeP;
+                if (added) outerReactions.Remove(beforeR);
+            }
+        }
+
+        #endregion
     }
 }

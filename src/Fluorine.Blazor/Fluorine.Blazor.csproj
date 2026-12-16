@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>13</LangVersion>
+    <RootNamespace>Fluorine</RootNamespace>
+    <AssemblyName>Fluorine.Blazor</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- A package, not the shared framework: WebAssembly hosts have no Microsoft.AspNetCore.App. -->
+    <SupportedPlatform Include="browser" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="8.0.34" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Fluorine\Fluorine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fluorine.Tests" />
+  </ItemGroup>
+</Project>

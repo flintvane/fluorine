@@ -51,7 +51,7 @@ The classes below are the standard realisation of a register. Other storage mode
 **Creating reactions**
 2.6 Reactions are only created through a reactor.
 2.7 `Reactor.Add(lambda)` and `Reactor.Add(name, lambda)` create a reaction, queue its first run on the scheduler of the reactor, and return the `Reaction`.
-2.8 A reaction never runs inline, also not when the caller is on the scheduler thread.
+2.8 A reaction never runs inline, also not when the caller is on the scheduler thread, except through `Reaction.Execute()` (3.19).
 2.9 `Add` on a disposed reactor creates nothing and returns null. It is not an error and is not logged (12.12).
 2.10 A reaction always has a reactor (12.2). "The scheduler of a reaction" means the scheduler of the reactor the reaction belongs to.
 2.11 Disposing the reactor disposes all its reactions (12.3).
@@ -78,9 +78,9 @@ The classes below are the standard realisation of a register. Other storage mode
 ## 3. Schedulers
 
 3.1 `Scheduler` is an abstract class. Every scheduler, whether supplied by the library or written by a user, derives from it. Schedulers and reactors offer a common queueing interface (12.4).
-3.2 `Scheduler.Queue(Reaction)` queues one run of the reaction and returns nothing. It never runs the reaction inline (13.5, 13.7) and raises no exception of its own (1.8). A run that is still queued when the shutdown begins does not run. After the shutdown has begun, the run is not queued, silently (11.15).
+3.2 A reaction queues its runs on the scheduler of its reactor (2.10, 2.15). Queueing a run returns nothing. It never runs the reaction inline (13.5, 13.7) and raises no exception of its own (1.8). A run that is still queued when the shutdown begins does not run. After the shutdown has begun, the run is not queued, silently (11.15).
 3.3 `Scheduler.Queue(Action)` queues an arbitrary action of the user, in the same order as the reaction runs. It returns nothing, never runs the action inline and raises no exception of its own (1.8). An action that is still queued when the shutdown begins does not run, and an action that arrives after the shutdown began is ignored, silently (11.15). The action is not a reaction: no reads are recorded. Every exception thrown by the action is logged (7.1).
-3.4 A derived scheduler implements the abstract `Queue(Action)`, which places an item in its queue to be executed on its own thread. `Queue(Reaction)` hands its work to `Queue(Action)`. A queued reaction is run through the protected `Run(Reaction)` of the base class, which runs the reaction synchronously. This is the only way for a scheduler to run a reaction; `Reaction.Run()` itself is internal to the library.
+3.4 A derived scheduler implements the abstract `Queue(Action)`, which places an item in its queue to be executed on its own thread. A queued reaction is run through the protected `Run(Reaction)` of the base class, which runs the reaction synchronously. This is the only way for a scheduler to run a queued reaction; `Reaction.Run()` itself is internal to the library.
 3.5 `Reaction.Run()` runs the lambda, during which all reads are recorded. Afterwards, the reaction is disconnected from all registers that it no longer read (7.3). An exception from the lambda is handled as in 8.1.
 3.6 The scheduler of a thread is a thread-static, `Scheduler.Current`. A scheduler installs itself on its own thread (11.3). When its shutdown has finished, it removes itself from that thread, so `Scheduler.Current` is null there afterwards. Until then it stays installed, because the item that is already running still runs on it.
 3.7 The loop of a scheduler created by `CreateNew` runs from its creation on (4.2, 5.2). A scheduler that attaches to an existing loop uses that loop (5.3, 6.1). When its shutdown has finished (3.8), a scheduler ends a loop it created and leaves a loop it attached to running.
@@ -93,12 +93,20 @@ The classes below are the standard realisation of a register. Other storage mode
 3.14 The scheduler of a thread is the same object for as long as the thread lives (3.13, 5.3, 6.1).
 
 **Nesting**
-3.15 Nested message pumps are prohibited on every scheduler. A reaction runs no message pump (10.3). At most one reaction runs per thread (10.4).
+3.15 Nested message pumps are prohibited on every scheduler. A reaction runs no message pump (10.3). At most one reaction runs per thread (10.4), except an inline run inside a paused reaction (3.19).
 3.16 `Reaction.Run()` on a thread where another reaction is running does not start the reaction and throws `ReactiveException` (10.4). This is a programming error in the scheduler. Everything after the throw is undefined.
 
 **Running work and waiting**
 3.17 `Scheduler.Run(Action)` runs the action on the scheduler and returns when it has run. Called on the thread of the scheduler itself, it runs the action inline. Otherwise it queues the action (3.3) and waits for it. An exception thrown by the action is rethrown to the caller and is not logged. If the scheduler finishes before the action ran, the call throws `ReactiveException` (15.2). A null action does nothing.
 3.18 `Scheduler.Run<T>(Func<T>)` follows 3.17 and returns the result of the function. A null function returns `default(T)`.
+
+3.19 `Reaction.Execute()` runs the reaction inline (10.5), on the scheduler of the reaction (2.10), and returns when the run has ended. Every scheduler provides it, only on its own logical thread and only when no reaction is recording (10.5).
+
+3.20 `Reaction.Execute()` throws `ReactiveException` when it is called off the logical thread of the reaction's scheduler (10.6), or while a reaction is recording (10.7), unless the shutdown of the scheduler has begun (3.8). The reaction does not run (15.2).
+
+3.21 What counts as the logical thread is decided by the scheduler of the reaction. For a scheduler bound to one thread, such as a thread, WPF or WinForms scheduler, it is that thread. For a pooled scheduler, it is the thread while it runs one of the scheduler's items.
+
+3.22 During the inline run, `Scheduler.Current` is the scheduler of the reaction, and `Reaction.Current` is the reaction being executed. Afterwards, both are what they were before the call (10.9). The inline run starts unpaused (10.9).
 
 ## 4. Thread and pooled schedulers
 
@@ -126,7 +134,6 @@ The classes below are the standard realisation of a register. Other storage mode
 7.1 "Logged" (15.1) means that the error is raised through `Reactive.UnhandledException`, a public static event of type `Action<Exception>`. When no handler is attached, a warning is written to the console. When a handler itself throws, a warning with both the original error and the handler's exception is written to the console, and the loop continues, so a faulty handler cannot stop a loop.
 7.2 `ReactiveException` signals an issue with the usage of the Fluorine library. Every case is listed in section 10. It is thrown to the caller as an ordinary exception and is not logged. It derives from `Exception` and has the usual constructors: `ReactiveException()`, `ReactiveException(string message)` and `ReactiveException(string message, Exception inner)`. Every other exception, from the .NET libraries or from user code (anything the user writes with Fluorine, including an overridden `Queue(Action)`), keeps its own type and reaches its caller, or `Reactive.UnhandledException` (7.3), as it is.
 7.3 Only exceptions from user code that has no caller to receive them are logged: an unhandled exception from a reaction or from a queued action (15.1, 3.3). The action of `CreateNew` has a caller, so its exception is thrown to that caller (4.2a).
-7.4 `Reaction.ExecutionCount` returns how often the reaction has run (15.3). It is for monitoring only: it can be read at any time, and it never changes how anything behaves.
 
 ## 8. Computed values
 
@@ -165,6 +172,7 @@ The continuation resumes on the captured synchronisation context, usually the UI
 | Ending a pause that was not started | `Reaction.ContinueRecording()` at a pause count of zero | 2.20 |
 | Attempting to create a second scheduler on a thread | `CreateNew`, `AttachToCurrent` of another type | 3.13 |
 | Starting a reaction while another one runs on the same thread | `Reaction.Run()`, through a nested pump | 3.16 |
+| Executing a reaction inline off the logical thread of its scheduler, or while a reaction records | `Reaction.Execute()` | 3.20 |
 | Running work on a scheduler that finishes before the work ran | `Scheduler.Run(Action)`, `Scheduler.Run<T>(Func<T>)` | 3.17, 3.18 |
 | Attaching WinForms where there is no WinForms context | `WinFormsScheduler.AttachToCurrent()` | 6.1 |
 | Diffing a collection picture against a picture of another collection | `Version.Diff(previous)` of a set, dictionary or multi-dictionary | 12.13, 12.42 |

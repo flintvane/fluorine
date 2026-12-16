@@ -75,7 +75,9 @@ namespace Fluorine
         /// </summary>
         /// <remarks>It can be read at any time from any thread and never changes how anything behaves.
         /// See semantics-cs.md 7.4.</remarks>
-        public int ExecutionCount => Volatile.Read(ref _executionCount);
+        internal int ExecutionCount => Volatile.Read(ref _executionCount);
+
+        public void Execute() => _reactor.Execute(this);
 
         /// <summary>
         /// Stops recording reads of the running reaction on this thread until the matching
@@ -234,17 +236,15 @@ namespace Fluorine
             if (Current != null)
                 throw new ReactiveException(
                     "A second reaction cannot start while another reaction is running on this thread.");
-            Interlocked.Exchange(ref _queued, 0);
+            // If we were not queued, then fuck it. Not doing it. Nobody asked for this
+            if (Interlocked.Exchange(ref _queued, 0) != 1) return;
             Interlocked.Increment(ref _executionCount);
             var lambda = Volatile.Read(ref _lambda);
             // The scheduler that runs this reaction is Scheduler.Current here: reactions run on their
             // scheduler's own thread, through Scheduler.Run(Reaction).
             var scheduler = Scheduler.Current;
-            if (scheduler != null)
-            {
-                scheduler.PauseCount = 0;
-                scheduler.CurrentReaction = this;
-            }
+            scheduler.PauseCount = 0;
+            scheduler.CurrentReaction = this;
             try
             {
                 lambda?.Invoke();
@@ -256,11 +256,40 @@ namespace Fluorine
             finally
             {
                 UnsubscribeStale(_executionCount);
-                if (scheduler != null)
-                {
-                    scheduler.PauseCount = 0;
-                    scheduler.CurrentReaction = null;
-                }
+                scheduler.PauseCount = 0;
+                scheduler.CurrentReaction = null;
+            }
+        }
+
+        /// <summary>
+        /// Will not clear the queued if we are nested, will also not increase the executionCount so we keep the previously
+        /// read registers
+        /// </summary>
+        /// <param name="alreadyRunningInOuterScope"></param>
+        internal void NestedRun(bool alreadyRunningInOuterScope)
+        {
+            if (!alreadyRunningInOuterScope)
+            {
+                Interlocked.Increment(ref _executionCount);
+                Interlocked.Exchange(ref _queued, 0);
+            }
+            var lambda = Volatile.Read(ref _lambda);
+            var scheduler = Scheduler.Current;
+            scheduler.PauseCount = 0;
+            scheduler.CurrentReaction = this;
+            try
+            {
+                lambda?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                Reactive.OnUnhandledException(ex);
+            }
+            finally
+            {
+                UnsubscribeStale(_executionCount);
+                scheduler.PauseCount = 0;
+                scheduler.CurrentReaction = null;
             }
         }
 
