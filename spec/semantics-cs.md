@@ -78,9 +78,9 @@ The classes below are the standard realisation of a register. Other storage mode
 ## 3. Schedulers
 
 3.1 `Scheduler` is an abstract class. Every scheduler, whether supplied by the library or written by a user, derives from it. Schedulers and reactors offer a common queueing interface (12.4).
-3.2 `Scheduler.Queue(Reaction)` queues one run of the reaction and returns nothing. It never runs the reaction inline (13.5, 13.7) and raises no exception of its own (1.8). A run that is still queued when the shutdown begins does not run. After the shutdown has begun, the run is not queued, silently (11.15).
+3.2 A reaction queues its runs on the scheduler of its reactor (2.10, 2.15). Queueing a run returns nothing. It never runs the reaction inline (13.5, 13.7) and raises no exception of its own (1.8). A run that is still queued when the shutdown begins does not run. After the shutdown has begun, the run is not queued, silently (11.15).
 3.3 `Scheduler.Queue(Action)` queues an arbitrary action of the user, in the same order as the reaction runs. It returns nothing, never runs the action inline and raises no exception of its own (1.8). An action that is still queued when the shutdown begins does not run, and an action that arrives after the shutdown began is ignored, silently (11.15). The action is not a reaction: no reads are recorded. Every exception thrown by the action is logged (7.1).
-3.4 A derived scheduler implements the abstract `Queue(Action)`, which places an item in its queue to be executed on its own thread. `Queue(Reaction)` hands its work to `Queue(Action)`. A queued reaction is run through the protected `Run(Reaction)` of the base class, which runs the reaction synchronously. This is the only way for a scheduler to run a reaction; `Reaction.Run()` itself is internal to the library.
+3.4 A derived scheduler implements the abstract `Queue(Action)`, which places an item in its queue to be executed on its own thread. A queued reaction is run through the protected `Run(Reaction)` of the base class, which runs the reaction synchronously. This is the only way for a scheduler to run a reaction; `Reaction.Run()` itself is internal to the library.
 3.5 `Reaction.Run()` runs the lambda, during which all reads are recorded. Afterwards, the reaction is disconnected from all registers that it no longer read (7.3). An exception from the lambda is handled as in 8.1.
 3.6 The scheduler of a thread is a thread-static, `Scheduler.Current`. A scheduler installs itself on its own thread (11.3). When its shutdown has finished, it removes itself from that thread, so `Scheduler.Current` is null there afterwards. Until then it stays installed, because the item that is already running still runs on it.
 3.7 The loop of a scheduler created by `CreateNew` runs from its creation on (4.2, 5.2). A scheduler that attaches to an existing loop uses that loop (5.3, 6.1). When its shutdown has finished (3.8), a scheduler ends a loop it created and leaves a loop it attached to running.
@@ -102,7 +102,7 @@ The classes below are the standard realisation of a register. Other storage mode
 
 3.19 `Reaction.Execute()` runs the reaction inline (10.5), on the scheduler of the reaction (2.10), and returns when the run has ended. Every scheduler provides it, only on its own logical thread and only when no reaction is recording (10.5).
 
-3.20 `Reaction.Execute()` throws `ReactiveException` when it is called off the logical thread of the reaction's scheduler (10.6), or while a reaction is recording (10.7). The reaction does not run (15.2).
+3.20 `Reaction.Execute()` throws `ReactiveException` when it is called off the logical thread of the reaction's scheduler (10.6), or while a reaction is recording (10.7), unless the shutdown of the scheduler has begun (3.8). The reaction does not run (15.2).
 
 3.21 What counts as the logical thread is decided by the scheduler of the reaction. For a scheduler bound to one thread, such as a thread, WPF or WinForms scheduler, it is that thread. For a pooled scheduler, it is the thread while it runs one of the scheduler's items.
 
