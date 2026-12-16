@@ -78,6 +78,14 @@ namespace Fluorine
         public int ExecutionCount => Volatile.Read(ref _executionCount);
 
         /// <summary>
+        /// Decreases the execution count so the next read will preserve those that are already there
+        /// Used when reactions are executed in a nested manner
+        /// </summary>
+        internal void MergeNextReads() => Interlocked.Decrement(ref _executionCount);
+
+        public void Execute() => _reactor.Execute(this);
+        
+        /// <summary>
         /// Stops recording reads of the running reaction on this thread until the matching
         /// <see cref="ContinueRecording"/>.
         /// </summary>

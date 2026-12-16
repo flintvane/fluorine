@@ -20,10 +20,9 @@ namespace Fluorine
         /// <exception cref="ArgumentNullException"><paramref name="services"/> is null.</exception>
         public static IServiceCollection AddFluorine(this IServiceCollection services)
         {
-            if (services == null)
-                throw new ArgumentNullException(nameof(services));
+            ArgumentNullException.ThrowIfNull(services);
             services.AddSingleton(_ => PuddleScheduler.CreateNew("blazor"));
-            services.AddSingleton<IRenderScheduler>(sp => sp.GetRequiredService<PuddleScheduler>());
+            services.AddSingleton<Scheduler>(sp => sp.GetRequiredService<PuddleScheduler>());
             return services;
         }
 
@@ -39,11 +38,9 @@ namespace Fluorine
         /// <returns><paramref name="services"/>, so calls can be chained.</returns>
         public static IServiceCollection AddFluorineServer(this IServiceCollection services)
         {
-            if (services == null)
-                throw new ArgumentNullException(nameof(services));
+            ArgumentNullException.ThrowIfNull(services);
             services.AddScoped(_ => new CircuitScheduler());
             services.AddScoped<Scheduler>(sp => sp.GetRequiredService<CircuitScheduler>());
-            services.AddScoped<IRenderScheduler>(sp => sp.GetRequiredService<CircuitScheduler>());
             return services;
         }
     }

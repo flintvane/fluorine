@@ -399,5 +399,8 @@ namespace Fluorine
                     a.Dispose();
             }
         }
+
+        internal void Execute(Reaction reaction) 
+            => _scheduler.Execute(reaction);
     }
 }

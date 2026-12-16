@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 
@@ -359,6 +360,8 @@ namespace Fluorine
             All.Remove(this);
         }
 
+        #region Synchronous fuckery
+
         /// <summary>
         /// Runs <paramref name="action"/> on this scheduler and returns when it has run.
         /// </summary>
@@ -469,5 +472,38 @@ namespace Fluorine
                 ExceptionDispatchInfo.Capture(error).Throw();
             return result;
         }
+
+        #endregion
+
+        #region Even more synchronous fuckery
+
+        private readonly HashSet<Reaction> outerReactions = new HashSet<Reaction>();
+        
+        protected internal virtual void Execute(Reaction reaction)
+        {
+            if (!IsCurrentScheduler)
+                throw new ReactiveException("Execute can only be performed on the correct thread");
+            if (Reaction.IsRecording)
+                throw new ReactiveException("Cannot execute a reaction when another one is running");
+            var beforeR = CurrentReaction;
+            bool added = beforeR != null && outerReactions.Add(beforeR);
+            var beforeP = PauseCount;
+            try
+            {
+                CurrentReaction = null;
+                PauseCount = 0;
+                if (outerReactions.Contains(reaction))
+                    reaction.MergeNextReads();
+                Run(reaction);
+            }
+            finally
+            {
+                CurrentReaction = beforeR;
+                PauseCount = beforeP;
+                if (added) outerReactions.Remove(reaction);
+            }
+        }
+
+        #endregion
     }
 }

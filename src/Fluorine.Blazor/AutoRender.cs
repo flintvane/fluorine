@@ -38,7 +38,7 @@ namespace Fluorine
 
         // The scheduler that runs this wrapper's reaction: the puddle (WASM) or the circuit's scheduler (server).
         [Inject]
-        IRenderScheduler RenderScheduler { get; set; }
+        Scheduler RenderScheduler { get; set; }
 
         /// <summary>The markup to keep up to date. Registers read while it is built become dependencies.</summary>
         [Parameter]

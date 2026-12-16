@@ -14,7 +14,7 @@ namespace Fluorine
     /// only. Created by DI (scoped, see AddFluorineServer) when a component first injects it, which happens on the
     /// dispatcher, so that is where the context is captured. Disposed with the circuit's scope.
     /// </remarks>
-    internal sealed class CircuitScheduler : Scheduler, IRenderScheduler, IDisposable
+    internal sealed class CircuitScheduler : Scheduler, IDisposable
     {
         static readonly SendOrPostCallback Pump = state => ((CircuitScheduler)state).RunOne();
         static int _count;
@@ -40,11 +40,19 @@ namespace Fluorine
         // The logical-thread test: are we running inside the circuit's dispatcher?
         bool OnDispatcher => SynchronizationContext.Current == _context;
 
-        void IRenderScheduler.Execute(Reaction r)
+        protected internal override void Execute(Reaction reaction)
         {
             if (!OnDispatcher)
                 throw new ReactiveException("A circuit scheduler can only execute on its circuit's dispatcher");
-            RenderExecution.Execute(this, r, Run);
+            var previous = SwapCurrent(this);
+            try
+            {
+                base.Execute(reaction);
+            }
+            finally
+            {
+                SwapCurrent(previous);
+            }
         }
 
         public override void Queue(Action action)

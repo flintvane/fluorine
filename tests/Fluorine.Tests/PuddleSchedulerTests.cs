@@ -21,7 +21,6 @@ namespace Fluorine
             using var log = new Log();
             using var host = new Host("puddle-nested-reads");
             var scheduler = host.Puddle;
-            IRenderScheduler render = scheduler;
 
             var number = new Register<int>(0);
             var text = new Register<string>("before");
@@ -63,7 +62,7 @@ namespace Fluorine
                     Reaction.Pause(() =>
                     {
                         stage = 2;
-                        render.Execute(reaction);
+                        reaction.Execute();
                         currentAfterNested = Reaction.Current;
                         stage = 1;
                     });
@@ -87,7 +86,7 @@ namespace Fluorine
             Assert.Equal(1, Volatile.Read(ref runs));
 
             stage = 1;
-            render.Execute(reaction);
+            reaction.Execute();
             AssertNoLog(log);
             Assert.Equal(3, Volatile.Read(ref runs));
             Assert.Same(reaction, innerCurrent);
