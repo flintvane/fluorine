@@ -6,12 +6,20 @@
     <AssemblyName>Fluorine</AssemblyName>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Fluorine is a reactive programming library for C#: program state lives in registers, and reactions rerun when the registers they read change. Includes the [Reactive] source generator.</Description>
+    <PackageTags>reactive;reactivity;mvvm;registers;reactions;source-generator</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fluorine.Wpf" />
     <InternalsVisibleTo Include="Fluorine.WinForms" />
     <InternalsVisibleTo Include="Fluorine.Tests" />
         <InternalsVisibleTo Include="Fluorine.Blazor"/>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The [Reactive] source generator ships inside this package as an analyzer, not as a reference. -->
+    <ProjectReference Include="..\Fluorine.Generators\Fluorine.Generators.csproj"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../llms.md"/>

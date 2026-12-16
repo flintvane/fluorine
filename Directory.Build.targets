@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    Packs Fluorine.Generators.dll into the Fluorine package under analyzers/dotnet/cs/,
+    so projects that reference the Fluorine package run the [Reactive] generator automatically.
+  -->
+  <Target Name="AddFluorineGeneratorToPackage"
+          BeforeTargets="_GetPackageFiles"
+          Condition="'$(MSBuildProjectName)' == 'Fluorine'">
+    <PropertyGroup>
+      <_FluorineGeneratorDll>$(MSBuildThisFileDirectory)src/Fluorine.Generators/bin/$(Configuration)/netstandard2.0/Fluorine.Generators.dll</_FluorineGeneratorDll>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_FluorineGeneratorDll)')" Text="$(_FluorineGeneratorDll) not found; cannot pack the generator into the Fluorine package." />
+    <ItemGroup>
+      <None Include="$(_FluorineGeneratorDll)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+  </Target>
+</Project>

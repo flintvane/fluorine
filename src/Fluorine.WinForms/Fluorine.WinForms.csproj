@@ -7,11 +7,14 @@
     <AssemblyName>Fluorine.WinForms</AssemblyName>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>WinForms support for Fluorine: the WinFormsScheduler bound to the message loop, and FormsReactor bindings for text, visibility and enabled state.</Description>
+    <PackageTags>reactive;reactivity;mvvm;winforms;databinding</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fluorine.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Fluorine\Fluorine.csproj" />
+    <!-- PrivateAssets=none: let the [Reactive] generator in the Fluorine package flow to consumers of this package. -->
+    <ProjectReference Include="..\Fluorine\Fluorine.csproj" PrivateAssets="none" />
   </ItemGroup>
 </Project>

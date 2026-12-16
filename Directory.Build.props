@@ -4,13 +4,37 @@
     Maintained by Fluorine Release: bump here, then tag v<Version> at the release commit.
   -->
   <PropertyGroup>
-    <Version>0.3.0</Version>
-    <AssemblyVersion>0.3.0.0</AssemblyVersion>
-    <FileVersion>0.3.0.0</FileVersion>
-    <InformationalVersion>0.3.0</InformationalVersion>
+    <Version>0.4.1</Version>
+    <AssemblyVersion>0.4.1.0</AssemblyVersion>
+    <FileVersion>0.4.1.0</FileVersion>
+    <InformationalVersion>0.4.1</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Authors>Werner Van Belle</Authors>
     <Copyright>Copyright (c) 2026 Werner Van Belle</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
+
+  <!--
+    NuGet packages: Fluorine, Fluorine.Wpf, Fluorine.WinForms and Fluorine.Blazor.
+    Everything else (tests, demos, the source generator) sets IsPackable=false.
+    IsPackable is set in the project files, which are read after this file, so the settings
+    below also reach the non-packable projects; they only affect packaging metadata.
+    The packages ship dll and xml docs only: no pdb (pack does not include them), no symbol
+    packages, no Source Link.
+  -->
+  <PropertyGroup Condition="'$(IsPackable)' != 'false'">
+    <PackageProjectUrl>https://github.com/flintvane/fluorine</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/flintvane/fluorine</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>PACKAGE-README.md</PackageReadmeFile>
+    <IncludeSymbols>false</IncludeSymbols>
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <!-- Keep the dlls byte-identical to the release zip: no Description/RepositoryUrl in assembly attributes. -->
+    <GenerateAssemblyDescriptionAttribute>false</GenerateAssemblyDescriptionAttribute>
+    <GenerateRepositoryUrlAttribute>false</GenerateRepositoryUrlAttribute>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <None Include="$(MSBuildThisFileDirectory)PACKAGE-README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
 </Project>

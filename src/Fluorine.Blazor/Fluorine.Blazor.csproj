@@ -5,6 +5,8 @@
     <RootNamespace>Fluorine</RootNamespace>
     <AssemblyName>Fluorine.Blazor</AssemblyName>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Blazor support for Fluorine, for Blazor Server and WebAssembly: components re-render when the registers they read change.</Description>
+    <PackageTags>reactive;reactivity;mvvm;blazor;blazor-server;blazor-webassembly</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <!-- A package, not the shared framework: WebAssembly hosts have no Microsoft.AspNetCore.App. -->
@@ -12,7 +14,8 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="8.0.34" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Fluorine\Fluorine.csproj" />
+    <!-- PrivateAssets=none: let the [Reactive] generator in the Fluorine package flow to consumers of this package. -->
+    <ProjectReference Include="..\Fluorine\Fluorine.csproj" PrivateAssets="none" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fluorine.Tests" />
