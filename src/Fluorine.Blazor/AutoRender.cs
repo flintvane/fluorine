@@ -1,5 +1,4 @@
 using System;
-using System.Threading;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 

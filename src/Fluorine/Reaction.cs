@@ -75,7 +75,7 @@ namespace Fluorine
         /// </summary>
         /// <remarks>It can be read at any time from any thread and never changes how anything behaves.
         /// See semantics-cs.md 7.4.</remarks>
-        public int ExecutionCount => Volatile.Read(ref _executionCount);
+        internal int ExecutionCount => Volatile.Read(ref _executionCount);
 
         /// <summary>
         /// Decreases the execution count so the next read will preserve those that are already there

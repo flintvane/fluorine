@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 
@@ -500,7 +499,7 @@ namespace Fluorine
             {
                 CurrentReaction = beforeR;
                 PauseCount = beforeP;
-                if (added) outerReactions.Remove(reaction);
+                if (added) outerReactions.Remove(beforeR);
             }
         }
 
