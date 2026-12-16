@@ -1,0 +1,59 @@
+name: Publish NuGet
+
+# Runs only when a GitHub release is published. Builds the four Fluorine packages
+# from the release tag and pushes them to nuget.org using Trusted Publishing (OIDC),
+# so no long-lived API key is stored anywhere.
+on:
+  release:
+    types: [published]
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Set up .NET SDKs
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
+
+      - name: Verify the tag matches the version
+        shell: bash
+        run: |
+          version="$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' Directory.Build.props | head -n 1)"
+          tag="${{ github.event.release.tag_name }}"
+          echo "Tag: $tag, Version in Directory.Build.props: $version"
+          if [ "$tag" != "v$version" ]; then
+            echo "::error::Release tag '$tag' does not match version '$version' (expected 'v$version')."
+            exit 1
+          fi
+
+      - name: Pack
+        shell: bash
+        run: |
+          for p in Fluorine Fluorine.Wpf Fluorine.WinForms Fluorine.Blazor; do
+            dotnet pack "src/$p/$p.csproj" -c Release -p:EnableWindowsTargeting=true -o out
+          done
+          ls -l out
+
+      - name: NuGet login (Trusted Publishing)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: flintvane
+
+      - name: Push packages to nuget.org
+        shell: bash
+        run: dotnet nuget push "out/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

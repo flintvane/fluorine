@@ -7,11 +7,14 @@
     <AssemblyName>Fluorine.Wpf</AssemblyName>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>WPF support for Fluorine: the DispatcherScheduler, AutoNotify for INotifyPropertyChanged models, and converters that keep ObservableCollections in step with reactive sets and dictionaries.</Description>
+    <PackageTags>reactive;reactivity;mvvm;wpf;inotifypropertychanged;observablecollection</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fluorine.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Fluorine\Fluorine.csproj" />
+    <!-- PrivateAssets=none: let the [Reactive] generator in the Fluorine package flow to consumers of this package. -->
+    <ProjectReference Include="..\Fluorine\Fluorine.csproj" PrivateAssets="none" />
   </ItemGroup>
 </Project>

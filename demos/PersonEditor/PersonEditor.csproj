@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFrameworks>net10.0-windows;net8.0-windows;net48;net11.0-windows;net9.0-windows</TargetFrameworks>
     <LangVersion>13</LangVersion>
+    <IsPackable>false</IsPackable>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>PersonDemo</RootNamespace>
