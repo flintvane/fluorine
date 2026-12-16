@@ -100,15 +100,13 @@ The classes below are the standard realisation of a register. Other storage mode
 3.17 `Scheduler.Run(Action)` runs the action on the scheduler and returns when it has run. Called on the thread of the scheduler itself, it runs the action inline. Otherwise it queues the action (3.3) and waits for it. An exception thrown by the action is rethrown to the caller and is not logged. If the scheduler finishes before the action ran, the call throws `ReactiveException` (15.2). A null action does nothing.
 3.18 `Scheduler.Run<T>(Func<T>)` follows 3.17 and returns the result of the function. A null function returns `default(T)`.
 
-**Inline execution**
+3.19 `Reaction.Execute()` runs the reaction inline (10.5), on the scheduler of the reaction (2.10), and returns when the run has ended. Every scheduler provides it, only on its own logical thread and only when no reaction is recording (10.5).
 
-3.19 `Reaction.Execute()` runs the reaction inline (16), on the scheduler of the reaction (2.10), and returns when the run has ended. Every scheduler provides it, only on its own logical thread and only when no reaction is recording (16.1).
+3.20 `Reaction.Execute()` throws `ReactiveException` when it is called off the logical thread of the reaction's scheduler (10.6), or while a reaction is recording (10.7). The reaction does not run (15.2).
 
-3.20 `Reaction.Execute()` throws `ReactiveException` when it is called off the logical thread of the reaction's scheduler (16.2), or while a reaction is recording (16.3). The reaction does not run (15.2).
+3.21 What counts as the logical thread is decided by the scheduler of the reaction. For a scheduler bound to one thread, such as a thread, WPF or WinForms scheduler, it is that thread. For a pooled scheduler, it is the thread while it runs one of the scheduler's items.
 
-3.21 What counts as the logical thread is decided by the scheduler of the reaction. For a scheduler bound to one thread, it is that thread. For a scheduler that runs its items on the thread pool, it is the thread while it runs one of those items, except a scheduler that belongs to one thread, for which it is the thread that created it. For a scheduler that runs its items on a synchronisation context, it is being inside that context.
-
-3.22 During the inline run, `Scheduler.Current` is the scheduler of the reaction, and `Reaction.Current` is the reaction being executed. Afterwards, both are what they were before the call (16.5). The inline run starts unpaused (16.5).
+3.22 During the inline run, `Scheduler.Current` is the scheduler of the reaction, and `Reaction.Current` is the reaction being executed. Afterwards, both are what they were before the call (10.9). The inline run starts unpaused (10.9).
 
 ## 4. Thread and pooled schedulers
 
@@ -136,7 +134,6 @@ The classes below are the standard realisation of a register. Other storage mode
 7.1 "Logged" (15.1) means that the error is raised through `Reactive.UnhandledException`, a public static event of type `Action<Exception>`. When no handler is attached, a warning is written to the console. When a handler itself throws, a warning with both the original error and the handler's exception is written to the console, and the loop continues, so a faulty handler cannot stop a loop.
 7.2 `ReactiveException` signals an issue with the usage of the Fluorine library. Every case is listed in section 10. It is thrown to the caller as an ordinary exception and is not logged. It derives from `Exception` and has the usual constructors: `ReactiveException()`, `ReactiveException(string message)` and `ReactiveException(string message, Exception inner)`. Every other exception, from the .NET libraries or from user code (anything the user writes with Fluorine, including an overridden `Queue(Action)`), keeps its own type and reaches its caller, or `Reactive.UnhandledException` (7.3), as it is.
 7.3 Only exceptions from user code that has no caller to receive them are logged: an unhandled exception from a reaction or from a queued action (15.1, 3.3). The action of `CreateNew` has a caller, so its exception is thrown to that caller (4.2a).
-7.4 `Reaction.ExecutionCount` returns how often the reaction has run (15.3). It is for monitoring only: it can be read at any time, and it never changes how anything behaves.
 
 ## 8. Computed values
 
