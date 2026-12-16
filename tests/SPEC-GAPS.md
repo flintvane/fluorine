@@ -83,4 +83,4 @@ After shutdown `Scheduler.Current` is null, so `new Reactor()` there throws (cs2
 
 ## Double-ended ReactiveQueue (2026-12-15, branch deque)
 
-- DQ1. cs12.36 says a push wakes the head readers only when the queue was empty (and `PushFront` the tail readers, a `PopBack` that leaves elements not the head readers, `Clear` wakes both ends). With the public API a test cannot observe those clauses: a read at an end that finds an element takes it and so triggers its own reaction, so no reader is ever subscribed to an end of a non-empty queue. Only the cases with an empty queue (a waiting reader is woken) and `Count` are testable. Is the "not woken" part meant as an implementation promise only, or is there a non-consuming read of an end (a `Peek`) in mind?
+- DQ1. Resolved: cs12.36 on main (deque squashed as 764cdca) now states only observable triggering: a reader of an end of the empty queue is triggered when an element is added at either end, a pop triggers its own end, `Count` triggers on every change in size, and `Clear` on an empty queue triggers nothing. The unobservable "does not wake" clauses are gone, and no `Peek` is planned.

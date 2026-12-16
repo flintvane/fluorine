@@ -140,7 +140,7 @@ namespace Fluorine
         /// only way for a scheduler to run a reaction.
         /// </summary>
         /// <remarks>
-        /// <see cref="Queue(Reaction)"/> hands exactly this call to <see cref="Queue(System.Action)"/>, so a derived
+        /// A reaction queues its runs by handing this call to <see cref="Queue(System.Action)"/>, so a derived
         /// scheduler rarely calls it directly. An exception from the reaction is logged.
         /// See semantics-cs.md 3.4 and 3.5.
         /// </remarks>
@@ -259,7 +259,7 @@ namespace Fluorine
         /// Implement it in a derived scheduler.
         /// </summary>
         /// <remarks>
-        /// Never run the action inline, and never block. <see cref="Queue(Reaction)"/> hands all its work to
+        /// Never run the action inline, and never block. A reaction queues its runs through
         /// this method. Check <see cref="IsFinishing"/> to drop work that arrives after the shutdown began, and
         /// do not run queued items once it is true. See semantics-cs.md 3.2–3.4.
         /// </remarks>

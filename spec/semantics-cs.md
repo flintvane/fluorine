@@ -23,7 +23,7 @@ The classes below are the standard realisation of a register. Other storage mode
 1.6 `Register<T>` has an empty constructor. It initializes the backing value with `default(T)` (3.1a).
 1.7 `Register<T>` has a constructor that takes an initial value. The value is stored without triggering anything.
 1.8 `Value` is a property. The getter calls `RecordRead()` and then returns the stored value. The setter performs a write as described in 3.1b.
-1.9 `Register.Name` is a settable property, for logs and debugging (15.4).
+1.9 `Register.Name` is a settable property, for logs and debugging (15.3).
 1.10 The name is always kept.
 1.11 Registers can be inherited.
 1.12 The backing value of the `Value` property is protected. It is only available to inheritors that want to specialize further.
@@ -63,13 +63,13 @@ The classes below are the standard realisation of a register. Other storage mode
 
 **Reaction**
 2.15 `Reaction.Trigger()` queues a run on the scheduler of the reaction and returns immediately (4.6). It raises no exception of its own (1.8), and on a disposed reaction it does nothing (12.6).
-2.16 `Reaction.Name` is the name given to `Add` (15.4).
+2.16 `Reaction.Name` is the name given to `Add` (15.3).
 2.17 `Reaction.Dispose()` sets the lambda to null and queues the reaction as a normal run. The run with the null lambda reads nothing, so dependency maintenance (7.3) detaches the reaction from all its registers (14.5). It can be called from any thread, and disposing twice is harmless (12.6).
 2.18 `Reaction.Current` is a public static property. It returns the reaction that is running on this thread, whether it is paused or not, or null when none is running. Reads are attributed to it while `Reaction.IsRecording` is true (1.3).
 
 **Pause**
 2.19 `Reaction.PauseRecording()` increments the pause count of the running reaction on this thread. While the count is above zero, the reaction is paused and reads on that thread are not recorded (1.3, 9.1).
-2.20 `Reaction.ContinueRecording()` decrements the count. Recording resumes when the count is zero again. Calling it while the count is zero throws `ReactiveException` and leaves the count at zero (9.3, 15.5).
+2.20 `Reaction.ContinueRecording()` decrements the count. Recording resumes when the count is zero again. Calling it while the count is zero throws `ReactiveException` and leaves the count at zero (9.3, 15.4).
 2.21 The pause count is logically associated with a reaction. Outside a running reaction there is no pause count, so `PauseRecording()` and `ContinueRecording()` have no effect there.
 2.22 `Reaction.IsRecording` is a public static property. It returns true when a reaction is running on this thread and its pause count is zero, that is, when a read on this thread is recorded now. It returns false outside a reaction and while the pause count is above zero.
 2.23 The count ends with the running reaction (9.3).

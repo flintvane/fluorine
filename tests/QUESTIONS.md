@@ -13,12 +13,6 @@ Rows and build tests that cannot be brought into line without changing the spec,
 - `Rule_7_5_DiagnosticsModeIsImplementationDefined` requires `Register.Name == "diag"`.
 - `Rule_15_4_NamedReactionsAndRegisters` requires `Register.Name == "reg"` and `Reaction.Name == "rx"`.
 
-`cs7.4`: `Reaction.ExecutionCount` may be compiled only into debug builds. These tests require the member, so they would not compile against a release library that omits it:
-
-- `Rule_2_13_NullLambdaIsEmptyAndFixedAtCreation` waits until `ExecutionCount >= 1`.
-- `Rule_7_4_ExecutionCountIncreasesAndDoesNotAffectBehaviour`.
-- `Rule_15_3_ExecutionCounter`.
-
 ## Acceptance rows with no public test
 
 `cs4.2-07` and `cs5.2-06` say the bring-up failure is not testable through the public API: there is no public way to make `CreateNew` fail, and no fault-injection point. `acceptance/SPEC-GAPS.md` assigns no G number to that gap (`G6` is whether `ThreadScheduler` has `Run()`, and `G7` was the initial-action exception, which the spec now resolves). Each ID has one skipped test. The skip reason is `not testable through the public API (spec gap)`, because there is no `Gn` to cite. They are not asserted.

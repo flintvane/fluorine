@@ -73,10 +73,24 @@ namespace Fluorine
         /// How often this reaction has run. Use it for monitoring, for example to spot a reaction that runs
         /// more often than expected.
         /// </summary>
-        /// <remarks>It can be read at any time from any thread and never changes how anything behaves.
-        /// See semantics-cs.md 7.4.</remarks>
+        /// <remarks>It can be read at any time from any thread and never changes how anything behaves.</remarks>
         internal int ExecutionCount => Volatile.Read(ref _executionCount);
 
+        /// <summary>
+        /// Runs this reaction at once, on the caller's stack, and returns when the run has ended.
+        /// </summary>
+        /// <remarks>
+        /// <para>It runs only on the logical thread of the reaction's scheduler, and only when no reaction is
+        /// recording: no reaction runs on the thread, or the running reaction is paused. Otherwise it throws
+        /// <see cref="ReactiveException"/> and the reaction does not run. Once the shutdown of the scheduler has
+        /// begun, it does nothing and throws nothing. A disposed reaction runs nothing.</para>
+        /// <para>The run is an ordinary run: its reads are recorded, and an exception from its lambda is logged
+        /// and does not reach the caller. It takes the place of a waiting run of the same reaction. When the
+        /// reaction is already running further out, the nested run is merged into its outermost run.
+        /// See semantics-cs.md 3.19–3.22.</para>
+        /// </remarks>
+        /// <exception cref="ReactiveException">Called off the logical thread of the reaction's scheduler, or
+        /// while a reaction is recording, before the shutdown of the scheduler began.</exception>
         public void Execute() => _reactor.Execute(this);
 
         /// <summary>

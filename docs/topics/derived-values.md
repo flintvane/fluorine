@@ -33,7 +33,7 @@ The reaction runs again after each step, until `position` reaches `target`. Each
 
 ## Cycles
 
-Fluorine runs what the state asks for (§6.2). Reactions that keep writing each other's registers without reaching a fixpoint keep running. Design such reactions so that the state converges; equality ends the chain as soon as a write changes nothing. `Reaction.ExecutionCount` helps to spot a reaction that runs more often than expected (cs 7.4).
+Fluorine runs what the state asks for (§6.2). Reactions that keep writing each other's registers without reaching a fixpoint keep running. Design such reactions so that the state converges; equality ends the chain as soon as a write changes nothing.
 
 ## Creating reactions inside a reaction
 

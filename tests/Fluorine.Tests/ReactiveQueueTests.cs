@@ -328,17 +328,13 @@ namespace Fluorine
                 });
                 scheduler.Pump();
                 Assert.Equal(1, runs);
-                var afterDispose = reaction.ExecutionCount;
                 reaction.Dispose();
                 scheduler.Pump();
                 Assert.Equal(1, runs);
-                Assert.True(reaction.ExecutionCount > afterDispose);
-                var settled = reaction.ExecutionCount;
 
                 queue.PushBack("z");
                 scheduler.Pump();
                 Assert.Equal(1, runs);
-                Assert.Equal(settled, reaction.ExecutionCount);
                 Assert.Equal("z", queue.PopFront());
             }
             finally

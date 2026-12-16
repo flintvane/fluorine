@@ -8,7 +8,7 @@ namespace Fluorine
 {
     public class Cs3_SchedulerTests : AcceptanceTest
     {
-        [Fact(DisplayName = "cs3.2-01 Queue(Reaction) never inline or throws")]
+        [Fact(DisplayName = "cs3.2-01 Queueing a run never inline or throws")]
         public void Rule_3_2_01_QueueReactionNeverInlineNeverThrows()
         {
             var s = Harness.Create();
@@ -33,7 +33,7 @@ namespace Fluorine
                     error = new InvalidOperationException("Trigger ran inline");
                 try
                 {
-                    s.Queue(reaction);
+                    reaction.RequestRun();
                 }
                 catch (Exception ex)
                 {
@@ -41,7 +41,7 @@ namespace Fluorine
                 }
 
                 if (ran)
-                    error = new InvalidOperationException("Queue(Reaction) ran inline");
+                    error = new InvalidOperationException("RequestRun ran inline");
             });
             Harness.Barrier2(s);
             Assert.Null(error);
@@ -51,14 +51,14 @@ namespace Fluorine
             bool probeRan = false;
             var probeReaction = new Reactor(probe).Add(() => probeRan = true);
             Assert.False(probeRan);
-            var queueEx = Record.Exception(() => probe.Queue(probeReaction));
+            var queueEx = Record.Exception(() => probeReaction.RequestRun());
             Assert.Null(queueEx);
             Assert.False(probeRan);
             probe.Pump();
             Assert.True(probeRan);
         }
 
-        [Fact(DisplayName = "cs3.2-02 Queue(Reaction) after shutdown: silent")]
+        [Fact(DisplayName = "cs3.2-02 Run queued after shutdown: silent")]
         public void Rule_3_2_02_QueueReactionAfterShutdownSilent()
         {
             using var log = new Log();
@@ -68,7 +68,7 @@ namespace Fluorine
             Harness.Barrier(s);
             s.Shutdown();
             log.Clear();
-            var ex = Record.Exception(() => s.Queue(reaction));
+            var ex = Record.Exception(() => reaction.RequestRun());
             Assert.Null(ex);
             Assert.Equal(0, log.Count);
             Assert.Equal(1, runs);

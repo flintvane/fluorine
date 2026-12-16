@@ -1,7 +1,7 @@
 # Fluorine on Blazor WebAssembly (prototype, step 1)
 
-`AddFluorine()` registers one `PuddleScheduler`. `Person` gets it by injection and computes `Greeting` and `Probe`
-on it. `<Observe>` (in `src/Fluorine.Blazor`) renders its content again when a register that content read changes. Its content is built once per render, as the recorded run of its reaction (`PuddleScheduler.Execute`); a change only asks Blazor for a new render, which is posted to the browser loop because Blazor renders synchronously inside `StateHasChanged`.
+`AddFluorine()` registers one scheduler as `Scheduler`. `Person` gets it by injection and computes `Greeting` and `Probe`
+on it. `<Observe>` (in `src/Fluorine.Blazor`) renders its content again when a register that content read changes. Its content is built once per render, as the recorded run of its reaction (`Reaction.Execute()`); a change only asks Blazor for a new render, which is posted to the browser loop because Blazor renders synchronously inside `StateHasChanged`.
 
 Run: `dotnet run --project demos/BlazorWasm --urls http://127.0.0.1:5189`, open the page, and type in the box.
 

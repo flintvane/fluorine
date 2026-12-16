@@ -1,4 +1,4 @@
-[← Rules of thumb](rules-of-thumb.md) · [Topics](../index.md) · [Reactive sets →](reactive-sets.md)
+[← Rules of thumb](rules-of-thumb.md) · [Topics](../index.md) · [Synchronous calls →](synchronous-calls.md)
 
 # 18. The `[Reactive]` attribute and the source generator
 
@@ -176,4 +176,4 @@ A `[Reactive]` property that the generator cannot fill in is reported as an erro
 
 *The method scan and the generator are library helpers built on reactors, registers and `AutoNotify` (cs 2, cs 11). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
-[← Rules of thumb](rules-of-thumb.md) · [Topics](../index.md) · [Reactive sets →](reactive-sets.md)
+[← Rules of thumb](rules-of-thumb.md) · [Topics](../index.md) · [Synchronous calls →](synchronous-calls.md)

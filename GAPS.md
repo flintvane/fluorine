@@ -8,13 +8,13 @@ Sources: `semantics.md` (draft 0.9) and `semantics-cs.md` (draft 0.5). This file
 
 - **Section:** semantics-cs.md 2.1, 3.1, 12.4. **Unclear:** whether the “common queueing interface” is a C# `interface` type. **Choice:** both `Scheduler` and `Reactor` expose `Queue(Action)` as ordinary methods; no named interface type.
 
-- **Section:** semantics-cs.md 3.2. **Unclear:** visibility of `Scheduler.Queue(Reaction)`. **Choice:** public, as written. `Reactor.Queue(Reaction)` is internal. A reaction queues through its reactor (2.10) and does not store a scheduler pointer. That internal queue still forwards after the reactor is disposed, so `Dispose` can queue the null-lambda detach run while the reactor is tearing down (2.17).
+- **Section:** semantics-cs.md 3.2. **Unclear:** visibility of `Scheduler.Queue(Reaction)`. **Choice:** internal, like `Reactor.Queue(Reaction)`; a reaction queues its runs through `RequestRun`. A reaction queues through its reactor (2.10) and does not store a scheduler pointer. That internal queue still forwards after the reactor is disposed, so `Dispose` can queue the null-lambda detach run while the reactor is tearing down (2.17).
 
 - **Section:** semantics-cs.md 3.4–3.6. **Unclear:** how a user-written scheduler installs itself on a thread. **Choice:** the protected `Scheduler` constructor installs on the calling thread. Custom schedulers must be constructed on the thread they own. Protected `Schedule(Action)` is the hook that posts work without running it inline.
 
 ## Diagnostics, names, monitoring
 
-- **Section:** semantics-cs.md 1.10, 2.16, 7.4, 7.5; semantics.md 15.3–15.4. **Unclear:** what diagnostics mode is and how it is switched on; whether `Name` is kept in non-diagnostics builds; whether `ExecutionCount` exists only in DEBUG. **Choice:** names are always stored. `ExecutionCount` is always compiled so tests and release callers can use it.
+- **Section:** semantics-cs.md 1.10, 2.16; semantics.md 15.3. **Unclear:** what diagnostics mode is and how it is switched on; whether `Name` is kept in non-diagnostics builds. **Choice:** names are always stored. The internal `ExecutionCount` is for monitoring only and is not part of the spec.
 
 - **Section:** semantics-cs.md 2.16 vs 1.9 / 2.5. **Unclear:** whether `Reaction.Name` is settable after `Add`. **Choice:** settable, initialized from the `Add` name argument.
 

@@ -47,7 +47,7 @@ Each row is one `[Fact]` in `tests/Fluorine.Tests` (218). Mapping uses the test 
 | Rule_2_23_PauseCountEndsWithTheRunningReaction | cs2.23-01 | |
 | Rule_2_24_PauseWrappersAreReentrant | cs2.24-01, cs2.24-02, cs2.24-04 | |
 | Rule_3_1_SchedulerIsAbstract | cs3.1-01 | |
-| Rule_3_2_QueueReactionNeverInlineNeverThrowsAfterShutdownSilent | cs3.2-01, cs3.2-02 | |
+| Rule_3_2_01_QueueReactionNeverInlineNeverThrows, Rule_3_2_02_QueueReactionAfterShutdownSilent | cs3.2-01, cs3.2-02 | a run is queued through `reaction.RequestRun` (cs3.4); `Scheduler.Queue(Reaction)` is internal |
 | Rule_3_5_RunRecordsReadsThenDisconnectsUnread | cs3.5-01 | |
 | Rule_3_6_CurrentIsThreadStaticAndClearedAfterShutdown | cs3.6-01, cs3.6-02, cs3.6-04, cs3.13-03 | |
 | Rule_3_7_BaseClassHasNoRun | — | unspecified behaviour: asserts no public Scheduler.Run(); cs3.7-01 is retired (no explicit Run in the spec) |
@@ -76,7 +76,6 @@ Each row is one `[Fact]` in `tests/Fluorine.Tests` (218). Mapping uses the test 
 | Rule_7_1_UnhandledExceptionEventAndConsoleFallback | cs7.1-01 | |
 | Rule_7_1_NoHandlerWritesConsoleWarning | cs7.1-02 | |
 | Rule_7_2_ReactiveExceptionConstructorsAndInner | cs7.2-01 | |
-| Rule_7_4_ExecutionCountIncreasesAndDoesNotAffectBehaviour | cs7.4-01, cs7.4-02 | |
 | Rule_8_1_ComputedAddsReactionThatWritesTheRegister | cs8.1-04, cs8.1-05 | |
 | Rule_8_2_EqualResultDoesNotTriggerDownstream | cs8.2-01 | |
 | Rule_8_3_UntilFirstRunRegisterKeepsItsValue | cs8.3-01 | |
@@ -157,7 +156,6 @@ Each row is one `[Fact]` in `tests/Fluorine.Tests` (218). Mapping uses the test 
 | Rule_12_11_SameCodeAsOrdinaryCallRecordsNothing | cs2.14-01 | |
 | Rule_13_2_RegisterCriticalSectionSerializesSubscribeAndTrigger | — | unspecified behaviour: no acceptance ID; register critical-section serialisation is not an acceptance row |
 | Rule_13_7_LambdaDoesNotRunUnderQueueLock | s13.7-01 | |
-| Rule_15_3_ExecutionCounter | cs7.4-01 | |
 | Rule_15_4_NamedReactionsAndRegisters | — | unspecified behaviour: no acceptance ID; asserts Register.Name "reg" and Reaction.Name "rx" outside diagnostics mode |
 | Rule_8_1_AsyncLambdaIsOrdinaryAfterAwait | cs9.1-01 | |
 | Rule_8_2_ShutdownDetachesWithoutQueuedRun | cs3.8-02, s11.15-01 | |

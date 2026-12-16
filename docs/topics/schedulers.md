@@ -62,20 +62,7 @@ io.Queue(() => File.WriteAllText(path, text.Value));
 
 `Scheduler.Queue(Action)` runs the action on the loop, in order with the reaction runs (cs 3.3). It never runs inline and raises no exception of its own (§1.8). The action is not a reaction, so its reads subscribe nothing; an exception from it is logged. `Reactor.Queue(Action)` does the same through a reactor. Work that is still queued when a shutdown is requested does not run ([Shutting down](shutdown.md)).
 
-## Running work and waiting for it
-
-```csharp
-io.Run(() => File.WriteAllText(path, text.Value));   // returns when the file is written
-var person = wpf.Run(() => new Person());             // returns what the function returned
-```
-
-`Scheduler.Run(Action)` runs the action on the scheduler and returns when it has run (cs 3.17). On the scheduler's own thread it runs the action inline. From any other thread it queues the action, in order with the other work, and waits for it. The action is not a reaction, so its reads subscribe nothing.
-
-- An exception thrown by the action is thrown again in the caller. It is not logged.
-- If the scheduler finishes before the action ran, `Run` throws `ReactiveException`.
-- A null action does nothing.
-
-`Scheduler.Run<T>(Func<T>)` does the same and returns the result of the function. A null function returns `default(T)` (cs 3.18).
+`Scheduler.Run(Action)` and `Scheduler.Run<T>(Func<T>)` run work on the scheduler and wait for it; they are described in [Synchronous calls](synchronous-calls.md).
 
 ## Schedulers side by side
 
@@ -94,11 +81,11 @@ ui.Add(() => resultLabel.Text = result.Value);
 `Scheduler` is abstract and can be derived from (cs 3.1). A custom scheduler:
 
 - is constructed on the thread it owns: the protected constructor installs it there, so `Scheduler.Current` and `Scheduler.ForThread` find it;
-- implements `public abstract void Queue(Action action)`, which places the work in the queue of its loop and never runs it inline. `Queue(Reaction)` hands its work to it;
+- implements `public abstract void Queue(Action action)`, which places the work in the queue of its loop and never runs it inline;
 - takes part in shutdown by overriding `Shutdown()`: it calls `RequestShutdown()`, which returns true for the first request, wakes its loop, and calls `CompleteShutdown()` on its own thread once the running item has returned. `IsFinishing` is true from the request on, `IsOwnerThread` tells whether the caller is the thread of the scheduler, and the loop takes no queued item once `IsFinishing` is true ([Shutting down](shutdown.md));
 - runs the items from its loop through `RunWhenNotShuttingDown(Action)`, which skips an item after the request and logs the exception of an item that throws.
 
-The scheduler runs a reaction through the protected `Run(Reaction)` of the base class, synchronously, on its own thread (cs 3.4). `Queue(Reaction)` passes exactly that call to `Queue(Action)`. The loop of a scheduler created by `CreateNew` runs from its creation on. A scheduler that attaches to an existing loop uses that loop. When its shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7). `ThreadScheduler` in the source is a compact example of all of these.
+The scheduler runs a reaction through the protected `Run(Reaction)` of the base class, synchronously, on its own thread (cs 3.4). This is the only way for a scheduler to run a queued reaction. The loop of a scheduler created by `CreateNew` runs from its creation on. A scheduler that attaches to an existing loop uses that loop. When its shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7). `ThreadScheduler` in the source is a compact example of all of these.
 
 ---
 

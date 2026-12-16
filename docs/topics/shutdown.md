@@ -23,7 +23,7 @@ A `ThreadScheduler` thread ends after its shutdown (cs 4.3). A scheduler created
 
 ## Do the work first
 
-Work that is still queued when the shutdown is requested does not run. Work that must happen is therefore done before the request. `Scheduler.Run` waits for it ([Schedulers](schedulers.md)):
+Work that is still queued when the shutdown is requested does not run. Work that must happen is therefore done before the request. `Scheduler.Run` waits for it ([Synchronous calls](synchronous-calls.md)):
 
 ```csharp
 io.Run(() => File.WriteAllText(path, text.Value));   // returns when the file is written

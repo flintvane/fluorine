@@ -38,6 +38,7 @@ ReactiveException signals an issue with the usage of the Fluorine library. It is
 | Ending a pause that was not started | `ContinueRecording()` at a pause count of zero | cs 2.20 |
 | Attempting to create a second scheduler on a thread | `CreateNew`, or `AttachToCurrent` of another type | cs 3.13 |
 | Starting a reaction while another one runs on the same thread (see [Rules of thumb](rules-of-thumb.md)) | the nested reaction start | cs 3.16 |
+| Executing a reaction inline off the logical thread of its scheduler, or while a reaction records | `Reaction.Execute()` | cs 3.20 |
 | Running work on a scheduler that finishes before the work ran | `Scheduler.Run(Action)`, `Scheduler.Run<T>(Func<T>)` | cs 3.17, 3.18 |
 | Attaching WinForms on a thread without a WinForms context | `WinFormsScheduler.AttachToCurrent()` | cs 6.1 |
 | Diffing a collection picture against a picture of another collection | `Version.Diff(previous)` of a set, dictionary or multi-dictionary | cs 12.13, 12.42 |
@@ -51,10 +52,6 @@ Logging through `Reactive.UnhandledException` is for exceptions from user code t
 ## Writes and triggers
 
 Triggering and queueing raise no exceptions of their own (§1.8). An exception from the platform underneath, such as the WPF dispatcher, propagates unchanged. The only exception a write can raise is one from the value's own `Equals` ([Equality](equality.md)).
-
-## Execution count
-
-`Reaction.ExecutionCount` returns how often a reaction has run, for monitoring (cs 7.4). It is always available and never changes how anything behaves.
 
 *Elsewhere: the same scenario in MobX, Vue, Solid, Knockout, Tracker, SignalsDotnet and Rx.NET: [Side by side: Errors](side-by-side/errors.md).*
 
