@@ -51,7 +51,7 @@ The classes below are the standard realisation of a register. Other storage mode
 **Creating reactions**
 2.6 Reactions are only created through a reactor.
 2.7 `Reactor.Add(lambda)` and `Reactor.Add(name, lambda)` create a reaction, queue its first run on the scheduler of the reactor, and return the `Reaction`.
-2.8 A reaction never runs inline, also not when the caller is on the scheduler thread.
+2.8 A reaction never runs inline, also not when the caller is on the scheduler thread, except through `Reaction.Execute()` (3.19).
 2.9 `Add` on a disposed reactor creates nothing and returns null. It is not an error and is not logged (12.12).
 2.10 A reaction always has a reactor (12.2). "The scheduler of a reaction" means the scheduler of the reactor the reaction belongs to.
 2.11 Disposing the reactor disposes all its reactions (12.3).
@@ -93,12 +93,22 @@ The classes below are the standard realisation of a register. Other storage mode
 3.14 The scheduler of a thread is the same object for as long as the thread lives (3.13, 5.3, 6.1).
 
 **Nesting**
-3.15 Nested message pumps are prohibited on every scheduler. A reaction runs no message pump (10.3). At most one reaction runs per thread (10.4).
+3.15 Nested message pumps are prohibited on every scheduler. A reaction runs no message pump (10.3). At most one reaction runs per thread (10.4), except an inline run inside a paused reaction (3.19).
 3.16 `Reaction.Run()` on a thread where another reaction is running does not start the reaction and throws `ReactiveException` (10.4). This is a programming error in the scheduler. Everything after the throw is undefined.
 
 **Running work and waiting**
 3.17 `Scheduler.Run(Action)` runs the action on the scheduler and returns when it has run. Called on the thread of the scheduler itself, it runs the action inline. Otherwise it queues the action (3.3) and waits for it. An exception thrown by the action is rethrown to the caller and is not logged. If the scheduler finishes before the action ran, the call throws `ReactiveException` (15.2). A null action does nothing.
 3.18 `Scheduler.Run<T>(Func<T>)` follows 3.17 and returns the result of the function. A null function returns `default(T)`.
+
+**Inline execution**
+
+3.19 `Reaction.Execute()` runs the reaction inline (16), on the scheduler of the reaction (2.10), and returns when the run has ended. Every scheduler provides it, only on its own logical thread and only when no reaction is recording (16.1).
+
+3.20 `Reaction.Execute()` throws `ReactiveException` when it is called off the logical thread of the reaction's scheduler (16.2), or while a reaction is recording (16.3). The reaction does not run (15.2).
+
+3.21 What counts as the logical thread is decided by the scheduler of the reaction. For a scheduler bound to one thread, it is that thread. For a scheduler that runs its items on the thread pool, it is the thread while it runs one of those items, except a scheduler that belongs to one thread, for which it is the thread that created it. For a scheduler that runs its items on a synchronisation context, it is being inside that context.
+
+3.22 During the inline run, `Scheduler.Current` is the scheduler of the reaction, and `Reaction.Current` is the reaction being executed. Afterwards, both are what they were before the call (16.5). The inline run starts unpaused (16.5).
 
 ## 4. Thread and pooled schedulers
 
@@ -165,6 +175,7 @@ The continuation resumes on the captured synchronisation context, usually the UI
 | Ending a pause that was not started | `Reaction.ContinueRecording()` at a pause count of zero | 2.20 |
 | Attempting to create a second scheduler on a thread | `CreateNew`, `AttachToCurrent` of another type | 3.13 |
 | Starting a reaction while another one runs on the same thread | `Reaction.Run()`, through a nested pump | 3.16 |
+| Executing a reaction inline off the logical thread of its scheduler, or while a reaction records | `Reaction.Execute()` | 3.20 |
 | Running work on a scheduler that finishes before the work ran | `Scheduler.Run(Action)`, `Scheduler.Run<T>(Func<T>)` | 3.17, 3.18 |
 | Attaching WinForms where there is no WinForms context | `WinFormsScheduler.AttachToCurrent()` | 6.1 |
 | Diffing a collection picture against a picture of another collection | `Version.Diff(previous)` of a set, dictionary or multi-dictionary | 12.13, 12.42 |
