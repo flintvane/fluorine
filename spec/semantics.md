@@ -103,7 +103,7 @@ Example: a label on screen shows a person's full name. `first` and `last` are re
   2. A read of a new register subscribes it at once. A read of an existing one removes its deletion mark.
   3. After the run, registers still marked are unsubscribed.
 7.3a A read inside a pause (section 9) is not a read access. If the same register is read both normally and inside a pause during one run, the normal read subscribes and the paused read changes nothing. A register read only inside a pause has no tracked read in that run, so it is unsubscribed at the end of the run like any other unread dependency.
-7.4 A reaction never runs re-entrantly on itself.
+7.4 A reaction never runs re-entrantly on itself, except through inline execution (16.6).
 7.5 Triggering never reads or subscribes anything.
 7.6 Memory visibility (multithreaded): a value that has been written must be visible to another thread by the time that thread's reaction runs. Where the platform's own locks already imply the needed barriers (for example C#), nothing more is required. Platforms with weaker models (C, C++, Rust atomics, Java without synchronisation) must add the barriers themselves. The subscription must also be visible to writers before the value is read (7.1).
 
@@ -126,7 +126,7 @@ Example: a label on screen shows a person's full name. `first` and `last` are re
 10.1 A reaction is a plain synchronous run on a simple call stack, in a multithreaded control flow, with one entry and one exit.
 10.2 Constructs that do not fit this model, such as async/await, re-running parts of a method through a language state machine, and jump-style control flow (such as `longjmp`), are discussed in the specification for each individual platform. A reaction's lambda is a synchronous call. Asynchronous work started inside it is ordinary threading and neither extends the run nor adds subscriptions.
 10.3 Nested message pumps are prohibited. A reaction never runs a message pump or any other nested event loop, such as a modal dialog, `DoEvents` or a nested dispatcher frame (see 14.6 for the reason).
-10.4 At most one reaction runs per thread (11.8). Starting a reaction on a thread while another one is running is prohibited and is a fatal error. It happens when a nested pump was run inside the running reaction.
+10.4 At most one reaction runs per thread (11.8), except an inline run inside a paused reaction (16.3). Starting a reaction on a thread while another one is recording is prohibited and is a fatal error. It happens when a nested pump was run inside the running reaction.
 
 ## 11. Scheduling and threading
 
@@ -143,7 +143,7 @@ Example: a label on screen shows a person's full name. `first` and `last` are re
 **Execution**
 11.7 Two reactions on the same event loop never run concurrently. Each run completes before the next starts.
 11.7a Schedulers work together and never interfere with each other. A scheduler does not block, delay or starve another scheduler, and the work of one loop never depends on another loop being free.
-11.8 No two reactions ever run inside each other. While one reaction is running on a loop, no other reaction on that loop starts.
+11.8 No two reactions ever run inside each other, except through inline execution (section 16). While one reaction is running on a loop, no other reaction on that loop starts from the queue.
 11.9 Queued reactions run first come, first served. Because run requests coalesce (4.4), the actual position of a reaction in the queue can differ from the position its latest trigger would suggest. There are no priorities.
 11.9a Liveness: no triggered reaction is parked indefinitely. Every reaction waiting for a run will eventually get it. A scheduler must also not let reactions starve the other work of its loop (for example UI messages).
 
@@ -210,10 +210,30 @@ Example: a label on screen shows a person's full name. `first` and `last` are re
 
 14.7 **A reaction that requeues itself goes to the end of the queue.** A reaction that triggers itself during its run, for example by writing a register it read, does not take back its original position. Its run has started, so the new run is queued after everything that is already waiting (1.4, 11.9). Every other queued reaction therefore runs before it again, and a reaction that keeps retriggering itself cannot starve the rest of the queue. This follows from the rules above, but it is the reason the loop stays live.
 
+14.8 **Why inline execution exists.** Some frameworks call the application synchronously and expect the answer on the same stack. A UI framework that renders a component inside a call made by a reaction, for example, wants the reads of that render attributed to a reaction. Queueing cannot do that, because the answer would arrive after the call returned. Inline execution is the controlled form of this. It is allowed only where nothing is being recorded (16.3) and on the scheduler's own logical thread (16.2), so the reasons for prohibiting nested pumps (14.6) do not apply: the reaction that was running does not record while the other one runs, and it continues unchanged afterwards (16.5).
+
 ## 15. Logging and monitoring
 
 15.1 All unhandled exceptions from reactions must be logged. An exception that reaches the event loop is logged as a programming error. Where the log goes is left to the platform.
-15.2 Errors in how the library is used are programming errors that are thrown to the caller as ordinary exceptions and are not logged: creating a reactor without a scheduler (11.4), starting a reaction while another one is running (10.4), and ending a pause more often than it was started (15.5). Logging is for exceptions from user code that has no caller to receive them (15.1).
+15.2 Errors in how the library is used are programming errors that are thrown to the caller as ordinary exceptions and are not logged: creating a reactor without a scheduler (11.4), starting a reaction while another one is running (10.4), inline execution off the logical thread or while a reaction is recording (16.2, 16.3), and ending a pause more often than it was started (15.5). Logging is for exceptions from user code that has no caller to receive them (15.1).
 15.3 Each reaction has an execution counter that shows how often it ran. It never stops anything.
 15.4 Reactions and registers may be named, for logs and debugging. Names are always kept.
 15.5 Ending a pause more often than it was started is a programming error, and an exception is thrown to the caller (9.3, 15.2).
+
+## 16. Inline execution
+
+16.1 A scheduler **may** offer inline execution: running a given reaction at once, on the caller's stack, instead of queueing it. It may do so only on its own logical thread (16.2) and only when no reaction is recording (16.3). Adding, triggering and queueing never run a reaction inline (1.4).
+
+16.2 **Where.** The logical thread of a scheduler is the thread, or the sequence of turns, on which the scheduler runs its work (11.3). Inline execution anywhere else is an error to the caller, and the reaction does not run.
+
+16.3 **When.** No reaction is recording when no reaction is running on this thread, or when the running reaction is paused (section 9). Inline execution while a reaction is recording is an error to the caller, and the reaction does not run.
+
+16.4 An inline run is an ordinary run. Its reads are recorded and dependencies are maintained as in 7.3, a write it makes triggers as usual, and an exception from its lambda is handled as in 8.1 and does not reach the caller.
+
+16.5 **The outer state is restored.** While the inline run is going on, the reaction that was running, and its pause state, are set aside. The inline run starts unpaused. When it ends, also when it ended with an exception, the outer reaction continues as before: the same reaction, with the same pause state.
+
+16.6 **A reaction that nests itself.** A reaction may be executed inline from inside its own paused run, also through further levels of nesting. The outer run and the inline runs then maintain one set of dependencies (7.3). When the outer run has ended, the reaction is subscribed to every register that the outer run read, before or after an inline run, and to every register that an inline run read. Registers read only in an earlier run are unsubscribed as usual (7.3).
+
+16.7 **Ordering.** An inline run does not wait for the queue and may run before reactions that are waiting (11.9). A run that was already waiting for the same reaction is not cancelled, and happens when its turn comes.
+
+16.8 **Disposal and shutdown.** Inline execution of a disposed reaction runs nothing (12.5). After a shutdown has been requested, inline execution runs nothing (11.15).
