@@ -77,14 +77,8 @@ namespace Fluorine
         /// See semantics-cs.md 7.4.</remarks>
         internal int ExecutionCount => Volatile.Read(ref _executionCount);
 
-        /// <summary>
-        /// Decreases the execution count so the next read will preserve those that are already there
-        /// Used when reactions are executed in a nested manner
-        /// </summary>
-        internal void MergeNextReads() => Interlocked.Decrement(ref _executionCount);
-
         public void Execute() => _reactor.Execute(this);
-        
+
         /// <summary>
         /// Stops recording reads of the running reaction on this thread until the matching
         /// <see cref="ContinueRecording"/>.
@@ -247,6 +241,38 @@ namespace Fluorine
             var lambda = Volatile.Read(ref _lambda);
             // The scheduler that runs this reaction is Scheduler.Current here: reactions run on their
             // scheduler's own thread, through Scheduler.Run(Reaction).
+            var scheduler = Scheduler.Current;
+            scheduler.PauseCount = 0;
+            scheduler.CurrentReaction = this;
+            try
+            {
+                lambda?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                Reactive.OnUnhandledException(ex);
+            }
+            finally
+            {
+                UnsubscribeStale(_executionCount);
+                scheduler.PauseCount = 0;
+                scheduler.CurrentReaction = null;
+            }
+        }
+
+        /// <summary>
+        /// Will not clear the queued if we are nested, will also not increase the executionCount so we keep the previously
+        /// read registers
+        /// </summary>
+        /// <param name="alreadyRunningInOuterScope"></param>
+        internal void NestedRun(bool alreadyRunningInOuterScope)
+        {
+            if (!alreadyRunningInOuterScope)
+            {
+                Interlocked.Increment(ref _executionCount);
+                Interlocked.Exchange(ref _queued, 0);
+            }
+            var lambda = Volatile.Read(ref _lambda);
             var scheduler = Scheduler.Current;
             scheduler.PauseCount = 0;
             scheduler.CurrentReaction = this;

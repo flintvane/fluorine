@@ -477,7 +477,7 @@ namespace Fluorine
         #region Even more synchronous fuckery
 
         private readonly HashSet<Reaction> outerReactions = new HashSet<Reaction>();
-        
+
         protected internal virtual void Execute(Reaction reaction)
         {
             if (!IsCurrentScheduler)
@@ -485,15 +485,11 @@ namespace Fluorine
             if (Reaction.IsRecording)
                 throw new ReactiveException("Cannot execute a reaction when another one is running");
             var beforeR = CurrentReaction;
-            bool added = beforeR != null && outerReactions.Add(beforeR);
+            var added = beforeR != null && outerReactions.Add(beforeR);
             var beforeP = PauseCount;
             try
             {
-                CurrentReaction = null;
-                PauseCount = 0;
-                if (outerReactions.Contains(reaction))
-                    reaction.MergeNextReads();
-                Run(reaction);
+                reaction.NestedRun(outerReactions.Contains(reaction));
             }
             finally
             {
