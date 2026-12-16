@@ -175,7 +175,7 @@ namespace Fluorine
         /// the run is not queued. See semantics-cs.md 3.2.
         /// </remarks>
         /// <param name="reaction">The reaction to run.</param>
-        public void Queue(Reaction reaction)
+        internal void Queue(Reaction reaction)
         {
             if (reaction != null)
                 Queue(() => Run(reaction));
@@ -480,6 +480,8 @@ namespace Fluorine
 
         protected internal virtual void Execute(Reaction reaction)
         {
+            if (IsFinishing) 
+                return;
             if (!IsCurrentScheduler)
                 throw new ReactiveException("Execute can only be performed on the correct thread");
             if (Reaction.IsRecording)

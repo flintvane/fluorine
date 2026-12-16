@@ -236,7 +236,8 @@ namespace Fluorine
             if (Current != null)
                 throw new ReactiveException(
                     "A second reaction cannot start while another reaction is running on this thread.");
-            Interlocked.Exchange(ref _queued, 0);
+            // If we were not queued, then fuck it. Not doing it. Nobody asked for this
+            if (Interlocked.Exchange(ref _queued, 0) != 1) return;
             Interlocked.Increment(ref _executionCount);
             var lambda = Volatile.Read(ref _lambda);
             // The scheduler that runs this reaction is Scheduler.Current here: reactions run on their
