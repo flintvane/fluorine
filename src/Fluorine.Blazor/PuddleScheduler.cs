@@ -7,7 +7,7 @@ namespace Fluorine
     /// else is running, without even going through the queue. Nested reaction execution is supported. Needless to say
     /// this is here for Blazor and for noone else
     /// </summary>
-    public sealed class PuddleScheduler : PooledScheduler
+    internal sealed class PuddleScheduler : PooledScheduler
     {
         // The one thread this scheduler lives on: the thread that created it.
         private readonly int _threadId = Environment.CurrentManagedThreadId;

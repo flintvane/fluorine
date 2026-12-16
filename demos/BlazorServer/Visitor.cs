@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Fluorine;
 
 namespace BlazorServer
@@ -34,10 +33,8 @@ namespace BlazorServer
             _renders++;
             var thread = Environment.CurrentManagedThreadId;
             lock (_renderThreads) _renderThreads.Add(thread);
-            // Synchronous render inside one of our items? Then CircuitScheduler.RunOne is on the stack.
-            var insideItem = new StackTrace().ToString().Contains("CircuitScheduler.RunOne");
             var text = $"{section} render #{_renders}: Scheduler.Current={Scheduler.Current}; Reaction.Current set: {Reaction.Current != null}; " +
-                       $"IsRecording: {Reaction.IsRecording}; inside a scheduler item: {insideItem}; thread {thread}; " +
+                       $"IsRecording: {Reaction.IsRecording}; thread {thread}; " +
                        $"threads seen by this circuit's renders: {_renderThreads.Count}";
             Console.WriteLine($"PROBE circuit {Id} ({_scheduler}): {text}");
             return text;

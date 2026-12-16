@@ -2,7 +2,7 @@ using Fluorine;
 
 namespace BlazorWasm
 {
-    // Name is edited from the page. Greeting is computed from Name on the PuddleScheduler, so the page only
+    // Name is edited from the page. Greeting is computed from Name on the injected scheduler, so the page only
     // reads registers. Probe is computed in the same way and records what a reaction can see on this runtime.
     public sealed class Person
     {
@@ -13,13 +13,13 @@ namespace BlazorWasm
         public readonly Register<int> Ticks = new(0);
         readonly Reactor _reactor;
 
-        public Person(PuddleScheduler scheduler)
+        public Person(Scheduler scheduler)
         {
             // Component code runs outside the scheduler's items, so Scheduler.Current is null here.
             _reactor = new Reactor(scheduler, false);
             _reactor.Computed(Greeting, () => Format(Name.Value));
             _reactor.Computed(Probe, () =>
-                $"name={Name.Value}; Scheduler.Current is the pooled scheduler: {Scheduler.Current == scheduler}; " +
+                $"name={Name.Value}; Scheduler.Current is the injected scheduler: {Scheduler.Current == scheduler}; " +
                 $"Reaction.Current set: {Reaction.Current != null}; IsRecording: {Reaction.IsRecording}; thread {Environment.CurrentManagedThreadId}");
         }
 

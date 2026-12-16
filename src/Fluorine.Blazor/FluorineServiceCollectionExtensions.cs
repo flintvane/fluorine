@@ -9,11 +9,11 @@ namespace Fluorine
     public static class FluorineServiceCollectionExtensions
     {
         /// <summary>
-        /// Adds one <see cref="PuddleScheduler"/> as a singleton, created when it is first resolved. For WebAssembly.
+        /// Adds one scheduler for the whole application as a singleton, created when it is first resolved. For WebAssembly.
         /// </summary>
         /// <remarks>
         /// Components run outside the scheduler's items, so <see cref="Scheduler.Current"/> is null there. Inject
-        /// <see cref="PuddleScheduler"/> and pass it to <c>new Reactor(scheduler)</c>.
+        /// it as <see cref="Scheduler"/> and pass it to <c>new Reactor(scheduler)</c>.
         /// </remarks>
         /// <param name="services">The service collection of the host.</param>
         /// <returns><paramref name="services"/>, so calls can be chained.</returns>
@@ -21,8 +21,7 @@ namespace Fluorine
         public static IServiceCollection AddFluorine(this IServiceCollection services)
         {
             ArgumentNullException.ThrowIfNull(services);
-            services.AddSingleton(_ => PuddleScheduler.CreateNew("blazor"));
-            services.AddSingleton<Scheduler>(sp => sp.GetRequiredService<PuddleScheduler>());
+            services.AddSingleton<Scheduler>(_ => PuddleScheduler.CreateNew("blazor"));
             return services;
         }
 
