@@ -11,7 +11,6 @@ Rows and build tests that cannot be brought into line without changing the spec,
 - `Rule_2_7_AddQueuesFirstRunAndReturnsReaction` requires `Reaction.Name == "n"`. That read-back is `cs2.7-02`, and only in diagnostics mode.
 - `Rule_2_16_NameIsTheNameGivenToAdd` requires `Name == "named"` with no diagnostics mode.
 - `Rule_7_5_DiagnosticsModeIsImplementationDefined` requires `Register.Name == "diag"`.
-- `Rule_15_4_NamedReactionsAndRegisters` requires `Register.Name == "reg"` and `Reaction.Name == "rx"`.
 
 ## Acceptance rows with no public test
 

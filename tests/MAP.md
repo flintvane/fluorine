@@ -156,7 +156,6 @@ Each row is one `[Fact]` in `tests/Fluorine.Tests` (218). Mapping uses the test 
 | Rule_12_11_SameCodeAsOrdinaryCallRecordsNothing | cs2.14-01 | |
 | Rule_13_2_RegisterCriticalSectionSerializesSubscribeAndTrigger | — | unspecified behaviour: no acceptance ID; register critical-section serialisation is not an acceptance row |
 | Rule_13_7_LambdaDoesNotRunUnderQueueLock | s13.7-01 | |
-| Rule_15_4_NamedReactionsAndRegisters | — | unspecified behaviour: no acceptance ID; asserts Register.Name "reg" and Reaction.Name "rx" outside diagnostics mode |
 | Rule_8_1_AsyncLambdaIsOrdinaryAfterAwait | cs9.1-01 | |
 | Rule_8_2_ShutdownDetachesWithoutQueuedRun | cs3.8-02, s11.15-01 | |
 | Rule_7_1_HandlerThrowWritesWarningAndContinues | cs7.1-03, cs7.1-04 | |
