@@ -1,11 +1,11 @@
 ﻿namespace Fluorine;
 
-public interface IUnregisterMe
+internal interface IUnregisterMe
 {
     void RegisterUnlistened(Unregister reg);
 }
 
-public class Unregister(IUnregisterMe owner) : Register
+internal class Unregister(IUnregisterMe owner) : Register
 {
     protected override object SyncRoot => owner;
     
@@ -24,7 +24,12 @@ public class Unregister(IUnregisterMe owner) : Register
     }
 }
 
-public class Unregister<K>(IUnregisterMe owner, K value) : Unregister(owner)
+internal class Unregister<K>(IUnregisterMe owner, K value) : Unregister(owner)
 {
     public K Value => value;
+}
+
+internal class UnregisterL<K>(IUnregisterMe owner, object lockOn, K value) : Unregister<K>(owner,value)
+{
+    protected override object SyncRoot => lockOn;
 }

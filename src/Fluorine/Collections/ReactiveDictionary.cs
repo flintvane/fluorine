@@ -317,4 +317,10 @@ namespace Fluorine
         /// <summary>The replaced value for <see cref="ChangeKind.Updated"/>; <c>default(TValue)</c> otherwise.</summary>
         public TValue PreviousValue { get; } = previousValue;
     }
+    
+    sealed class DictionarySignal<TKey>
+    {
+        public UnregisterL<TKey> Presence;
+        public UnregisterL<TKey> Value;
+    }
 }

@@ -27,7 +27,7 @@ namespace Fluorine
 
         readonly IEqualityComparer<TKey> _comparer;
         private readonly object _syncRoot;
-        readonly Dictionary<TKey, Slot> _slots;
+        readonly Dictionary<TKey, DictionarySignal<TKey>> _slots;
         readonly Version _empty;
         Version _version;
 
@@ -49,7 +49,7 @@ namespace Fluorine
             _syncRoot = this;
             _empty = Version.CreateEmpty(_comparer, this);
             _version = _empty;
-            _slots = new Dictionary<TKey, Slot>(_comparer);
+            _slots = new Dictionary<TKey, DictionarySignal<TKey>>(_comparer);
         }
 
         // A collection that holds this dictionary shares its lock and listener list with it.
@@ -309,8 +309,8 @@ namespace Fluorine
                 if (next.Count == 0)
                     next = _empty;
 
-                var presences = new List<Unregister<TKey>>();
-                var valueWatches = new List<Unregister<TKey>>();
+                var presences = new List<UnregisterL<TKey>>();
+                var valueWatches = new List<UnregisterL<TKey>>();
                 lock (SyncRoot)
                 {
                     if (!ReferenceEquals(_version, current))
@@ -351,8 +351,8 @@ namespace Fluorine
             TriggerReactions();
             foreach (var item in previous)
             {
-                Unregister<TKey> presence;
-                Unregister<TKey> valueWatch;
+                UnregisterL<TKey> presence;
+                UnregisterL<TKey> valueWatch;
                 lock (SyncRoot)
                     TryGetWatches(item.Key, out presence, out valueWatch);
                 presence?.TriggerReactions();
@@ -408,8 +408,8 @@ namespace Fluorine
 
         bool Publish(Version current, Version next, TKey key, bool presenceChanged, bool valueChanged)
         {
-            Unregister<TKey> presence;
-            Unregister<TKey> valueWatch;
+            UnregisterL<TKey> presence;
+            UnregisterL<TKey> valueWatch;
             lock (SyncRoot)
             {
                 if (!ReferenceEquals(_version, current))
@@ -438,32 +438,32 @@ namespace Fluorine
             return count;
         }
 
-        Unregister<TKey> GetOrCreatePresence(TKey key)
+        UnregisterL<TKey> GetOrCreatePresence(TKey key)
         {
             var slot = GetOrCreateSlot(key);
-            slot.Presence ??= new Unregister<TKey>(this, key);
+            slot.Presence ??= new UnregisterL<TKey>(this, SyncRoot, key);
             return slot.Presence;
         }
 
-        Unregister<TKey> GetOrCreateValue(TKey key)
+        UnregisterL<TKey> GetOrCreateValue(TKey key)
         {
             var slot = GetOrCreateSlot(key);
-            slot.Value ??= new Unregister<TKey>(this, key);
+            slot.Value ??= new UnregisterL<TKey>(this, SyncRoot, key);
             return slot.Value;
         }
 
-        Slot GetOrCreateSlot(TKey key)
+        DictionarySignal<TKey> GetOrCreateSlot(TKey key)
         {
             if (!_slots.TryGetValue(key, out var slot))
             {
-                slot = new Slot();
+                slot = new DictionarySignal<TKey>();
                 _slots.Add(key, slot);
             }
 
             return slot;
         }
 
-        bool TryGetWatches(TKey key, out Unregister<TKey> presence, out Unregister<TKey> valueWatch)
+        bool TryGetWatches(TKey key, out UnregisterL<TKey> presence, out UnregisterL<TKey> valueWatch)
         {
             presence = null;
             valueWatch = null;
@@ -490,12 +490,6 @@ namespace Fluorine
                 if (slot.Presence == null)
                     _slots.Remove(presence.Value);
             }
-        }
-
-        sealed class Slot
-        {
-            public Unregister<TKey> Presence;
-            public Unregister<TKey> Value;
         }
         
 
