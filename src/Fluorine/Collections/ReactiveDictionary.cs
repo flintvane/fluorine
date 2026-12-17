@@ -320,7 +320,7 @@ namespace Fluorine
     
     sealed class DictionarySignal<TKey>
     {
-        public UnregisterL<TKey> Presence;
-        public UnregisterL<TKey> Value;
+        public LockedUnregister<TKey> Presence;
+        public LockedUnregister<TKey> Value;
     }
 }

@@ -29,7 +29,7 @@ internal class Unregister<K>(IUnregisterMe owner, K value) : Unregister(owner)
     public K Value => value;
 }
 
-internal class UnregisterL<K>(IUnregisterMe owner, object lockOn, K value) : Unregister<K>(owner,value)
+internal class LockedUnregister<K>(IUnregisterMe owner, object lockOn, K value) : Unregister<K>(owner,value)
 {
     protected override object SyncRoot => lockOn;
 }

@@ -38,8 +38,7 @@ namespace Fluorine
         /// Creates an empty dictionary with <see cref="Comparer{TKey}.Default"/>. <see cref="ReactiveDictionary{TKey,TValue}.Create(bool)"/>
         /// is the usual way to make a dictionary.
         /// </summary>
-        public ReactiveSortedDictionary()
-            : this((IComparer<TKey>)null)
+        public ReactiveSortedDictionary(): this((IComparer<TKey>)null)
         {
         }
 
@@ -311,19 +310,19 @@ namespace Fluorine
                 if (next.Count == 0)
                     next = _empty;
 
-                var presences = new List<UnregisterL<TKey>>();
-                var valueWatches = new List<UnregisterL<TKey>>();
+                var presences = new List<LockedUnregister<TKey>>();
+                var valueWatches = new List<LockedUnregister<TKey>>();
                 lock (SyncRoot)
                 {
                     if (!ReferenceEquals(_version, current))
                         continue;
                     foreach (var change in net)
                     {
-                        TryGetWatches(change.Key, out var presence, out var valueWatch);
-                        if (presence != null && change.Kind != ChangeKind.Updated)
-                            presences.Add(presence);
-                        if (valueWatch != null)
-                            valueWatches.Add(valueWatch);
+                        var slot = GetSlot(change.Key);
+                        if (slot?.Presence != null && change.Kind != ChangeKind.Updated)
+                            presences.Add(slot.Presence);
+                        if (slot?.Value != null)
+                            valueWatches.Add(slot.Value);
                     }
 
                     _version = next;
@@ -353,12 +352,11 @@ namespace Fluorine
             TriggerReactions();
             foreach (var item in previous)
             {
-                UnregisterL<TKey> presence;
-                UnregisterL<TKey> valueWatch;
+                DictionarySignal<TKey> slot;
                 lock (SyncRoot)
-                    TryGetWatches(item.Key, out presence, out valueWatch);
-                presence?.TriggerReactions();
-                valueWatch?.TriggerReactions();
+                    slot = GetSlot(item.Key);
+                slot?.Presence?.TriggerReactions();
+                slot?.Value?.TriggerReactions();
             }
         }
 
@@ -411,38 +409,37 @@ namespace Fluorine
 
         bool Publish(Version current, Version next, TKey key, bool presenceChanged, bool valueChanged)
         {
-            UnregisterL<TKey> presence;
-            UnregisterL<TKey> valueWatch;
+            DictionarySignal<TKey> slot;
             lock (SyncRoot)
             {
                 if (!ReferenceEquals(_version, current))
                     return false;
                 _version = next;
-                TryGetWatches(key, out presence, out valueWatch);
+                slot=GetSlot(key);
             }
 
             TriggerReactions();
-            if (presenceChanged && presence != null)
-                presence.TriggerReactions();
-            if (valueChanged && valueWatch != null)
-                valueWatch.TriggerReactions();
+            if (presenceChanged)
+                slot?.Presence?.TriggerReactions();
+            if (valueChanged)
+                slot?.Value?.TriggerReactions();
             return true;
         }
 
         int CountWatches(bool presence) 
             => _slots.Values.Count(slot => presence ? slot.Presence != null : slot.Value != null);
 
-        UnregisterL<TKey> GetOrCreatePresence(TKey key)
+        LockedUnregister<TKey> GetOrCreatePresence(TKey key)
         {
             var slot = GetOrCreateSlot(key);
-            slot.Presence ??= new UnregisterL<TKey>(this, SyncRoot, key);
+            slot.Presence ??= new LockedUnregister<TKey>(this, SyncRoot, key);
             return slot.Presence;
         }
 
-        UnregisterL<TKey> GetOrCreateValue(TKey key)
+        LockedUnregister<TKey> GetOrCreateValue(TKey key)
         {
             var slot = GetOrCreateSlot(key);
-            slot.Value ??= new UnregisterL<TKey>(this, SyncRoot, key);
+            slot.Value ??= new LockedUnregister<TKey>(this, SyncRoot, key);
             return slot.Value;
         }
 
@@ -454,15 +451,10 @@ namespace Fluorine
             return slot;
         }
 
-        bool TryGetWatches(TKey key, out UnregisterL<TKey> presence, out UnregisterL<TKey> valueWatch)
+        DictionarySignal<TKey> GetSlot(TKey key)
         {
-            presence = null;
-            valueWatch = null;
-            if (!_slots.TryGetValue(key, out var slot))
-                return false;
-            presence = slot.Presence;
-            valueWatch = slot.Value;
-            return presence != null || valueWatch != null;
+            _slots.TryGetValue(key, out var slot);
+            return slot;
         }
 
         void IUnregisterMe.RegisterUnlistened(Unregister r)
