@@ -19,14 +19,14 @@ namespace Fluorine
     /// nobody holds can be collected. See semantics-cs.md 12.1–12.16.</para>
     /// </remarks>
     /// <typeparam name="T">The element type.</typeparam>
-    public sealed class ReactiveHashedSet<T> : ReactiveSet<T>
+    public sealed class ReactiveHashedSet<T> : ReactiveSet<T>, IUnregisterMe
     {
         readonly IEqualityComparer<T> _comparer;
-        readonly Dictionary<T, Membership> _memberships;
+        readonly Dictionary<T, Unregister<T>> _memberships;
         readonly Version _empty;
         readonly bool _allowsNull;
         Version _version;
-        Membership _nullMembership;
+        Unregister<T> _nullMembership;
 
         /// <summary>
         /// Creates an empty set with <see cref="EqualityComparer{T}.Default"/>. <see cref="ReactiveSet{T}.Create(bool)"/> is the usual way to make a set.
@@ -45,7 +45,7 @@ namespace Fluorine
             _empty = Version.CreateEmpty(_comparer, this);
             _version = _empty;
             _allowsNull = default(T) == null;
-            _memberships = new Dictionary<T, Membership>(_comparer);
+            _memberships = new Dictionary<T, Unregister<T>>(_comparer);
         }
 
         /// <summary>
@@ -106,7 +106,7 @@ namespace Fluorine
             {
                 if (!TryGetMembership(item, out var membership))
                 {
-                    membership = new Membership(this, item);
+                    membership = new Unregister<T>(this, item);
                     SetMembership(item, membership);
                 }
 
@@ -129,7 +129,7 @@ namespace Fluorine
                 if (ReferenceEquals(next, current))
                     return false;
 
-                Membership membership;
+                Unregister<T> membership;
                 lock (SyncRoot)
                 {
                     if (!ReferenceEquals(_version, current))
@@ -158,7 +158,7 @@ namespace Fluorine
                 if (next.Count == 0)
                     next = _empty;
 
-                Membership membership;
+                Unregister<T> membership;
                 lock (SyncRoot)
                 {
                     if (!ReferenceEquals(_version, current))
@@ -188,7 +188,7 @@ namespace Fluorine
             TriggerReactions();
             foreach (var item in previous)
             {
-                Membership membership;
+                Unregister<T> membership;
                 lock (SyncRoot)
                     TryGetMembership(item, out membership);
 
@@ -243,12 +243,12 @@ namespace Fluorine
                 if (next.Count == 0)
                     next = _empty;
 
-                List<Membership> memberships;
+                List<Unregister<T>> memberships;
                 lock (SyncRoot)
                 {
                     if (!ReferenceEquals(_version, current))
                         continue;
-                    memberships = new List<Membership>();
+                    memberships = new List<Unregister<T>>();
                     foreach (var item in added)
                     {
                         TryGetMembership(item, out var membership);
@@ -332,12 +332,12 @@ namespace Fluorine
                 if (next.Count == 0)
                     next = _empty;
 
-                List<Membership> memberships;
+                List<Unregister<T>> memberships;
                 lock (SyncRoot)
                 {
                     if (!ReferenceEquals(_version, current))
                         continue;
-                    memberships = new List<Membership>();
+                    memberships = new List<Unregister<T>>();
                     foreach (var change in net)
                     {
                         if (change.Kind == ChangeKind.Updated)
@@ -371,7 +371,7 @@ namespace Fluorine
 
         bool IsNullItem(T item) => _allowsNull && item == null;
 
-        bool TryGetMembership(T item, out Membership membership)
+        bool TryGetMembership(T item, out Unregister<T> membership)
         {
             if (IsNullItem(item))
             {
@@ -382,7 +382,7 @@ namespace Fluorine
             return _memberships.TryGetValue(item, out membership);
         }
 
-        void SetMembership(T item, Membership membership)
+        void SetMembership(T item, Unregister<T> membership)
         {
             if (IsNullItem(item))
                 _nullMembership = membership;
@@ -390,57 +390,21 @@ namespace Fluorine
                 _memberships.Add(item, membership);
         }
 
-        void RemoveMembershipLocked(Membership membership)
+        void IUnregisterMe.RegisterUnlistened(Unregister m)
         {
-            if (IsNullItem(membership.Item))
+            if (!(m is Unregister<T> membership)) return;
+            if (IsNullItem(membership.Value))
             {
                 if (ReferenceEquals(_nullMembership, membership))
                     _nullMembership = null;
                 return;
             }
 
-            if (_memberships.TryGetValue(membership.Item, out var current) &&
+            if (_memberships.TryGetValue(membership.Value, out var current) &&
                 ReferenceEquals(current, membership))
-                _memberships.Remove(membership.Item);
+                _memberships.Remove(membership.Value);
         }
-
-        sealed class Membership(ReactiveHashedSet<T> owner, T item) : Register
-        {
-            int _listeners;
-
-            public T Item { get; } = item;
-
-            protected override object SyncRoot => owner.SyncRoot;
-
-            internal override bool AddListener(Reaction reaction)
-            {
-                if (reaction == null)
-                    return false;
-                lock (SyncRoot)
-                {
-                    if (!AddListenerLocked(reaction))
-                        return false;
-                    _listeners++;
-                    return true;
-                }
-            }
-
-            internal override bool RemoveListener(Reaction reaction)
-            {
-                if (reaction == null)
-                    return false;
-                lock (SyncRoot)
-                {
-                    if (!RemoveListenerLocked(reaction))
-                        return false;
-                    _listeners--;
-                    if (_listeners == 0)
-                        owner.RemoveMembershipLocked(this);
-                    return true;
-                }
-            }
-        }
-
+        
         /// <summary>
         /// The picture type of <see cref="ReactiveHashedSet{T}"/>, returned by <see cref="Values"/> as a <see cref="SetVersion{T}"/>.
         /// </summary>

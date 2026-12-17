@@ -27,7 +27,7 @@ namespace Fluorine
     /// </example>
     public class Register
     {
-        readonly HashSet<Reaction> _listeners = [];
+        internal readonly HashSet<Reaction> _listeners = [];
 
         /// <summary>
         /// A name for logs and debugging. It has no effect on behavior.
@@ -105,10 +105,8 @@ namespace Fluorine
         /// </summary>
         /// <param name="reaction">The reaction to add.</param>
         /// <returns>True when the reaction was not a listener yet.</returns>
-        protected bool AddListenerLocked(Reaction reaction)
-        {
-            return _listeners.Add(reaction);
-        }
+        protected bool AddListenerLocked(Reaction reaction) 
+            => _listeners.Add(reaction);
 
         // Caller holds SyncRoot.
         /// <summary>
@@ -117,10 +115,8 @@ namespace Fluorine
         /// </summary>
         /// <param name="reaction">The reaction to remove.</param>
         /// <returns>True when the reaction was a listener.</returns>
-        protected bool RemoveListenerLocked(Reaction reaction)
-        {
-            return _listeners.Remove(reaction);
-        }
+        protected bool RemoveListenerLocked(Reaction reaction) 
+            => _listeners.Remove(reaction);
     }
 
     /// <summary>

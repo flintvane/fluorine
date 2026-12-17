@@ -29,16 +29,16 @@ namespace Fluorine
     /// lines.Insert(0, "zeroth");    // position 0 changed: the reaction runs again
     /// </code>
     /// </example>
-    public sealed class ReactiveList<T> : Register, IEnumerable<T>
+    public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     {
         readonly Dictionary<T, int> _counts = new Dictionary<T, int>(ObjectEquals.Instance);
-        readonly Dictionary<T, Presence> _presences = new Dictionary<T, Presence>(ObjectEquals.Instance);
-        readonly Dictionary<int, IndexWatch> _indexes = new Dictionary<int, IndexWatch>();
+        readonly Dictionary<T, Unregister<T>> _presences = new Dictionary<T, Unregister<T>>(ObjectEquals.Instance);
+        readonly Dictionary<int,  Unregister<int>> _indexes = new Dictionary<int,  Unregister<int>>();
         readonly bool _allowsNull = default(T) == null;
         readonly Version _empty;
         Version _version;
         int _nullCount;
-        Presence _nullPresence;
+        Unregister<T> _nullPresence;
 
         /// <summary>Creates an empty list.</summary>
         public ReactiveList()
@@ -329,8 +329,8 @@ namespace Fluorine
         public void Clear()
         {
             Version previous;
-            IndexWatch[] indexes;
-            Presence[] presences;
+            Unregister<int>[] indexes;
+            Unregister<T>[] presences;
             lock (this)
             {
                 previous = _version;
@@ -348,7 +348,7 @@ namespace Fluorine
                 indexes[i].TriggerReactions();
             for (var i = 0; i < presences.Length; i++)
             {
-                if (previous.Contains(presences[i].Item))
+                if (previous.Contains(presences[i].Value))
                     presences[i].TriggerReactions();
             }
         }
@@ -426,9 +426,9 @@ namespace Fluorine
 
         bool PublishInsert(Version current, Version next, int index, T item)
         {
-            Presence presence;
+            Unregister<T> presence;
             bool presenceChanged;
-            IndexWatch[] watches;
+            Unregister<int>[] watches;
             lock (this)
             {
                 if (!ReferenceEquals(_version, current))
@@ -447,9 +447,9 @@ namespace Fluorine
 
         bool PublishRemove(Version current, Version next, int index, T item)
         {
-            Presence presence;
+            Unregister<T> presence;
             bool presenceChanged;
-            IndexWatch[] watches;
+            Unregister<int>[] watches;
             lock (this)
             {
                 if (!ReferenceEquals(_version, current))
@@ -468,11 +468,11 @@ namespace Fluorine
 
         bool PublishSet(Version current, Version next, int index, T previous, T value)
         {
-            Presence removedPresence;
-            Presence addedPresence;
+            Unregister<T> removedPresence;
+            Unregister<T> addedPresence;
             bool removedChanged;
             bool addedChanged;
-            IndexWatch watch;
+            Unregister<int> watch;
             lock (this)
             {
                 if (!ReferenceEquals(_version, current))
@@ -491,11 +491,11 @@ namespace Fluorine
             return true;
         }
 
-        static void TriggerWhereChanged(Version older, Version newer, IndexWatch[] watches)
+        static void TriggerWhereChanged(Version older, Version newer,  Unregister<int>[] watches)
         {
             for (var i = 0; i < watches.Length; i++)
             {
-                if (!SameSlot(older, newer, watches[i].Index))
+                if (!SameSlot(older, newer, watches[i].Value))
                     watches[i].TriggerReactions();
             }
         }
@@ -511,7 +511,7 @@ namespace Fluorine
             return Equals(older[index], newer[index]);
         }
 
-        bool NoteAdded(T item, out Presence presence)
+        bool NoteAdded(T item, out Unregister<T> presence)
         {
             presence = null;
             if (IsNull(item))
@@ -538,7 +538,7 @@ namespace Fluorine
             return true;
         }
 
-        bool NoteRemoved(T item, out Presence presence)
+        bool NoteRemoved(T item, out Unregister<T> presence)
         {
             presence = null;
             if (IsNull(item))
@@ -569,8 +569,8 @@ namespace Fluorine
             return false;
         }
 
-        void ReplaceCounts(T previous, T value, out Presence removedPresence, out bool removedChanged,
-            out Presence addedPresence, out bool addedChanged)
+        void ReplaceCounts(T previous, T value, out Unregister<T> removedPresence, out bool removedChanged,
+            out Unregister<T> addedPresence, out bool addedChanged)
         {
             if (IsNull(previous) || IsNull(value))
             {
@@ -596,177 +596,95 @@ namespace Fluorine
             addedChanged = newCount == 0;
         }
 
-        IndexWatch[] WatchesFrom(int index)
+        Unregister<int>[] WatchesFrom(int index)
         {
-            var matches = new List<IndexWatch>();
+            var matches = new List< Unregister<int>>();
             foreach (var watch in _indexes.Values)
             {
-                if (watch.Index >= index)
+                if (watch.Value >= index)
                     matches.Add(watch);
             }
 
             return [.. matches];
         }
 
-        IndexWatch[] WatchesBefore(int count)
+        Unregister<int>[] WatchesBefore(int count)
         {
-            var matches = new List<IndexWatch>();
+            var matches = new List< Unregister<int>>();
             foreach (var watch in _indexes.Values)
             {
-                if ((uint)watch.Index < (uint)count)
+                if ((uint)watch.Value < (uint)count)
                     matches.Add(watch);
             }
 
             return [.. matches];
         }
 
-        Presence[] SnapshotPresences()
+        Unregister<T>[] SnapshotPresences()
         {
             var extra = _nullPresence == null ? 0 : 1;
-            var matches = new Presence[_presences.Count + extra];
+            var matches = new Unregister<T>[_presences.Count + extra];
             _presences.Values.CopyTo(matches, 0);
             if (extra == 1)
                 matches[matches.Length - 1] = _nullPresence;
             return matches;
         }
 
-        IndexWatch GetOrCreateIndex(int index)
+        Unregister<int> GetOrCreateIndex(int index)
         {
             if (!_indexes.TryGetValue(index, out var watch))
             {
-                watch = new IndexWatch(this, index);
+                watch = new  Unregister<int>(this, index);
                 _indexes.Add(index, watch);
             }
 
             return watch;
         }
 
-        Presence GetOrCreatePresence(T item)
+        Unregister<T> GetOrCreatePresence(T item)
         {
             if (IsNull(item))
             {
                 if (_nullPresence == null)
-                    _nullPresence = new Presence(this, item);
+                    _nullPresence = new Unregister<T>(this, item);
                 return _nullPresence;
             }
 
             if (!_presences.TryGetValue(item, out var presence))
             {
-                presence = new Presence(this, item);
+                presence = new Unregister<T>(this, item);
                 _presences.Add(item, presence);
             }
 
             return presence;
         }
 
-        void RemoveIndexLocked(IndexWatch watch)
+        void IUnregisterMe.RegisterUnlistened(Unregister p)
         {
-            if (_indexes.TryGetValue(watch.Index, out var current) && ReferenceEquals(current, watch))
-                _indexes.Remove(watch.Index);
-        }
-
-        void RemovePresenceLocked(Presence presence)
-        {
-            if (IsNull(presence.Item))
+            if (p is Unregister<int> watch)
             {
-                if (ReferenceEquals(_nullPresence, presence))
-                    _nullPresence = null;
-                return;
+                if (_indexes.TryGetValue(watch.Value, out var current2) && ReferenceEquals(current2, watch))
+                    _indexes.Remove(watch.Value);
             }
 
-            if (_presences.TryGetValue(presence.Item, out var current) && ReferenceEquals(current, presence))
-                _presences.Remove(presence.Item);
-        }
-
-        sealed class IndexWatch(ReactiveList<T> owner, int index) : Register
-        {
-            int _listeners;
-
-            public int Index { get; } = index;
-
-            protected override object SyncRoot => owner;
-
-            internal override bool AddListener(Reaction reaction)
+            if (p is Unregister<T> presence)
             {
-                if (reaction == null)
-                    return false;
-                lock (SyncRoot)
+                if (IsNull(presence.Value))
                 {
-                    if (!AddListenerLocked(reaction))
-                        return false;
-                    _listeners++;
-                    return true;
+                    if (ReferenceEquals(_nullPresence, presence))
+                        _nullPresence = null;
+                    return;
                 }
-            }
-
-            internal override bool RemoveListener(Reaction reaction)
-            {
-                if (reaction == null)
-                    return false;
-                lock (SyncRoot)
-                {
-                    if (!RemoveListenerLocked(reaction))
-                        return false;
-                    _listeners--;
-                    if (_listeners == 0)
-                        owner.RemoveIndexLocked(this);
-                    return true;
-                }
+                if (_presences.TryGetValue(presence.Value, out var current) && ReferenceEquals(current, presence))
+                    _presences.Remove(presence.Value);
             }
         }
-
-        sealed class Presence(ReactiveList<T> owner, T item) : Register
-        {
-            int _listeners;
-
-            public T Item { get; } = item;
-
-            protected override object SyncRoot => owner;
-
-            internal override bool AddListener(Reaction reaction)
-            {
-                if (reaction == null)
-                    return false;
-                lock (SyncRoot)
-                {
-                    if (!AddListenerLocked(reaction))
-                        return false;
-                    _listeners++;
-                    return true;
-                }
-            }
-
-            internal override bool RemoveListener(Reaction reaction)
-            {
-                if (reaction == null)
-                    return false;
-                lock (SyncRoot)
-                {
-                    if (!RemoveListenerLocked(reaction))
-                        return false;
-                    _listeners--;
-                    if (_listeners == 0)
-                        owner.RemovePresenceLocked(this);
-                    return true;
-                }
-            }
-        }
-
+        
         sealed class ObjectEquals : IEqualityComparer<T>
         {
             public static readonly ObjectEquals Instance = new ObjectEquals();
-
-            public bool Equals(T x, T y)
-            {
-                return object.Equals(x, y);
-            }
-
-            public int GetHashCode(T obj)
-            {
-                if (ReferenceEquals(obj, null))
-                    return 0;
-                return obj.GetHashCode();
-            }
+            public bool Equals(T x, T y) => object.Equals(x, y);
+            public int GetHashCode(T obj) => obj.GetHashCode();
         }
 
         /// <summary>

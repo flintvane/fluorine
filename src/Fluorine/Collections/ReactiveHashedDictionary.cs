@@ -20,7 +20,7 @@ namespace Fluorine
     /// </remarks>
     /// <typeparam name="TKey">The key type.</typeparam>
     /// <typeparam name="TValue">The value type.</typeparam>
-    public sealed class ReactiveHashedDictionary<TKey, TValue> : ReactiveDictionary<TKey, TValue>
+    public sealed class ReactiveHashedDictionary<TKey, TValue> : ReactiveDictionary<TKey, TValue>, IUnregisterMe
     {
         const string MissingKeyMessage = "The given key was not present in the dictionary.";
         static readonly bool KeyCanBeNull = default(TKey) == null;
@@ -309,8 +309,8 @@ namespace Fluorine
                 if (next.Count == 0)
                     next = _empty;
 
-                var presences = new List<Presence>();
-                var valueWatches = new List<ValueWatch>();
+                var presences = new List<Unregister<TKey>>();
+                var valueWatches = new List<Unregister<TKey>>();
                 lock (SyncRoot)
                 {
                     if (!ReferenceEquals(_version, current))
@@ -351,8 +351,8 @@ namespace Fluorine
             TriggerReactions();
             foreach (var item in previous)
             {
-                Presence presence;
-                ValueWatch valueWatch;
+                Unregister<TKey> presence;
+                Unregister<TKey> valueWatch;
                 lock (SyncRoot)
                     TryGetWatches(item.Key, out presence, out valueWatch);
                 presence?.TriggerReactions();
@@ -408,8 +408,8 @@ namespace Fluorine
 
         bool Publish(Version current, Version next, TKey key, bool presenceChanged, bool valueChanged)
         {
-            Presence presence;
-            ValueWatch valueWatch;
+            Unregister<TKey> presence;
+            Unregister<TKey> valueWatch;
             lock (SyncRoot)
             {
                 if (!ReferenceEquals(_version, current))
@@ -438,17 +438,17 @@ namespace Fluorine
             return count;
         }
 
-        Presence GetOrCreatePresence(TKey key)
+        Unregister<TKey> GetOrCreatePresence(TKey key)
         {
             var slot = GetOrCreateSlot(key);
-            slot.Presence ??= new Presence(this, key);
+            slot.Presence ??= new Unregister<TKey>(this, key);
             return slot.Presence;
         }
 
-        ValueWatch GetOrCreateValue(TKey key)
+        Unregister<TKey> GetOrCreateValue(TKey key)
         {
             var slot = GetOrCreateSlot(key);
-            slot.Value ??= new ValueWatch(this, key);
+            slot.Value ??= new Unregister<TKey>(this, key);
             return slot.Value;
         }
 
@@ -463,7 +463,7 @@ namespace Fluorine
             return slot;
         }
 
-        bool TryGetWatches(TKey key, out Presence presence, out ValueWatch valueWatch)
+        bool TryGetWatches(TKey key, out Unregister<TKey> presence, out Unregister<TKey> valueWatch)
         {
             presence = null;
             valueWatch = null;
@@ -474,107 +474,30 @@ namespace Fluorine
             return presence != null || valueWatch != null;
         }
 
-        // Caller holds the dictionary lock.
-        void RemovePresenceLocked(Presence presence)
+        void IUnregisterMe.RegisterUnlistened(Unregister r)
         {
-            if (!_slots.TryGetValue(presence.Key, out var slot) || !ReferenceEquals(slot.Presence, presence))
-                return;
-            slot.Presence = null;
-            if (slot.Value == null)
-                _slots.Remove(presence.Key);
-        }
-
-        // Caller holds the dictionary lock.
-        void RemoveValueLocked(ValueWatch valueWatch)
-        {
-            if (!_slots.TryGetValue(valueWatch.Key, out var slot) || !ReferenceEquals(slot.Value, valueWatch))
-                return;
-            slot.Value = null;
-            if (slot.Presence == null)
-                _slots.Remove(valueWatch.Key);
+            if (!(r is Unregister<TKey> presence)) return;
+            if (!_slots.TryGetValue(presence.Value, out var slot)) return;
+            if (ReferenceEquals(slot.Presence, presence))
+            {
+                slot.Presence = null;
+                if (slot.Value == null)
+                    _slots.Remove(presence.Value);
+            }
+            if (ReferenceEquals(slot.Value, presence))
+            {
+                slot.Value = null;
+                if (slot.Presence == null)
+                    _slots.Remove(presence.Value);
+            }
         }
 
         sealed class Slot
         {
-            public Presence Presence;
-            public ValueWatch Value;
+            public Unregister<TKey> Presence;
+            public Unregister<TKey> Value;
         }
-
-        sealed class Presence(ReactiveHashedDictionary<TKey, TValue> owner, TKey key) : Register
-        {
-            int _listeners;
-
-            public TKey Key { get; } = key;
-
-            // Publication and the listener list share the dictionary lock.
-            protected override object SyncRoot => owner.SyncRoot;
-
-            internal override bool AddListener(Reaction reaction)
-            {
-                if (reaction == null)
-                    return false;
-                lock (SyncRoot)
-                {
-                    if (!AddListenerLocked(reaction))
-                        return false;
-                    _listeners++;
-                    return true;
-                }
-            }
-
-            internal override bool RemoveListener(Reaction reaction)
-            {
-                if (reaction == null)
-                    return false;
-                lock (SyncRoot)
-                {
-                    if (!RemoveListenerLocked(reaction))
-                        return false;
-                    _listeners--;
-                    if (_listeners == 0)
-                        owner.RemovePresenceLocked(this);
-                    return true;
-                }
-            }
-        }
-
-        sealed class ValueWatch(ReactiveHashedDictionary<TKey, TValue> owner, TKey key) : Register
-        {
-            int _listeners;
-
-            public TKey Key { get; } = key;
-
-            // Publication and the listener list share the dictionary lock.
-            protected override object SyncRoot => owner.SyncRoot;
-
-            internal override bool AddListener(Reaction reaction)
-            {
-                if (reaction == null)
-                    return false;
-                lock (SyncRoot)
-                {
-                    if (!AddListenerLocked(reaction))
-                        return false;
-                    _listeners++;
-                    return true;
-                }
-            }
-
-            internal override bool RemoveListener(Reaction reaction)
-            {
-                if (reaction == null)
-                    return false;
-                lock (SyncRoot)
-                {
-                    if (!RemoveListenerLocked(reaction))
-                        return false;
-                    _listeners--;
-                    if (_listeners == 0)
-                        owner.RemoveValueLocked(this);
-                    return true;
-                }
-            }
-        }
+        
 
         /// <summary>
         /// The picture type of <see cref="ReactiveHashedDictionary{TKey,TValue}"/>, returned by <see cref="Entries"/> as a

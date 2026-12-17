@@ -28,10 +28,10 @@ namespace Fluorine
     /// cells[0] = 2.0;    // it does not
     /// </code>
     /// </example>
-    public sealed class ReactiveArray<T> : Register, IEnumerable<T>
+    public sealed class ReactiveArray<T> : Register, IEnumerable<T>, IUnregisterMe
     {
         readonly int _length;
-        readonly Dictionary<int, IndexWatch> _indexes = new Dictionary<int, IndexWatch>();
+        readonly Dictionary<int, Unregister<int>> _indexes = new Dictionary<int, Unregister<int>>();
         readonly Version _empty;
         Version _version;
 
@@ -212,7 +212,7 @@ namespace Fluorine
 
         bool Publish(Version current, Version next, int index)
         {
-            IndexWatch watch;
+            Unregister<int> watch;
             lock (this)
             {
                 if (!ReferenceEquals(_version, current))
@@ -226,60 +226,24 @@ namespace Fluorine
             return true;
         }
 
-        IndexWatch GetOrCreate(int index)
+        Unregister<int> GetOrCreate(int index)
         {
             if (!_indexes.TryGetValue(index, out var watch))
             {
-                watch = new IndexWatch(this, index);
+                watch = new Unregister<int>(this, index);
                 _indexes.Add(index, watch);
             }
 
             return watch;
         }
-
-        void RemoveIndexLocked(IndexWatch watch)
+        
+         void IUnregisterMe.RegisterUnlistened(Unregister r2)
         {
-            if (_indexes.TryGetValue(watch.Index, out var current) && ReferenceEquals(current, watch))
-                _indexes.Remove(watch.Index);
+            if (r2 is Unregister<int> reg)
+                if (_indexes.TryGetValue(reg.Value, out var current) && ReferenceEquals(current, reg))
+                    _indexes.Remove(reg.Value);
         }
-
-        sealed class IndexWatch(ReactiveArray<T> owner, int index) : Register
-        {
-            int _listeners;
-
-            public int Index { get; } = index;
-
-            protected override object SyncRoot => owner;
-
-            internal override bool AddListener(Reaction reaction)
-            {
-                if (reaction == null)
-                    return false;
-                lock (SyncRoot)
-                {
-                    if (!AddListenerLocked(reaction))
-                        return false;
-                    _listeners++;
-                    return true;
-                }
-            }
-
-            internal override bool RemoveListener(Reaction reaction)
-            {
-                if (reaction == null)
-                    return false;
-                lock (SyncRoot)
-                {
-                    if (!RemoveListenerLocked(reaction))
-                        return false;
-                    _listeners--;
-                    if (_listeners == 0)
-                        owner.RemoveIndexLocked(this);
-                    return true;
-                }
-            }
-        }
-
+        
         /// <summary>
         /// An immutable picture of the array, as returned by <see cref="Value"/>. Keep it across reaction runs and pass
         /// it to <see cref="Diff"/> later to learn which indexes changed in between.
@@ -350,8 +314,8 @@ namespace Fluorine
             /// </example>
             public Change[] Diff(Version previous)
             {
-                var older = previous == null ? null : previous._root;
-                var olderCount = previous == null ? 0 : previous.Count;
+                var older = previous?._root;
+                var olderCount = previous?.Count ?? 0;
                 if (ReferenceEquals(_root, older))
                     return [];
                 var changes = new List<Change>();
@@ -389,8 +353,8 @@ namespace Fluorine
 
             internal static int Shared(Version left, Version right)
             {
-                var older = left == null ? null : left._root;
-                var newer = right == null ? null : right._root;
+                var older = left?._root;
+                var newer = right?._root;
                 return IndexTree<T>.CountShared(older, newer);
             }
 
