@@ -29,6 +29,8 @@ Fluorine is a reactive programming library, to be provided in the same form on a
 - **Owner**: whoever holds a reactor and is responsible for disposing it (section 12).
 - **Run**: one execution of a reaction's lambda.
 - **Pause**: a scope inside which reads do not subscribe.
+- **Thread**: in this document always a logical thread: one sequence of execution with its own call stack, doing one thing at a time. A logical thread may move between operating-system threads over time, but it never runs on two at once. Threads of one process share data.
+- **Process**: a running program with its own memory. Processes do not share data unless they explicitly exchange it. Everything in this document happens inside one process.
 
 ## 1. Assumed threading model
 
