@@ -53,7 +53,7 @@ namespace Fluorine
         readonly Reactor _reactor;
         readonly Dictionary<Register, int> _deps = new();
         Action _lambda;
-        int _queued;
+        internal Timing _timing=Timing.Unscheduled;
         int _executionCount;
 
         internal Reaction(Reactor reactor, string name, Action lambda)
@@ -204,11 +204,8 @@ namespace Fluorine
         /// It returns immediately and never runs the reaction inline. It raises no exception of its own, can be
         /// called from any thread, and does nothing on a disposed reaction. See semantics-cs.md 2.15.
         /// </remarks>
-        public void Trigger(TimeSpan ts=default)
-        {
-            if (Interlocked.CompareExchange(ref _queued, 1, 0) == 0)
-                _reactor.Queue(this,ts);
-        }
+        public void Trigger(TimeSpan ts=default) 
+            => _reactor.ModifyQueuePos(this,_timing.StartIn(ts));
 
         /// <summary>
         /// Stops this reaction for good and removes it from its reactor.
@@ -243,8 +240,7 @@ namespace Fluorine
             if (Current != null)
                 throw new ReactiveException(
                     "A second reaction cannot start while another reaction is running on this thread.");
-            // If we were not queued, then fuck it. Not doing it. Nobody asked for this
-            if (Interlocked.Exchange(ref _queued, 0) != 1) return;
+            
             Interlocked.Increment(ref _executionCount);
             var lambda = Volatile.Read(ref _lambda);
             // The scheduler that runs this reaction is Scheduler.Current here: reactions run on their
@@ -278,7 +274,6 @@ namespace Fluorine
             if (!alreadyRunningInOuterScope)
             {
                 Interlocked.Increment(ref _executionCount);
-                Interlocked.Exchange(ref _queued, 0);
             }
             var lambda = Volatile.Read(ref _lambda);
             var scheduler = Scheduler.Current;

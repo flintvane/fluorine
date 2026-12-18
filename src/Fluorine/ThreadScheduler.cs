@@ -91,12 +91,11 @@ namespace Fluorine
                 Monitor.Pulse(this);
             }
         }
-
-        internal override void Queue(Reaction reaction, TimeSpan runIn = default)
+        
+        internal override void ModifyQueuePos(Reaction reaction, Timing newTiming )
         {
-            // TODO - this is transitional. It does not respect the runIn method
-            if (reaction != null)
-                Queue(() => Run(reaction));
+            base.ModifyQueuePos(reaction, newTiming);
+         
         }
 
         /// <summary>

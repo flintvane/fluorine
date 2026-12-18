@@ -17,10 +17,10 @@ readonly struct Timing
     /// </summary>
     internal readonly long SuspendUntil;
         
-    private long EffectiveStart => Math.Max(StartAt, SuspendUntil);
-    private bool Queued => StartAt < long.MaxValue;
+    public long EffectiveStart => Math.Max(StartAt, SuspendUntil);
+    public bool Queued => StartAt < long.MaxValue;
 
-    public static Timing DontRun() => new(long.MaxValue,long.MinValue);
+    public static Timing Unscheduled => new(long.MaxValue, long.MinValue);
 
     private Timing(long a, long s)
     {

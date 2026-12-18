@@ -44,7 +44,7 @@ namespace Fluorine
         readonly HashSet<WeakReference<Reactor>> _weakReactors = [];
         int _weakPruneAt = MinWeakPrune;
         const int MinWeakPrune = 32;
-        
+
         volatile bool _finishing;
 
         /// <summary>
@@ -57,6 +57,7 @@ namespace Fluorine
         /// end of the shutdown waits on it.
         /// </summary>
         protected readonly ManualResetEventSlim _finished = new(false);
+
         internal bool IsFinished => _finished.IsSet;
 
         Thread _ownerThread;
@@ -149,8 +150,14 @@ namespace Fluorine
         /// scheduler runs a nested message pump.</exception>
         protected void Run(Reaction reaction)
         {
-            if (!IsFinishing)
-                reaction.Run();
+            if (IsFinishing) return;
+            // We assume it was already popped
+            lock(this)
+            {
+                if (!reaction._timing.Queued) return;
+                ModifyQueuePos(reaction, Timing.Unscheduled);
+            }
+            reaction.Run();
         }
 
         /// <summary>
@@ -173,7 +180,17 @@ namespace Fluorine
         /// the run is not queued. See semantics-cs.md 3.2.
         /// </remarks>
         /// <param name="reaction">The reaction to run.</param>
-        internal abstract void Queue(Reaction reaction, TimeSpan runIn=default);
+        /// <param name="newTiming"></param>
+        internal virtual void ModifyQueuePos(Reaction reaction, Timing newTiming)
+        {
+            lock (this)
+            {
+                // TODO - the default behavior just sets the reaction its new value correctly
+                bool shouldQueue = !reaction._timing.Queued && newTiming.Queued;
+                reaction._timing = newTiming;
+                if (shouldQueue) Queue(() => Run(reaction));
+            }
+        }
 
         /// <summary>
         /// Requests the shutdown of this scheduler and returns without waiting for it to finish. Use
@@ -474,7 +491,7 @@ namespace Fluorine
 
         protected internal virtual void Execute(Reaction reaction)
         {
-            if (IsFinishing) 
+            if (IsFinishing)
                 return;
             if (!IsCurrentScheduler)
                 throw new ReactiveException("Execute can only be performed on the correct thread");
@@ -485,7 +502,13 @@ namespace Fluorine
             var beforeP = PauseCount;
             try
             {
-                reaction.NestedRun(outerReactions.Contains(reaction));
+                var alreadyRunningInOuterScope = outerReactions.Contains(reaction);
+                if (!alreadyRunningInOuterScope)
+                {
+                    ModifyQueuePos(reaction, Timing.Unscheduled);
+                }
+
+                reaction.NestedRun(alreadyRunningInOuterScope);
             }
             finally
             {
@@ -496,18 +519,17 @@ namespace Fluorine
         }
 
         #endregion
-        
+
         #region Timing
+
 #if NET48
         public static long Now => Environment.TickCount;
 #else
         public static long Now => Environment.TickCount64;
 #endif
-        
-        internal static long Later(TimeSpan ts) => (long)(Now+ts.TotalMilliseconds);
+
+        internal static long Later(TimeSpan ts) => (long)(Now + ts.TotalMilliseconds);
 
         #endregion
-
-
     }
 }

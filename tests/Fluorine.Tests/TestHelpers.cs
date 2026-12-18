@@ -85,14 +85,7 @@ namespace Fluorine
     sealed class ManualScheduler : Scheduler
     {
         readonly Queue<Action> _queue = new();
-
-        internal override void Queue(Reaction reaction, TimeSpan runIn = default)
-        {
-            // TODO - this is transitional. It does not respect the runIn method
-            if (reaction != null)
-                Queue(() => Run(reaction));
-        }
-
+        
         public override void Queue(Action action)
         {
             lock (this)
@@ -585,14 +578,7 @@ namespace Fluorine
         {
             get { return Volatile.Read(ref _scheduleCalls); }
         }
-
-        internal override void Queue(Reaction reaction, TimeSpan runIn = default)
-        {
-            // TODO - this is transitional. It does not respect the runIn method
-            if (reaction != null)
-                Queue(() => Run(reaction));
-        }
-
+        
         public override void Queue(Action action)
         {
             if (action == null)

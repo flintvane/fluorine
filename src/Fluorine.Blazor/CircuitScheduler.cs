@@ -114,7 +114,7 @@ namespace Fluorine
                 return _queue.Count > 0;
         }
 
-        internal override void Queue(Reaction reaction, TimeSpan runIn = default)
+        internal override void ModifyQueuePos(Reaction reaction, Timing newTiming)
         {
             // TODO - this is transitional. It does not respect the runIn method
             if (reaction != null)

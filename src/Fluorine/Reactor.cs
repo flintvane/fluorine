@@ -136,8 +136,8 @@ namespace Fluorine
             _scheduler.Queue(action);
         }
 
-        internal void Queue(Reaction reaction, TimeSpan ts=default) 
-            => _scheduler.Queue(reaction,ts);
+        internal void ModifyQueuePos(Reaction reaction, Timing newPos=default) 
+            => _scheduler.ModifyQueuePos(reaction,newPos);
 
         /// <summary>
         /// Creates a reaction that runs <paramref name="lambda"/> now and again whenever a register it read changes.

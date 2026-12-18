@@ -138,13 +138,6 @@ namespace Fluorine
                 return _queue.Count > 0;
         }
 
-        internal override void Queue(Reaction reaction, TimeSpan runIn = default)
-        {
-            // TODO - this is transitional. It does not respect the runIn method
-            if (reaction != null)
-                Queue(() => Run(reaction));
-        }
-
         /// <summary>
         /// Requests the shutdown of this scheduler and returns without waiting. Items that are still queued do not
         /// run; the item that is running finishes, and the shutdown finishes after it. See <see cref="Scheduler.Shutdown"/>.

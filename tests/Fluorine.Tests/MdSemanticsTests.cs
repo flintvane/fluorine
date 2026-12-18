@@ -230,14 +230,7 @@ namespace Fluorine
             readonly Queue<Action> _queue = new();
 
             public Exception Bomb;
-
-            internal override void Queue(Reaction reaction, TimeSpan runIn = default)
-            {
-                // TODO - this is transitional. It does not respect the runIn method
-                if (reaction != null)
-                    Queue(() => Run(reaction));
-            }
-
+            
             public override void Queue(Action action)
             {
                 var bomb = Bomb;
