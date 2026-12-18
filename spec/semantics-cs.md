@@ -75,6 +75,28 @@ The classes below are the standard realisation of a register. Other storage mode
 2.23 The count ends with the running reaction (9.3).
 2.24 The count is wrapped in the following forms: `Reaction.Pause()` returns an `IDisposable` that continues recording when disposed; `Reaction.Pause(Action)` and `Reaction.Pause<T>(Func<T>)` pause, run the delegate and continue in a `finally` block. Pauses are reentrant (9.2).
 
+**Timed runs**
+
+2.25 By default a reaction has no delay and no suspension. `Reaction.Trigger()` queues a run as described in 2.15 (md 16.1).
+
+2.26 `Reaction.Trigger(TimeSpan delay)` triggers the reaction for a future time, a positive time span from now. The reaction is queued at once, with a start time `delay` from now, and the scheduler does not run it before then. `Trigger()` is the same call with no delay (md 16.7).
+
+2.27 If a reaction queued for a future time is triggered again before that time, by a register, by `Trigger()` or by `Trigger(TimeSpan)`, its start time becomes the earliest of now and the delays given. It runs once (md 16.7, 16.8).
+
+2.28 `Reaction.Suspend(TimeSpan duration)` suspends the reaction for that duration, a positive time span. While it is suspended, the scheduler does not run it, whether or not it is queued. It stays subscribed as usual (md 16.3).
+
+2.29 When the suspension ends, a suspended reaction that is queued runs once, in its turn on the scheduler. A reaction that is not queued does not run (md 16.4).
+
+2.30 A new `Suspend(TimeSpan)` ends at the later of its own end and the end of the current suspension. A suspension that has ended is forgotten (md 16.5).
+
+2.31 `Trigger()`, `Trigger(TimeSpan)` and `Suspend(TimeSpan)` can be called from any thread, also from inside the reaction itself. On a disposed reaction they do nothing (12.6).
+
+2.32 When a run of a reaction starts, its start time and its suspension are reset. A nested run in which the reaction re-enters itself (10.10) does not reset them; only the outermost run does. The reaction can therefore call `Trigger(TimeSpan)` or `Suspend(TimeSpan)` during its run, for its next run (md 16.9).
+
+2.33 `Reaction.Dispose()` clears the suspension, so the run that detaches the reaction is not held back. Once the reaction is disposed, or its scheduler is shutting down, a delayed trigger or a suspension causes no run (md 16.10).
+
+2.34 `Reaction.Execute()` overrides any timing of the reaction. The reaction runs inline at once, even when it is suspended or waiting for a future start time. The suspension and the start time it had before the inline run are cleared. A suspension or a future start time that the run itself sets stays in place for its next run (2.32). A run that was waiting, now or for a future time, is gone (3.19, md 16.11, 10.11).
+
 ## 3. Schedulers
 
 3.1 `Scheduler` is an abstract class. Every scheduler, whether supplied by the library or written by a user, derives from it. Schedulers and reactors offer a common queueing interface (12.4).
@@ -107,6 +129,8 @@ The classes below are the standard realisation of a register. Other storage mode
 3.21 What counts as the logical thread is decided by the scheduler of the reaction. For a scheduler bound to one thread, such as a thread, WPF or WinForms scheduler, it is that thread. For a pooled scheduler, it is the thread while it runs one of the scheduler's items.
 
 3.22 During the inline run, `Scheduler.Current` is the scheduler of the reaction, and `Reaction.Current` is the reaction being executed. Afterwards, both are what they were before the call (10.9). The inline run starts unpaused (10.9).
+
+3.23 `Scheduler.Queue(TimeSpan delay, Action action)` queues the action like `Queue(Action)` (3.3), with `delay` a positive time span, but the action does not run before `delay` has passed. `Reactor.Queue(TimeSpan delay, Action action)` does the same on the reactor's scheduler (2.1). An action still waiting for its delay when the shutdown begins does not run (3.3, md 16.12).
 
 ## 4. Thread and pooled schedulers
 

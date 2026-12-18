@@ -230,3 +230,29 @@ Example: a label on screen shows a person's full name. `first` and `last` are re
 15.2 Errors in how the library is used are programming errors that are thrown to the caller as ordinary exceptions and are not logged: creating a reactor without a scheduler (11.4), starting a reaction while another one is running (10.4), inline execution off the logical thread or while a reaction is recording (10.6, 10.7), and ending a pause more often than it was started (15.4). Logging is for exceptions from user code that has no caller to receive them (15.1).
 15.3 Reactions and registers may be named, for logs and debugging. Names are always kept.
 15.4 Ending a pause more often than it was started is a programming error, and an exception is thrown to the caller (9.3, 15.2).
+
+## 16. Timed runs
+
+16.1 **Default.** By default a reaction has no delay and no suspension. A triggered reaction is queued and runs in its turn on the scheduler, as the rules before this section describe.
+
+16.2 **Timing decides only when a reaction may run.** The timing calls below change when a reaction runs. They do not change what counts as a trigger: a trigger during a suspension is still a trigger, and a reaction that was triggered runs once it is allowed to.
+
+16.3 **Suspending.** A reaction can be suspended for a positive time span. While it is suspended, the scheduler does not run it, whether or not it is queued. It stays subscribed as usual.
+
+16.4 **End of a suspension.** When the suspension ends, a reaction that is queued runs once, in its turn on the scheduler. A reaction that is not queued does not run.
+
+16.5 **Several suspensions.** A new suspension ends at the later of its own end and the end of the current suspension. A shorter or earlier suspension never shortens an existing one. A suspension that has ended is forgotten, and a later suspension starts from the moment it is requested.
+
+16.6 **Queueing during a suspension.** A reaction that is queued while it is suspended, whether by an ordinary trigger or by a future trigger (16.7), does not run before the suspension ends. It runs when the suspension ends (16.4).
+
+16.7 **Future trigger.** A reaction can be triggered for a future time, a positive time span from now. It is queued at once, with that time as its start time, and it does not run before then. If it is triggered again before that time, by a register or manually, its start time moves to now, and it runs in its turn on the scheduler. If nobody changes its start time, it stays queued until the future time and then runs once. A reaction is queued at most once (4.4), so a future trigger never puts it in a second queue.
+
+16.8 **Several future triggers.** Future triggers coalesce like ordinary triggers (4.4). Several of them lead to one trigger, at the earliest of their times.
+
+16.9 **Reset at the start of a run.** When a run of a reaction starts, its start time and its suspended-until time are reset. A nested run in which the reaction re-enters itself (10.10) does not reset them; only the outermost run does. The reaction can therefore set a new start time or a new suspension during its run, for its next run.
+
+16.10 **Shutdown and disposal.** A suspension or a future trigger does not keep a reaction alive. Disposing a reaction clears its suspension, so the run that detaches it is not held back. Once the reaction is disposed, or its scheduler is shutting down, neither a suspension nor a future trigger causes a run (11.15, 12.6).
+
+16.11 **Inline execution.** Inline execution (10.5) overrides any timing of the reaction. The reaction runs at once, even when it is suspended or waiting for a future start time. The suspension and the start time it had before the inline run are cleared. A suspension or a future start time that the run itself sets stays in place for its next run (16.9). A run that was waiting, now or for a future time, is gone (10.11).
+
+16.12 **Delayed actions.** An action queued on a scheduler or a reactor can be given a delay, a positive time span. It is queued at once, but it does not run before the delay has passed. An action still waiting for its delay when the shutdown begins does not run (11.15).
