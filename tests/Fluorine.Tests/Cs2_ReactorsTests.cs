@@ -314,7 +314,7 @@ namespace Fluorine
             var reaction = new Reactor(s).Add(null);
             Harness.Barrier(s);
             Assert.NotNull(reaction);
-            var ex = Record.Exception(reaction.Trigger);
+            var ex = Record.Exception(()=>reaction.Trigger());
             Harness.Barrier(s);
             Assert.Null(ex);
             Assert.Equal(0, log.Count);
@@ -361,7 +361,7 @@ namespace Fluorine
             reaction.Dispose();
             Harness.Barrier(s);
             int before = runs;
-            var ex = Record.Exception(reaction.Trigger);
+            var ex = Record.Exception(()=>reaction.Trigger());
             Harness.Barrier(s);
             Assert.Null(ex);
             Assert.Equal(before, runs);

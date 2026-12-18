@@ -173,11 +173,7 @@ namespace Fluorine
         /// the run is not queued. See semantics-cs.md 3.2.
         /// </remarks>
         /// <param name="reaction">The reaction to run.</param>
-        internal void Queue(Reaction reaction)
-        {
-            if (reaction != null)
-                Queue(() => Run(reaction));
-        }
+        internal abstract void Queue(Reaction reaction, TimeSpan runIn=default);
 
         /// <summary>
         /// Requests the shutdown of this scheduler and returns without waiting for it to finish. Use
@@ -500,5 +496,18 @@ namespace Fluorine
         }
 
         #endregion
+        
+        #region Timing
+#if NET48
+        public static long Now => Environment.TickCount;
+#else
+        public static long Now => Environment.TickCount64;
+#endif
+        
+        internal static long Later(TimeSpan ts) => (long)(Now+ts.TotalMilliseconds);
+
+        #endregion
+
+
     }
 }

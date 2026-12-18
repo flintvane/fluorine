@@ -164,6 +164,13 @@ namespace Fluorine
                 () => RunWhenNotShuttingDown(action));
         }
 
+        internal override void Queue(Reaction reaction, TimeSpan runIn = default)
+        {
+            // TODO - this is transitional. It does not respect the runIn method
+            if (reaction != null)
+                Queue(() => Run(reaction));
+        }
+
         /// <summary>
         /// Requests the shutdown of this scheduler and returns without waiting. The cleanup runs on the
         /// dispatcher thread once the item that is running has returned. A scheduler made by <c>CreateNew</c> then

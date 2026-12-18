@@ -204,11 +204,10 @@ namespace Fluorine
         /// It returns immediately and never runs the reaction inline. It raises no exception of its own, can be
         /// called from any thread, and does nothing on a disposed reaction. See semantics-cs.md 2.15.
         /// </remarks>
-        public void Trigger()
+        public void Trigger(TimeSpan ts=default)
         {
-            if (Volatile.Read(ref _lambda) == null)
-                return;
-            RequestRun();
+            if (Interlocked.CompareExchange(ref _queued, 1, 0) == 0)
+                _reactor.Queue(this,ts);
         }
 
         /// <summary>
@@ -224,13 +223,7 @@ namespace Fluorine
             if (Interlocked.Exchange(ref _lambda, null) == null)
                 return;
             _reactor.Remove(this);
-            RequestRun();
-        }
-
-        internal void RequestRun()
-        {
-            if (Interlocked.CompareExchange(ref _queued, 1, 0) == 0)
-                _reactor.Queue(this);
+            Trigger();
         }
 
         internal void Subscribe(Register register)

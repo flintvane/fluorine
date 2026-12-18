@@ -33,7 +33,7 @@ namespace Fluorine
                     error = new InvalidOperationException("Trigger ran inline");
                 try
                 {
-                    reaction.RequestRun();
+                    reaction.Trigger();
                 }
                 catch (Exception ex)
                 {
@@ -51,7 +51,7 @@ namespace Fluorine
             bool probeRan = false;
             var probeReaction = new Reactor(probe).Add(() => probeRan = true);
             Assert.False(probeRan);
-            var queueEx = Record.Exception(() => probeReaction.RequestRun());
+            var queueEx = Record.Exception(() => probeReaction.Trigger());
             Assert.Null(queueEx);
             Assert.False(probeRan);
             probe.Pump();
@@ -68,7 +68,7 @@ namespace Fluorine
             Harness.Barrier(s);
             s.Shutdown();
             log.Clear();
-            var ex = Record.Exception(() => reaction.RequestRun());
+            var ex = Record.Exception(() => reaction.Trigger());
             Assert.Null(ex);
             Assert.Equal(0, log.Count);
             Assert.Equal(1, runs);
@@ -241,7 +241,7 @@ namespace Fluorine
             int before = ts.ScheduleCalls;
             ts.Queue(() => order.Add("a"));
             Assert.Equal(before + 1, ts.ScheduleCalls);
-            reaction.RequestRun();
+            reaction.Trigger();
             Assert.Equal(before + 2, ts.ScheduleCalls);
             Assert.Equal(["r"], order.Snapshot());
             Assert.Equal(1, runs);

@@ -33,6 +33,13 @@ public sealed class NoScheduler : Scheduler
         base.Uninstall();
     }
 
+    internal override void Queue(Reaction reaction, TimeSpan runIn = default)
+    {
+        // TODO - this is transitional. It does not respect the runIn method
+        if (reaction != null)
+            Queue(() => Run(reaction));
+    }
+
     public override void Shutdown()
     {
         RequestShutdown();

@@ -92,6 +92,13 @@ namespace Fluorine
             }
         }
 
+        internal override void Queue(Reaction reaction, TimeSpan runIn = default)
+        {
+            // TODO - this is transitional. It does not respect the runIn method
+            if (reaction != null)
+                Queue(() => Run(reaction));
+        }
+
         /// <summary>
         /// Requests the shutdown of this scheduler and wakes its loop, which ends the thread once the item that is
         /// running has returned. It does not wait. See <see cref="Scheduler.Shutdown"/>.
@@ -115,6 +122,7 @@ namespace Fluorine
             {
                 Reactive.OnUnhandledException(ex);
             }
+
             CompleteShutdown();
         }
 

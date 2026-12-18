@@ -118,7 +118,7 @@ namespace Fluorine
                 scheduler.Pump();
                 var platform = new InvalidOperationException("schedule");
                 scheduler.Bomb = platform;
-                Assert.Same(platform, Assert.Throws<InvalidOperationException>(triggered.Trigger));
+                Assert.Same(platform, Assert.Throws<InvalidOperationException>(() => triggered.Trigger()));
                 Assert.Same(platform, Assert.Throws<InvalidOperationException>(() => { reg.Value = 1; }));
                 Assert.Same(platform, Assert.Throws<InvalidOperationException>(() => scheduler.Queue(() => { })));
                 Assert.Null(logged);
@@ -146,7 +146,7 @@ namespace Fluorine
             reactor.Dispose();
             s.Shutdown();
 
-            Assert.Null(Record.Exception(reaction.Trigger));
+            Assert.Null(Record.Exception(()=>reaction.Trigger()));
             Assert.Null(Record.Exception(reg.TriggerReactions));
             Assert.Null(Record.Exception(() => { reg.Value = 2; }));
             Assert.Null(Record.Exception(() => reactor.Queue((Action)null)));
@@ -170,7 +170,7 @@ namespace Fluorine
             s.Shutdown();
             log.Clear();
             int actions = 0;
-            Assert.Null(Record.Exception(reaction.Trigger));
+            Assert.Null(Record.Exception(()=>reaction.Trigger()));
             Assert.Null(Record.Exception(() => s.Queue(() => actions++)));
             Assert.Null(Record.Exception(() => reactor.Queue(() => actions++)));
             Assert.Equal(0, log.Count);
@@ -230,6 +230,13 @@ namespace Fluorine
             readonly Queue<Action> _queue = new();
 
             public Exception Bomb;
+
+            internal override void Queue(Reaction reaction, TimeSpan runIn = default)
+            {
+                // TODO - this is transitional. It does not respect the runIn method
+                if (reaction != null)
+                    Queue(() => Run(reaction));
+            }
 
             public override void Queue(Action action)
             {

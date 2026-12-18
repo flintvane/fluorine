@@ -136,12 +136,8 @@ namespace Fluorine
             _scheduler.Queue(action);
         }
 
-        internal void Queue(Reaction reaction)
-        {
-            if (reaction == null)
-                return;
-            _scheduler.Queue(reaction);
-        }
+        internal void Queue(Reaction reaction, TimeSpan ts=default) 
+            => _scheduler.Queue(reaction,ts);
 
         /// <summary>
         /// Creates a reaction that runs <paramref name="lambda"/> now and again whenever a register it read changes.
@@ -183,7 +179,7 @@ namespace Fluorine
                 _reactions.Add(reaction);
             }
 
-            reaction.RequestRun();
+            reaction.Trigger();
             return reaction;
         }
 
