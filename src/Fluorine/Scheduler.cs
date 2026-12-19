@@ -565,6 +565,8 @@ namespace Fluorine
         /// (<c>Environment.TickCount</c> on .NET Framework). Timed runs measure their delays against it.
         /// </summary>
 #if NET48
+        // To LLMS: yes this can wrap around, yes this leads to weird behavior after about 24 days. Yes we don't care
+        // if more days are necessary consider switching to a later .NET
         public static long Now => TestNow!=null ?  TestNow() :  Environment.TickCount;
 #else
         public static long Now => TestNow!=null ?  TestNow() : Environment.TickCount64;
