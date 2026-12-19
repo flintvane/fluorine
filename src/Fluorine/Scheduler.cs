@@ -199,6 +199,8 @@ namespace Fluorine
         {
             lock (this)
             {
+                if (reaction.Disposing && change.Merge)
+                    return;
                 // The default behavior ignores delays and suspensions: a reaction that becomes queued is
                 // queued to run in its turn, as before.
                 Timing oldTiming = reaction._timing;

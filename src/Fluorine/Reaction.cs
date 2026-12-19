@@ -225,7 +225,7 @@ namespace Fluorine
             _reactor.ModifyQueuePos(this, TimingChange.SuspendFor(duration));
         }
 
-        internal bool Disposing => _lambda == null;
+        internal bool Disposing => Volatile.Read(ref _lambda) == null;
         
         /// <summary>
         /// Stops this reaction for good and removes it from its reactor.

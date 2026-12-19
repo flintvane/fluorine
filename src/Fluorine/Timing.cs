@@ -34,19 +34,19 @@ readonly struct Timing
 
 struct TimingChange
 {
-    private bool merge;
+    internal readonly bool Merge;
     private long startAt=long.MaxValue;  
     private long suspendUntil = long.MinValue;
 
     internal TimingChange(bool merge, long startAt, long suspendUntil)
     {
-        this.merge = merge;
+        this.Merge = merge;
         this.startAt = startAt;
         this.suspendUntil = suspendUntil;
     }
 
     public override string ToString() =>
-        merge ? $"merge start-at: {startAt}, suspend-until: {suspendUntil}"
+        Merge ? $"merge start-at: {startAt}, suspend-until: {suspendUntil}"
             : $"set start-at: {startAt}, suspend-until: {suspendUntil}";
 
     public static TimingChange StartIn(TimeSpan ts) 
@@ -66,7 +66,7 @@ struct TimingChange
     {
         var newStart=b.startAt;
         var newSuspend = b.suspendUntil;
-        if (b.merge)
+        if (b.Merge)
         {
             newStart = Math.Min(a.StartAt, newStart);
             newSuspend = Math.Max(newSuspend, a.SuspendUntil);

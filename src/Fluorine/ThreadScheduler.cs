@@ -150,8 +150,10 @@ namespace Fluorine
                 if (IsFinishing)
                     return;
 
+                if (reaction.Disposing && change.Merge)
+                    return;
+
                 Timing oldTiming = reaction._timing;
-                if (reaction.Disposing) change = TimingChange.Immediate;
                 Timing newTiming = oldTiming % change;
                 reaction._timing = newTiming;
 
@@ -271,10 +273,11 @@ namespace Fluorine
                     }
 
                     TimedItem item = _items.Min;
-                    if (item.Due > Now) // First compare, not through the subtraction, as Due might be an extreme long, which would wrap around
+                    long now = Now;
+                    if (item.Due > now) // First compare, not through the subtraction, as Due might be an extreme long, which would wrap around
                     {
                         // Not due yet. A pulse (a new or moved item, or shutdown) wakes the wait early.
-                        long wait =  item.Due- Now;
+                        long wait = item.Due - now;
                         Monitor.Wait(this, (int)Math.Min(wait, int.MaxValue));
                         continue;
                     }
