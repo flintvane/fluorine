@@ -10,7 +10,7 @@ Fluorine is not Rx, `INotifyPropertyChanged` or MobX: there is no `Subscribe`, n
 | `Fluorine.Wpf` | `DispatcherScheduler`, `ObservableCollectionConverter`, `DictionaryViewMode` | net48, net8.0-windows, net9.0-windows, net10.0-windows, net11.0-windows |
 | `Fluorine.WinForms` | `WinFormsScheduler`, `FormsReactor`, `TextConverter<T>`, `TextConverters` | net48, net8.0-windows, net9.0-windows, net10.0-windows, net11.0-windows |
 
-Version 0.4.1. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluorine="clr-namespace:Fluorine;assembly=Fluorine.Wpf"`. Source, topic pages and issues: github.com/flintvane/fluorine.
+Version 0.5.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluorine="clr-namespace:Fluorine;assembly=Fluorine.Wpf"`. Source, topic pages and issues: github.com/flintvane/fluorine.
 
 **Rule IDs.** Every rule is identified as `R-<AREA>-<n>` (for example `R-READ-3`). IDs are stable: a rule keeps its ID, a retired rule leaves its number unused, and a new rule takes the next free number in its area. Areas: `REG` registers, `SIG` signals, `READ` reads and dependencies, `TRIG` writes, triggers and ordering, `RXN` reactors and reactions, `SCHED` schedulers and shutdown, `EXC` exceptions and logging, `COMP` computed values, `COL` all collections, `CREATE` creating collections, `SET`, `DICT`, `MDICT`, `ARR`, `LIST`, `QUEUE`, `AN` AutoNotify, `RM` reactive methods and the generator, `WPF`, `FORMS`, `TIME` timed runs.
 
