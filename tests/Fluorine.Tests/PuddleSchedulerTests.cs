@@ -132,7 +132,7 @@ namespace Fluorine
         {
             var field = typeof(Reaction).GetField("_deps", BindingFlags.Instance | BindingFlags.NonPublic);
             var deps = (Dictionary<Register, int>)field.GetValue(reaction);
-            return new List<Register>(deps.Keys);
+            return [.. deps.Keys];
         }
 
         static void AssertNoLog(Log log)

@@ -6,956 +6,955 @@ using System.Windows.Threading;
 using System;
 using Xunit;
 
-namespace Fluorine
-{
-    public class Cs4_ThreadSchedulerTests : AcceptanceTest
-    {
-        [Fact(DisplayName = "cs4.2-01 cs4.2-04 CreateNew runs initial; throw is logged")]
-        public void Rule_4_2_CreateNewRunsInitialThenLoop()
-        {
-            Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(null));
-            Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(""));
+namespace Fluorine;
 
-            string threadName = null;
-            Scheduler seen = null;
-            var announced = false;
-            var s = ThreadScheduler.CreateNew("seen");
-            s.Run(() =>
+public class Cs4_ThreadSchedulerTests : AcceptanceTest
+{
+    [Fact(DisplayName = "cs4.2-01 cs4.2-04 CreateNew runs initial; throw is logged")]
+    public void Rule_4_2_CreateNewRunsInitialThenLoop()
+    {
+        Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(null));
+        Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(""));
+
+        string threadName = null;
+        Scheduler seen = null;
+        var announced = false;
+        var s = ThreadScheduler.CreateNew("seen");
+        s.Run(() =>
+        {
+            threadName = Thread.CurrentThread.Name;
+            seen = Scheduler.Current;
+            announced = Array.IndexOf(Scheduler.SnapshotAll(), Scheduler.Current) >= 0;
+        });
+        try
+        {
+            Assert.Same(s, seen);
+            Assert.Equal("seen", threadName);
+            Assert.True(announced);
+        }
+        finally
+        {
+            s.Shutdown();
+        }
+
+        var failure = new InvalidOperationException("init");
+        ThreadScheduler continued = null;
+        try
+        {
+            continued = ThreadScheduler.CreateNew("invoke-throws");
+            Assert.Throws<InvalidOperationException>(()=>continued.Run(() => throw failure));
+            var ran = 0;
+            continued.Queue(() => Interlocked.Increment(ref ran));
+            WaitUntil.True(() => ran == 1, "loop continues after initial");
+        }
+        finally
+        {
+            continued?.Shutdown();
+        }
+    }
+
+    [Fact]
+    public void Rule_4_2_ShutdownDuringInitialIsTheLoopPath()
+    {
+        Thread owner = null;
+        var s = ThreadScheduler.CreateNew("shutdown-invoke");
+        s.Run(() =>
+        {
+            owner = Thread.CurrentThread;
+            Scheduler.Current.Shutdown();
+        });
+        Assert.True(s.IsFinished);
+        Assert.True(owner.Join(TimeSpan.FromSeconds(5)));
+    }
+
+
+    [Fact(DisplayName = "cs4.2-02 Loop runs reactions after initial")]
+    public void Rule_4_2_02_CreateNewLoopRunsAfterInitial()
+    {
+        int runs = 0;
+        int phase = 0;
+        bool ranDuringInitial = false;
+        Thread ranOn = null;
+        Thread initialThread = null;
+        var s = ThreadScheduler.CreateNew("reaction", () =>
+        {
+            initialThread = Thread.CurrentThread;
+            new Reactor().Add(() =>
             {
-                threadName = Thread.CurrentThread.Name;
+                if (Volatile.Read(ref phase) == 0)
+                    ranDuringInitial = true;
+                ranOn = Thread.CurrentThread;
+                Interlocked.Increment(ref runs);
+            });
+            Volatile.Write(ref phase, 1);
+        });
+        Harness.Barrier(s);
+        Assert.False(ranDuringInitial);
+        Assert.Equal(1, runs);
+        Assert.Equal(initialThread, ranOn);
+        Assert.Same(s, Scheduler.ForThread(initialThread));
+    }
+
+    [Fact(DisplayName = "cs4.2-05 Null/empty thread name throws")]
+    public void Rule_4_2_05_NullOrEmptyNameThrowsNoThread()
+    {
+        using var log = new Log();
+        bool initial = false;
+        Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(null, () => initial = true));
+        Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew("", () => initial = true));
+        Assert.False(initial);
+        Assert.Equal(0, log.Count);
+        var done = new ManualResetEvent(false);
+        Exception error = null;
+        var waiter = new Thread(() =>
+        {
+            try
+            {
+                Reactive.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+            finally
+            {
+                done.Set();
+            }
+        })
+        {
+            IsBackground = true
+        };
+        waiter.Start();
+        Assert.True(done.WaitOne(2000), "Reactive.Shutdown did not return promptly");
+        Assert.Null(error);
+    }
+
+    static void WaitUntilBlocked(Thread thread, ManualResetEvent started)
+    {
+        if (!started.WaitOne(TimeSpan.FromSeconds(5)))
+            throw new TimeoutException("shutdown caller start");
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < 5000)
+        {
+            if ((thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0)
+                return;
+            Thread.SpinWait(80);
+        }
+
+        throw new TimeoutException("Shutdown caller did not block.");
+    }
+
+    [Fact(DisplayName = "cs4.3-02 Thread ends after Shutdown")]
+    public void Rule_4_3_QueueNeverBlocksAndShutdownEndsThread()
+    {
+        Thread owner = null;
+        var s = ThreadScheduler.CreateNew("owner", () => owner = Thread.CurrentThread);
+        var entered = new ManualResetEventSlim(false);
+        s.Queue(entered.Set);
+        WaitUntil.Event(entered, "queued");
+        s.Shutdown();
+        WaitUntil.True(() => !owner.IsAlive, "thread ended");
+    }
+
+    [Fact(DisplayName = "cs4.3-01 ThreadScheduler.Queue never blocks")]
+    public void Rule_4_3_01_QueueNeverBlocks()
+    {
+        var s = Harness.Create();
+        var hold = Harness.Gate(s);
+        try
+        {
+            var clock = Stopwatch.StartNew();
+            for (int i = 0; i < 1000; i++)
+                s.Queue(() => { });
+            clock.Stop();
+            Assert.True(clock.ElapsedMilliseconds < 1000, "Queue took " + clock.ElapsedMilliseconds + " ms");
+        }
+        finally
+        {
+            hold.Release();
+        }
+    }
+}
+
+public class Cs5_DispatcherSchedulerTests : AcceptanceTest
+{
+    [Fact(DisplayName = "cs3.6-04 Current null after shutdown finished")]
+    public void Rule_3_6_04_RemovedAfterShutdownFinished()
+    {
+        using (var loop = DispatcherLoop.Start())
+        {
+            loop.Scheduler.Shutdown();
+            Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
+            Assert.True(loop.Thread.IsAlive, "dispatcher thread ended; Current cannot be read on a live thread");
+            Scheduler seen = null;
+            loop.Dispatcher.Invoke(new Action(() => seen = Scheduler.Current));
+            Assert.Null(seen);
+        }
+
+        using (var forms = WinFormsLoop.Start())
+        {
+            forms.Scheduler.Shutdown();
+            Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
+            Assert.True(forms.Thread.IsAlive, "WinForms thread ended; Current cannot be read on a live thread");
+            Scheduler seen = null;
+            var done = new ManualResetEvent(false);
+            forms.Form.BeginInvoke(() =>
+            {
                 seen = Scheduler.Current;
-                announced = Array.IndexOf(Scheduler.SnapshotAll(), Scheduler.Current) >= 0;
+                done.Set();
+            });
+            Harness.Wait(done, "winforms Current");
+            Assert.Null(seen);
+        }
+    }
+
+    [Fact(DisplayName = "cs3.8-09 Dispatcher Shutdown on own thread works")]
+    public void Rule_3_8_09_ShutdownOnOwnThreadOutsideReaction()
+    {
+        using var loop = DispatcherLoop.Start();
+        loop.Scheduler.Queue(loop.Scheduler.Shutdown);
+        loop.Scheduler.WaitUntilFinished();
+    }
+
+    [Fact(DisplayName = "cs3.13-03 ForThread null after shutdown")]
+    public void Rule_3_13_03_ForThreadNullAfterShutdown()
+    {
+        using (var loop = DispatcherLoop.Start())
+        {
+            var thread = loop.Thread;
+            loop.Scheduler.Shutdown();
+            Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
+            Assert.True(thread.IsAlive);
+            Assert.Null(Scheduler.ForThread(thread));
+        }
+
+        using (var forms = WinFormsLoop.Start())
+        {
+            var thread = forms.Thread;
+            forms.Scheduler.Shutdown();
+            Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
+            Assert.True(thread.IsAlive);
+            Assert.Null(Scheduler.ForThread(thread));
+        }
+    }
+
+    [Fact(DisplayName = "cs3.13-04 Dispatcher attach on WinForms throws")]
+    public void Rule_3_13_04_SecondSchedulerTypeThrows()
+    {
+        using var log = new Log();
+        using var forms = WinFormsLoop.Start();
+        Exception error = null;
+        Scheduler forThread = null;
+        var done = new ManualResetEvent(false);
+        forms.Form.BeginInvoke(() =>
+        {
+            try
+            {
+                var dispatcher = Dispatcher.CurrentDispatcher;
+                if (dispatcher == null)
+                    throw new InvalidOperationException("WPF dispatcher was not present");
+                DispatcherScheduler.AttachToCurrent();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+
+            forThread = Scheduler.ForThread(Thread.CurrentThread);
+            done.Set();
+        });
+        Harness.Wait(done, "second attach");
+        Assert.IsType<ReactiveException>(error);
+        Assert.Equal(0, log.Count);
+        Assert.Same(forms.Scheduler, forThread);
+    }
+
+    [Fact(DisplayName = "cs3.13-05 WinForms attach on Dispatcher throws")]
+    public void Rule_3_13_05_SecondSchedulerTypeReverseDirection()
+    {
+        using var log = new Log();
+        using var loop = DispatcherLoop.Start();
+        Exception error = null;
+        var done = new ManualResetEvent(false);
+        loop.Dispatcher.BeginInvoke(new Action(() =>
+        {
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                WinFormsScheduler.AttachToCurrent();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+
+            done.Set();
+        }));
+        Harness.Wait(done, "winforms attach");
+        Assert.IsType<ReactiveException>(error);
+        Assert.Equal(0, log.Count);
+    }
+
+    [Fact(DisplayName = "cs3.14-01 AttachToCurrent: same object for life")]
+    public void Rule_3_14_01_SameObjectForThreadLife()
+    {
+        using var loop = DispatcherLoop.Start();
+        DispatcherScheduler first = null;
+        DispatcherScheduler second = null;
+        Scheduler current = null;
+        Scheduler forThread = null;
+        loop.Dispatcher.Invoke(() =>
+        {
+            first = DispatcherScheduler.AttachToCurrent();
+            second = DispatcherScheduler.AttachToCurrent();
+            current = Scheduler.Current;
+            forThread = Scheduler.ForThread(Thread.CurrentThread);
+        });
+        Assert.Same(loop.Scheduler, first);
+        Assert.Same(first, second);
+        Assert.Same(first, current);
+        Assert.Same(first, forThread);
+    }
+
+    [Fact(DisplayName = "cs3.15-01 Nested pump can't start other reaction")]
+    public void Rule_3_15_01_NestedPumpInReactionDetected()
+    {
+        using var log = new Log();
+        using var loop = DispatcherLoop.Start();
+        var reactor = new Reactor(loop.Scheduler);
+        bool inPump = false;
+        bool ranInside = false;
+        int r2Runs = 0;
+        Reaction r2 = null;
+        int r1Runs = 0;
+        var r1Done = new ManualResetEvent(false);
+        var r1 = reactor.Add(() =>
+        {
+            r1Runs++;
+            if (r1Runs == 1)
+                return;
+            inPump = true;
+            try
+            {
+                r2.Trigger();
+                var frame = new DispatcherFrame();
+                Dispatcher.CurrentDispatcher.BeginInvoke(
+                    DispatcherPriority.Background,
+                    new Action(() => frame.Continue = false));
+                Dispatcher.PushFrame(frame);
+            }
+            finally
+            {
+                inPump = false;
+                r1Done.Set();
+            }
+        });
+        r2 = reactor.Add(() =>
+        {
+            if (inPump)
+                ranInside = true;
+            r2Runs++;
+        });
+        Harness.Barrier(loop.Scheduler);
+        Assert.Equal(1, r1Runs);
+        Assert.Equal(1, r2Runs);
+        log.Clear();
+        r1.Trigger();
+        Harness.Wait(r1Done, "nested pump");
+        Assert.False(ranInside);
+        Assert.Equal(1, log.Count);
+        Assert.IsType<ReactiveException>(log.Snapshot()[0]);
+    }
+
+    [Fact(DisplayName = "cs5.2-01 Dispatcher CreateNew: initial, then runs")]
+    public void Rule_5_2_CreateNewRunsInitialThenDispatcher()
+    {
+        try
+        {
+            Scheduler seen = null;
+            string threadName = null;
+            var s = DispatcherScheduler.CreateNew("seen", () =>
+            {
+                seen = Scheduler.Current;
+                threadName = Thread.CurrentThread.Name;
             });
             try
             {
                 Assert.Same(s, seen);
                 Assert.Equal("seen", threadName);
-                Assert.True(announced);
+                var n = 0;
+                new Reactor(s).Add(() => Interlocked.Increment(ref n));
+                WaitUntil.True(() => n == 1, "dispatcher ran reaction");
             }
             finally
             {
                 s.Shutdown();
             }
+        }
+        catch (Exception ex)
+        {
+            SkipLog.CouldNotRun("Rule_5_2", ex.Message);
+            throw;
+        }
+    }
 
+    [Fact(DisplayName = "cs5.2-02 Dispatcher initial throw logged, loop on")]
+    public void Rule_5_2_InitialThrowIsUnhandledAndLoopContinues()
+    {
+        try
+        {
             var failure = new InvalidOperationException("init");
-            ThreadScheduler continued = null;
+            DispatcherScheduler scheduler = null;
             try
             {
-                continued = ThreadScheduler.CreateNew("invoke-throws");
-                Assert.Throws<InvalidOperationException>(()=>continued.Run(() => throw failure));
+                scheduler = DispatcherScheduler.CreateNew("init-throws");
+                Assert.Throws<InvalidOperationException>(() => scheduler.Run(()=>throw failure));
                 var ran = 0;
-                continued.Queue(() => Interlocked.Increment(ref ran));
-                WaitUntil.True(() => ran == 1, "loop continues after initial");
+                scheduler.Queue(() => Interlocked.Increment(ref ran));
+                WaitUntil.True(() => ran == 1, "dispatcher continues after initial");
             }
             finally
             {
-                continued?.Shutdown();
+                scheduler?.Shutdown();
             }
         }
-
-        [Fact]
-        public void Rule_4_2_ShutdownDuringInitialIsTheLoopPath()
+        catch (Exception ex)
         {
-            Thread owner = null;
-            var s = ThreadScheduler.CreateNew("shutdown-invoke");
-            s.Run(() =>
+            SkipLog.CouldNotRun("Rule_5_2_throw", ex.Message);
+            throw;
+        }
+    }
+        
+    [Fact(DisplayName = "cs5.2-03 Dispatcher null/empty name throws")]
+    public void Rule_5_2_03_NullOrEmptyNameThrowsNoThread()
+    {
+        using var log = new Log();
+        bool initial = false;
+        Assert.Throws<ArgumentException>(() => DispatcherScheduler.CreateNew(null, () => initial = true));
+        Assert.Throws<ArgumentException>(() => DispatcherScheduler.CreateNew("", () => initial = true));
+        Assert.False(initial);
+        Assert.Equal(0, log.Count);
+        AssertPromptShutdown();
+    }
+        
+    [Fact(DisplayName = "cs5.3-02 Dispatcher AttachToCurrent idempotent")]
+    public void Rule_5_3_AttachToCurrentReturnsExisting()
+    {
+        try
+        {
+            DispatcherScheduler first = null;
+            DispatcherScheduler second = null;
+            var s = DispatcherScheduler.CreateNew("attach", () =>
             {
-                owner = Thread.CurrentThread;
-                Scheduler.Current.Shutdown();
+                first = DispatcherScheduler.AttachToCurrent();
+                second = DispatcherScheduler.AttachToCurrent();
             });
-            Assert.True(s.IsFinished);
-            Assert.True(owner.Join(TimeSpan.FromSeconds(5)));
+            try
+            {
+                Assert.Same(first, second);
+                Assert.Same(s, first);
+            }
+            finally
+            {
+                s.Shutdown();
+            }
+        }
+        catch (Exception ex)
+        {
+            SkipLog.CouldNotRun("Rule_5_3", ex.Message);
+            throw;
+        }
+    }
+
+    [Fact(DisplayName = "cs5.3-01 Dispatcher attach runs work on thread")]
+    public void Rule_5_3_01_AttachToCurrentOnDispatcherThread()
+    {
+        using var loop = DispatcherLoop.Start();
+        Thread ranOn = null;
+        var done = new ManualResetEvent(false);
+        loop.Scheduler.Queue(() =>
+        {
+            ranOn = Thread.CurrentThread;
+            done.Set();
+        });
+        Harness.Wait(done, "dispatcher work");
+        Assert.Equal(loop.Thread, ranOn);
+    }
+
+    [Fact(DisplayName = "cs5.2-05 Dispatcher runs queued work after create")]
+    public void Rule_5_4_QueueDoesNotBlockAndShutdownFollows38()
+    {
+        try
+        {
+            var s = DispatcherScheduler.CreateNew("queue");
+            try
+            {
+                var n = 0;
+                s.Queue(() => Interlocked.Increment(ref n));
+                WaitUntil.True(() => n == 1, "queued");
+            }
+            finally
+            {
+                s.Shutdown();
+            }
+        }
+        catch (Exception ex)
+        {
+            SkipLog.CouldNotRun("Rule_5_4", ex.Message);
+            throw;
+        }
+    }
+
+    [Fact(DisplayName = "cs5.4-01 Dispatcher Queue returns immediately")]
+    public void Rule_5_4_01_QueueHandsToDispatcherNonBlocking()
+    {
+        using var loop = DispatcherLoop.Start();
+        var entered = new ManualResetEvent(false);
+        var release = new ManualResetEvent(false);
+        try
+        {
+            loop.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                entered.Set();
+                release.WaitOne();
+            }));
+            Harness.Wait(entered, "dispatcher busy");
+            var ran = new ManualResetEvent(false);
+            Thread ranOn = null;
+            var starter = new Thread(() =>
+            {
+                loop.Scheduler.Queue(() =>
+                {
+                    ranOn = Thread.CurrentThread;
+                    ran.Set();
+                });
+            })
+            {
+                IsBackground = true
+            };
+            starter.Start();
+            Assert.True(starter.Join(500), "Queue blocked while the dispatcher was busy");
+            Assert.False(ran.WaitOne(0));
+            release.Set();
+            Harness.Wait(ran, "work ran later");
+            Assert.Equal(loop.Thread, ranOn);
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    [Fact(DisplayName = "cs5.4-02 Same-priority UI items not starved")]
+    public void Rule_5_4_02_UiMessagesAtOwnPriorityNotStarved()
+    {
+        using var loop = DispatcherLoop.Start();
+        var reg = new Register<int>(0);
+        new Reactor(loop.Scheduler).Add(() => reg.Value = reg.Value + 1);
+        var clock = Stopwatch.StartNew();
+        while (reg.Value < 2 && clock.ElapsedMilliseconds < 2000)
+            Thread.SpinWait(100);
+        Assert.True(reg.Value >= 2, "self-trigger did not start");
+        var ran = new ManualResetEvent(false);
+        loop.Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => ran.Set()));
+        Assert.True(ran.WaitOne(1000), "input-priority item did not run within 1 s");
+        var done = new ManualResetEvent(false);
+        var thread = new Thread(() =>
+        {
+            loop.Scheduler.Shutdown();
+            done.Set();
+        })
+        {
+            IsBackground = true
+        };
+        thread.Start();
+        Assert.True(done.WaitOne(Harness.TimeoutMs), "Shutdown did not complete");
+    }
+}
+
+public class Cs6_WinFormsSchedulerTests : AcceptanceTest
+{
+    [Fact(DisplayName = "cs6.1-02 WinForms attach: needs context, same obj")]
+    public void Rule_6_1_AttachToCurrentRequiresWinFormsContext()
+    {
+        Exception seen = null;
+        Action<Exception> h = e => seen = e;
+        Reactive.UnhandledException += h;
+        try
+        {
+            Assert.Throws<ReactiveException>(WinFormsScheduler.AttachToCurrent);
+            Assert.Null(seen); // usage error: thrown, not logged (cs7.2)
+        }
+        finally
+        {
+            Reactive.UnhandledException -= h;
         }
 
-
-        [Fact(DisplayName = "cs4.2-02 Loop runs reactions after initial")]
-        public void Rule_4_2_02_CreateNewLoopRunsAfterInitial()
+        try
         {
-            int runs = 0;
-            int phase = 0;
-            bool ranDuringInitial = false;
-            Thread ranOn = null;
-            Thread initialThread = null;
-            var s = ThreadScheduler.CreateNew("reaction", () =>
+            using var host = new WinFormsHost();
+            WinFormsScheduler again = null;
+            host.OnScheduler(() => again = WinFormsScheduler.AttachToCurrent());
+            Assert.Same(host.Scheduler, again);
+        }
+        catch (Exception ex)
+        {
+            SkipLog.CouldNotRun("Rule_6_1", ex.Message);
+            throw;
+        }
+    }
+
+    [Fact(DisplayName = "cs6.1-03 WinForms attach w/o context throws")]
+    public void Rule_6_1_03_NoWinFormsContextThrowsNotLogged()
+    {
+        using var log = new Log();
+        Exception error = null;
+        var done = new ManualResetEvent(false);
+        var plain = new Thread(() =>
+        {
+            try
             {
-                initialThread = Thread.CurrentThread;
-                new Reactor().Add(() =>
+                WinFormsScheduler.AttachToCurrent();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+            finally
+            {
+                done.Set();
+            }
+        })
+        {
+            IsBackground = true
+        };
+        plain.Start();
+        Harness.Wait(done, "plain attach");
+        Assert.IsType<ReactiveException>(error);
+        Assert.Equal(0, log.Count);
+
+        log.Clear();
+        error = null;
+        var done2 = new ManualResetEvent(false);
+        var other = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
+            try
+            {
+                WinFormsScheduler.AttachToCurrent();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+            finally
+            {
+                done2.Set();
+            }
+        })
+        {
+            IsBackground = true
+        };
+        other.Start();
+        Harness.Wait(done2, "other context");
+        Assert.IsType<ReactiveException>(error);
+        Assert.Equal(0, log.Count);
+    }
+
+    [Fact(DisplayName = "cs6.1-01 WinForms scheduler runs queued work")]
+    public void Rule_6_1_01_WinFormsRunsQueuedWork()
+    {
+        try
+        {
+            using var host = new WinFormsHost();
+            var n = 0;
+            host.Scheduler.Queue(() => Interlocked.Increment(ref n));
+            WaitUntil.True(() => n == 1, "winforms queue");
+            host.Scheduler.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            SkipLog.CouldNotRun("Rule_6_1_01", ex.Message);
+            throw;
+        }
+    }
+
+    [Fact(DisplayName = "cs6.3-01 WinForms Queue returns immediately")]
+    public void Rule_6_3_01_QueueNonBlocking()
+    {
+        using var forms = WinFormsLoop.Start();
+        var entered = new ManualResetEvent(false);
+        var release = new ManualResetEvent(false);
+        try
+        {
+            forms.Scheduler.Queue(() =>
+            {
+                entered.Set();
+                release.WaitOne();
+            });
+            Harness.Wait(entered, "ui busy");
+            var finished = new ManualResetEvent(false);
+            var thread = new Thread(() =>
+            {
+                forms.Scheduler.Queue(() => { });
+                finished.Set();
+            })
+            {
+                IsBackground = true
+            };
+            thread.Start();
+            Assert.True(finished.WaitOne(500), "Queue blocked");
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    [Fact(DisplayName = "cs6.3-02 Shutdown keeps WinForms loop running")]
+    public void Rule_6_3_02_ShutdownDoesNotEndMessageLoop()
+    {
+        using var forms = WinFormsLoop.Start();
+        forms.Scheduler.Shutdown();
+        bool ran = false;
+        var done = new ManualResetEvent(false);
+        forms.Form.BeginInvoke(() =>
+        {
+            ran = true;
+            done.Set();
+        });
+        Harness.Wait(done, "message after shutdown");
+        Assert.True(ran);
+        Assert.True(forms.Thread.IsAlive, "Application.Run ended");
+    }
+}
+
+public class Cs7_LoggingTests : AcceptanceTest
+{
+    [Fact(DisplayName = "cs7.2-02 Reaction exception logged unwrapped")]
+    public void Rule_7_1_UnhandledExceptionEventAndConsoleFallback()
+    {
+        Exception seen = null;
+        Action<Exception> h = e => seen = e;
+        Reactive.UnhandledException += h;
+        try
+        {
+            using var host = new ThreadHost();
+            host.NewReactor().Add(() => throw new InvalidOperationException("rx"));
+            WaitUntil.True(() => seen != null, "logged");
+            Assert.IsType<InvalidOperationException>(seen); // user exception, unwrapped (cs7.2)
+        }
+        finally
+        {
+            Reactive.UnhandledException -= h;
+        }
+    }
+
+    [Fact(DisplayName = "cs7.1-02 No handler: console warning, loop on")]
+    public void Rule_7_1_NoHandlerWritesConsoleWarning()
+    {
+        var stdout = Console.Out;
+        var stderr = Console.Error;
+        var writer = new StringWriter();
+        Console.SetOut(writer);
+        Console.SetError(writer);
+        try
+        {
+            using var host = new ThreadHost();
+            host.NewReactor().Add(() => throw new InvalidOperationException("console"));
+            var ran = false;
+            host.OnScheduler(() => ran = true);
+            Assert.True(ran);
+            Assert.False(string.IsNullOrWhiteSpace(writer.ToString()));
+        }
+        finally
+        {
+            Console.SetOut(stdout);
+            Console.SetError(stderr);
+        }
+    }
+
+    [Fact(DisplayName = "cs7.1-03 Throwing handler: console warns, loop on")]
+    public void Rule_7_1_03_ThrowingHandlerWarnsOnConsoleLoopContinues()
+    {
+        var s = Harness.Create();
+        Action<Exception> handler = exception => throw new ApplicationException("handler-h");
+        Reactive.UnhandledException += handler;
+        try
+        {
+            using var console = new ConsoleCapture();
+            new Reactor(s).Add(() => throw new InvalidOperationException("boom-x"));
+            Harness.Barrier(s);
+            bool continued = false;
+            s.Queue(() => continued = true);
+            Harness.Barrier(s);
+            string text = console.Text;
+            Assert.True(
+                text.IndexOf("boom-x", StringComparison.Ordinal) >= 0
+                || text.IndexOf("InvalidOperationException", StringComparison.Ordinal) >= 0,
+                "console did not mention X: " + text);
+            Assert.True(
+                text.IndexOf("handler-h", StringComparison.Ordinal) >= 0
+                || text.IndexOf("ApplicationException", StringComparison.Ordinal) >= 0,
+                "console did not mention H: " + text);
+            Assert.True(continued);
+        }
+        finally
+        {
+            Reactive.UnhandledException -= handler;
+        }
+    }
+
+    [Fact(DisplayName = "cs7.1-04 Every handler called once per error")]
+    public void Rule_7_1_04_MultipleHandlers()
+    {
+        var s = Harness.Create();
+        int first = 0;
+        int second = 0;
+        Action<Exception> a = exception => Interlocked.Increment(ref first);
+        Action<Exception> b = exception => Interlocked.Increment(ref second);
+        Reactive.UnhandledException += a;
+        Reactive.UnhandledException += b;
+        try
+        {
+            new Reactor(s).Add(() => throw new InvalidOperationException("one"));
+            Harness.Barrier(s);
+            Assert.Equal(1, first);
+            Assert.Equal(1, second);
+        }
+        finally
+        {
+            Reactive.UnhandledException -= a;
+            Reactive.UnhandledException -= b;
+        }
+    }
+
+    [Fact(DisplayName = "cs7.3-01 Only errors without a caller logged")]
+    public void Rule_7_3_01_OnlyUserErrorsWithoutCallerLogged()
+    {
+        LoggedOnceUnwrapped(s => new Reactor(s).Add(() => throw new InvalidOperationException("reaction")));
+        LoggedOnceUnwrapped(s => s.Queue(() => throw new InvalidOperationException("action")));
+        UsageSilent(() =>
+        {
+            var done = new ManualResetEvent(false);
+            Exception thrown = null;
+            var thread = new Thread(() =>
+            {
+                try
                 {
-                    if (Volatile.Read(ref phase) == 0)
-                        ranDuringInitial = true;
-                    ranOn = Thread.CurrentThread;
-                    Interlocked.Increment(ref runs);
-                });
-                Volatile.Write(ref phase, 1);
+                    var reactor = new Reactor();
+                    GC.KeepAlive(reactor);
+                }
+                catch (Exception ex)
+                {
+                    thrown = ex;
+                }
+                finally
+                {
+                    done.Set();
+                }
+            });
+            thread.IsBackground = true;
+            thread.Start();
+            Harness.Wait(done, "reactor without scheduler");
+            Assert.IsType<ReactiveException>(thrown);
+        });
+        UsageSilent(() => Assert.Throws<ReactiveException>(() => new Reactor(null)));
+        UsageSilent(() =>
+        {
+            var s = Harness.Create();
+            bool caught = false;
+            new Reactor(s).Add(() =>
+            {
+                try
+                {
+                    Reaction.ContinueRecording();
+                }
+                catch (ReactiveException)
+                {
+                    caught = true;
+                }
             });
             Harness.Barrier(s);
-            Assert.False(ranDuringInitial);
-            Assert.Equal(1, runs);
-            Assert.Equal(initialThread, ranOn);
-            Assert.Same(s, Scheduler.ForThread(initialThread));
-        }
-
-        [Fact(DisplayName = "cs4.2-05 Null/empty thread name throws")]
-        public void Rule_4_2_05_NullOrEmptyNameThrowsNoThread()
+            Assert.True(caught);
+            s.Shutdown();
+        });
+        UsageSilent(SecondSchedulerType);
+        UsageSilent(WinFormsWithoutContext);
+        UsageSilent(() =>
         {
-            using var log = new Log();
             bool initial = false;
             Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(null, () => initial = true));
             Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew("", () => initial = true));
             Assert.False(initial);
-            Assert.Equal(0, log.Count);
-            var done = new ManualResetEvent(false);
-            Exception error = null;
-            var waiter = new Thread(() =>
-            {
-                try
-                {
-                    Reactive.Shutdown();
-                }
-                catch (Exception ex)
-                {
-                    error = ex;
-                }
-                finally
-                {
-                    done.Set();
-                }
-            })
-            {
-                IsBackground = true
-            };
-            waiter.Start();
-            Assert.True(done.WaitOne(2000), "Reactive.Shutdown did not return promptly");
-            Assert.Null(error);
-        }
-
-        static void WaitUntilBlocked(Thread thread, ManualResetEvent started)
-        {
-            if (!started.WaitOne(TimeSpan.FromSeconds(5)))
-                throw new TimeoutException("shutdown caller start");
-            var sw = Stopwatch.StartNew();
-            while (sw.ElapsedMilliseconds < 5000)
-            {
-                if ((thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0)
-                    return;
-                Thread.SpinWait(80);
-            }
-
-            throw new TimeoutException("Shutdown caller did not block.");
-        }
-
-        [Fact(DisplayName = "cs4.3-02 Thread ends after Shutdown")]
-        public void Rule_4_3_QueueNeverBlocksAndShutdownEndsThread()
-        {
-            Thread owner = null;
-            var s = ThreadScheduler.CreateNew("owner", () => owner = Thread.CurrentThread);
-            var entered = new ManualResetEventSlim(false);
-            s.Queue(entered.Set);
-            WaitUntil.Event(entered, "queued");
-            s.Shutdown();
-            WaitUntil.True(() => !owner.IsAlive, "thread ended");
-        }
-
-        [Fact(DisplayName = "cs4.3-01 ThreadScheduler.Queue never blocks")]
-        public void Rule_4_3_01_QueueNeverBlocks()
-        {
-            var s = Harness.Create();
-            var hold = Harness.Gate(s);
-            try
-            {
-                var clock = Stopwatch.StartNew();
-                for (int i = 0; i < 1000; i++)
-                    s.Queue(() => { });
-                clock.Stop();
-                Assert.True(clock.ElapsedMilliseconds < 1000, "Queue took " + clock.ElapsedMilliseconds + " ms");
-            }
-            finally
-            {
-                hold.Release();
-            }
-        }
+        });
     }
 
-    public class Cs5_DispatcherSchedulerTests : AcceptanceTest
+    static void LoggedOnceUnwrapped(Action<Scheduler> body)
     {
-        [Fact(DisplayName = "cs3.6-04 Current null after shutdown finished")]
-        public void Rule_3_6_04_RemovedAfterShutdownFinished()
-        {
-            using (var loop = DispatcherLoop.Start())
-            {
-                loop.Scheduler.Shutdown();
-                Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
-                Assert.True(loop.Thread.IsAlive, "dispatcher thread ended; Current cannot be read on a live thread");
-                Scheduler seen = null;
-                loop.Dispatcher.Invoke(new Action(() => seen = Scheduler.Current));
-                Assert.Null(seen);
-            }
-
-            using (var forms = WinFormsLoop.Start())
-            {
-                forms.Scheduler.Shutdown();
-                Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
-                Assert.True(forms.Thread.IsAlive, "WinForms thread ended; Current cannot be read on a live thread");
-                Scheduler seen = null;
-                var done = new ManualResetEvent(false);
-                forms.Form.BeginInvoke(() =>
-                {
-                    seen = Scheduler.Current;
-                    done.Set();
-                });
-                Harness.Wait(done, "winforms Current");
-                Assert.Null(seen);
-            }
-        }
-
-        [Fact(DisplayName = "cs3.8-09 Dispatcher Shutdown on own thread works")]
-        public void Rule_3_8_09_ShutdownOnOwnThreadOutsideReaction()
-        {
-            using var loop = DispatcherLoop.Start();
-            loop.Scheduler.Queue(loop.Scheduler.Shutdown);
-            loop.Scheduler.WaitUntilFinished();
-        }
-
-        [Fact(DisplayName = "cs3.13-03 ForThread null after shutdown")]
-        public void Rule_3_13_03_ForThreadNullAfterShutdown()
-        {
-            using (var loop = DispatcherLoop.Start())
-            {
-                var thread = loop.Thread;
-                loop.Scheduler.Shutdown();
-                Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
-                Assert.True(thread.IsAlive);
-                Assert.Null(Scheduler.ForThread(thread));
-            }
-
-            using (var forms = WinFormsLoop.Start())
-            {
-                var thread = forms.Thread;
-                forms.Scheduler.Shutdown();
-                Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
-                Assert.True(thread.IsAlive);
-                Assert.Null(Scheduler.ForThread(thread));
-            }
-        }
-
-        [Fact(DisplayName = "cs3.13-04 Dispatcher attach on WinForms throws")]
-        public void Rule_3_13_04_SecondSchedulerTypeThrows()
-        {
-            using var log = new Log();
-            using var forms = WinFormsLoop.Start();
-            Exception error = null;
-            Scheduler forThread = null;
-            var done = new ManualResetEvent(false);
-            forms.Form.BeginInvoke(() =>
-            {
-                try
-                {
-                    var dispatcher = Dispatcher.CurrentDispatcher;
-                    if (dispatcher == null)
-                        throw new InvalidOperationException("WPF dispatcher was not present");
-                    DispatcherScheduler.AttachToCurrent();
-                }
-                catch (Exception ex)
-                {
-                    error = ex;
-                }
-
-                forThread = Scheduler.ForThread(Thread.CurrentThread);
-                done.Set();
-            });
-            Harness.Wait(done, "second attach");
-            Assert.IsType<ReactiveException>(error);
-            Assert.Equal(0, log.Count);
-            Assert.Same(forms.Scheduler, forThread);
-        }
-
-        [Fact(DisplayName = "cs3.13-05 WinForms attach on Dispatcher throws")]
-        public void Rule_3_13_05_SecondSchedulerTypeReverseDirection()
-        {
-            using var log = new Log();
-            using var loop = DispatcherLoop.Start();
-            Exception error = null;
-            var done = new ManualResetEvent(false);
-            loop.Dispatcher.BeginInvoke(new Action(() =>
-            {
-                try
-                {
-                    SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-                    WinFormsScheduler.AttachToCurrent();
-                }
-                catch (Exception ex)
-                {
-                    error = ex;
-                }
-
-                done.Set();
-            }));
-            Harness.Wait(done, "winforms attach");
-            Assert.IsType<ReactiveException>(error);
-            Assert.Equal(0, log.Count);
-        }
-
-        [Fact(DisplayName = "cs3.14-01 AttachToCurrent: same object for life")]
-        public void Rule_3_14_01_SameObjectForThreadLife()
-        {
-            using var loop = DispatcherLoop.Start();
-            DispatcherScheduler first = null;
-            DispatcherScheduler second = null;
-            Scheduler current = null;
-            Scheduler forThread = null;
-            loop.Dispatcher.Invoke(() =>
-            {
-                first = DispatcherScheduler.AttachToCurrent();
-                second = DispatcherScheduler.AttachToCurrent();
-                current = Scheduler.Current;
-                forThread = Scheduler.ForThread(Thread.CurrentThread);
-            });
-            Assert.Same(loop.Scheduler, first);
-            Assert.Same(first, second);
-            Assert.Same(first, current);
-            Assert.Same(first, forThread);
-        }
-
-        [Fact(DisplayName = "cs3.15-01 Nested pump can't start other reaction")]
-        public void Rule_3_15_01_NestedPumpInReactionDetected()
-        {
-            using var log = new Log();
-            using var loop = DispatcherLoop.Start();
-            var reactor = new Reactor(loop.Scheduler);
-            bool inPump = false;
-            bool ranInside = false;
-            int r2Runs = 0;
-            Reaction r2 = null;
-            int r1Runs = 0;
-            var r1Done = new ManualResetEvent(false);
-            var r1 = reactor.Add(() =>
-            {
-                r1Runs++;
-                if (r1Runs == 1)
-                    return;
-                inPump = true;
-                try
-                {
-                    r2.Trigger();
-                    var frame = new DispatcherFrame();
-                    Dispatcher.CurrentDispatcher.BeginInvoke(
-                        DispatcherPriority.Background,
-                        new Action(() => frame.Continue = false));
-                    Dispatcher.PushFrame(frame);
-                }
-                finally
-                {
-                    inPump = false;
-                    r1Done.Set();
-                }
-            });
-            r2 = reactor.Add(() =>
-            {
-                if (inPump)
-                    ranInside = true;
-                r2Runs++;
-            });
-            Harness.Barrier(loop.Scheduler);
-            Assert.Equal(1, r1Runs);
-            Assert.Equal(1, r2Runs);
-            log.Clear();
-            r1.Trigger();
-            Harness.Wait(r1Done, "nested pump");
-            Assert.False(ranInside);
-            Assert.Equal(1, log.Count);
-            Assert.IsType<ReactiveException>(log.Snapshot()[0]);
-        }
-
-        [Fact(DisplayName = "cs5.2-01 Dispatcher CreateNew: initial, then runs")]
-        public void Rule_5_2_CreateNewRunsInitialThenDispatcher()
-        {
-            try
-            {
-                Scheduler seen = null;
-                string threadName = null;
-                var s = DispatcherScheduler.CreateNew("seen", () =>
-                {
-                    seen = Scheduler.Current;
-                    threadName = Thread.CurrentThread.Name;
-                });
-                try
-                {
-                    Assert.Same(s, seen);
-                    Assert.Equal("seen", threadName);
-                    var n = 0;
-                    new Reactor(s).Add(() => Interlocked.Increment(ref n));
-                    WaitUntil.True(() => n == 1, "dispatcher ran reaction");
-                }
-                finally
-                {
-                    s.Shutdown();
-                }
-            }
-            catch (Exception ex)
-            {
-                SkipLog.CouldNotRun("Rule_5_2", ex.Message);
-                throw;
-            }
-        }
-
-        [Fact(DisplayName = "cs5.2-02 Dispatcher initial throw logged, loop on")]
-        public void Rule_5_2_InitialThrowIsUnhandledAndLoopContinues()
-        {
-            try
-            {
-                var failure = new InvalidOperationException("init");
-                DispatcherScheduler scheduler = null;
-                try
-                {
-                    scheduler = DispatcherScheduler.CreateNew("init-throws");
-                    Assert.Throws<InvalidOperationException>(() => scheduler.Run(()=>throw failure));
-                    var ran = 0;
-                    scheduler.Queue(() => Interlocked.Increment(ref ran));
-                    WaitUntil.True(() => ran == 1, "dispatcher continues after initial");
-                }
-                finally
-                {
-                    scheduler?.Shutdown();
-                }
-            }
-            catch (Exception ex)
-            {
-                SkipLog.CouldNotRun("Rule_5_2_throw", ex.Message);
-                throw;
-            }
-        }
+        using var log = new Log();
+        var s = Harness.Create();
+        body(s);
+        Harness.Barrier(s);
+        var items = log.Snapshot();
+        Assert.Single(items);
+        Assert.IsType<InvalidOperationException>(items[0]);
+        s.Shutdown();
+    }
         
-        [Fact(DisplayName = "cs5.2-03 Dispatcher null/empty name throws")]
-        public void Rule_5_2_03_NullOrEmptyNameThrowsNoThread()
-        {
-            using var log = new Log();
-            bool initial = false;
-            Assert.Throws<ArgumentException>(() => DispatcherScheduler.CreateNew(null, () => initial = true));
-            Assert.Throws<ArgumentException>(() => DispatcherScheduler.CreateNew("", () => initial = true));
-            Assert.False(initial);
-            Assert.Equal(0, log.Count);
-            AssertPromptShutdown();
-        }
-        
-        [Fact(DisplayName = "cs5.3-02 Dispatcher AttachToCurrent idempotent")]
-        public void Rule_5_3_AttachToCurrentReturnsExisting()
-        {
-            try
-            {
-                DispatcherScheduler first = null;
-                DispatcherScheduler second = null;
-                var s = DispatcherScheduler.CreateNew("attach", () =>
-                {
-                    first = DispatcherScheduler.AttachToCurrent();
-                    second = DispatcherScheduler.AttachToCurrent();
-                });
-                try
-                {
-                    Assert.Same(first, second);
-                    Assert.Same(s, first);
-                }
-                finally
-                {
-                    s.Shutdown();
-                }
-            }
-            catch (Exception ex)
-            {
-                SkipLog.CouldNotRun("Rule_5_3", ex.Message);
-                throw;
-            }
-        }
-
-        [Fact(DisplayName = "cs5.3-01 Dispatcher attach runs work on thread")]
-        public void Rule_5_3_01_AttachToCurrentOnDispatcherThread()
-        {
-            using var loop = DispatcherLoop.Start();
-            Thread ranOn = null;
-            var done = new ManualResetEvent(false);
-            loop.Scheduler.Queue(() =>
-            {
-                ranOn = Thread.CurrentThread;
-                done.Set();
-            });
-            Harness.Wait(done, "dispatcher work");
-            Assert.Equal(loop.Thread, ranOn);
-        }
-
-        [Fact(DisplayName = "cs5.2-05 Dispatcher runs queued work after create")]
-        public void Rule_5_4_QueueDoesNotBlockAndShutdownFollows38()
-        {
-            try
-            {
-                var s = DispatcherScheduler.CreateNew("queue");
-                try
-                {
-                    var n = 0;
-                    s.Queue(() => Interlocked.Increment(ref n));
-                    WaitUntil.True(() => n == 1, "queued");
-                }
-                finally
-                {
-                    s.Shutdown();
-                }
-            }
-            catch (Exception ex)
-            {
-                SkipLog.CouldNotRun("Rule_5_4", ex.Message);
-                throw;
-            }
-        }
-
-        [Fact(DisplayName = "cs5.4-01 Dispatcher Queue returns immediately")]
-        public void Rule_5_4_01_QueueHandsToDispatcherNonBlocking()
-        {
-            using var loop = DispatcherLoop.Start();
-            var entered = new ManualResetEvent(false);
-            var release = new ManualResetEvent(false);
-            try
-            {
-                loop.Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    entered.Set();
-                    release.WaitOne();
-                }));
-                Harness.Wait(entered, "dispatcher busy");
-                var ran = new ManualResetEvent(false);
-                Thread ranOn = null;
-                var starter = new Thread(() =>
-                {
-                    loop.Scheduler.Queue(() =>
-                    {
-                        ranOn = Thread.CurrentThread;
-                        ran.Set();
-                    });
-                })
-                {
-                    IsBackground = true
-                };
-                starter.Start();
-                Assert.True(starter.Join(500), "Queue blocked while the dispatcher was busy");
-                Assert.False(ran.WaitOne(0));
-                release.Set();
-                Harness.Wait(ran, "work ran later");
-                Assert.Equal(loop.Thread, ranOn);
-            }
-            finally
-            {
-                release.Set();
-            }
-        }
-
-        [Fact(DisplayName = "cs5.4-02 Same-priority UI items not starved")]
-        public void Rule_5_4_02_UiMessagesAtOwnPriorityNotStarved()
-        {
-            using var loop = DispatcherLoop.Start();
-            var reg = new Register<int>(0);
-            new Reactor(loop.Scheduler).Add(() => reg.Value = reg.Value + 1);
-            var clock = Stopwatch.StartNew();
-            while (reg.Value < 2 && clock.ElapsedMilliseconds < 2000)
-                Thread.SpinWait(100);
-            Assert.True(reg.Value >= 2, "self-trigger did not start");
-            var ran = new ManualResetEvent(false);
-            loop.Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => ran.Set()));
-            Assert.True(ran.WaitOne(1000), "input-priority item did not run within 1 s");
-            var done = new ManualResetEvent(false);
-            var thread = new Thread(() =>
-            {
-                loop.Scheduler.Shutdown();
-                done.Set();
-            })
-            {
-                IsBackground = true
-            };
-            thread.Start();
-            Assert.True(done.WaitOne(Harness.TimeoutMs), "Shutdown did not complete");
-        }
+    static void UsageSilent(Action body)
+    {
+        using var log = new Log();
+        body();
+        Assert.Equal(0, log.Count);
     }
 
-    public class Cs6_WinFormsSchedulerTests : AcceptanceTest
+    static void SecondSchedulerType()
     {
-        [Fact(DisplayName = "cs6.1-02 WinForms attach: needs context, same obj")]
-        public void Rule_6_1_AttachToCurrentRequiresWinFormsContext()
+        using var forms = WinFormsLoop.Start();
+        Exception error = null;
+        var done = new ManualResetEvent(false);
+        forms.Form.BeginInvoke(() =>
         {
-            Exception seen = null;
-            Action<Exception> h = e => seen = e;
-            Reactive.UnhandledException += h;
             try
             {
-                Assert.Throws<ReactiveException>(WinFormsScheduler.AttachToCurrent);
-                Assert.Null(seen); // usage error: thrown, not logged (cs7.2)
-            }
-            finally
-            {
-                Reactive.UnhandledException -= h;
-            }
-
-            try
-            {
-                using var host = new WinFormsHost();
-                WinFormsScheduler again = null;
-                host.OnScheduler(() => again = WinFormsScheduler.AttachToCurrent());
-                Assert.Same(host.Scheduler, again);
+                DispatcherScheduler.AttachToCurrent();
             }
             catch (Exception ex)
             {
-                SkipLog.CouldNotRun("Rule_6_1", ex.Message);
-                throw;
+                error = ex;
             }
-        }
 
-        [Fact(DisplayName = "cs6.1-03 WinForms attach w/o context throws")]
-        public void Rule_6_1_03_NoWinFormsContextThrowsNotLogged()
-        {
-            using var log = new Log();
-            Exception error = null;
-            var done = new ManualResetEvent(false);
-            var plain = new Thread(() =>
-            {
-                try
-                {
-                    WinFormsScheduler.AttachToCurrent();
-                }
-                catch (Exception ex)
-                {
-                    error = ex;
-                }
-                finally
-                {
-                    done.Set();
-                }
-            })
-            {
-                IsBackground = true
-            };
-            plain.Start();
-            Harness.Wait(done, "plain attach");
-            Assert.IsType<ReactiveException>(error);
-            Assert.Equal(0, log.Count);
-
-            log.Clear();
-            error = null;
-            var done2 = new ManualResetEvent(false);
-            var other = new Thread(() =>
-            {
-                SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
-                try
-                {
-                    WinFormsScheduler.AttachToCurrent();
-                }
-                catch (Exception ex)
-                {
-                    error = ex;
-                }
-                finally
-                {
-                    done2.Set();
-                }
-            })
-            {
-                IsBackground = true
-            };
-            other.Start();
-            Harness.Wait(done2, "other context");
-            Assert.IsType<ReactiveException>(error);
-            Assert.Equal(0, log.Count);
-        }
-
-        [Fact(DisplayName = "cs6.1-01 WinForms scheduler runs queued work")]
-        public void Rule_6_1_01_WinFormsRunsQueuedWork()
-        {
-            try
-            {
-                using var host = new WinFormsHost();
-                var n = 0;
-                host.Scheduler.Queue(() => Interlocked.Increment(ref n));
-                WaitUntil.True(() => n == 1, "winforms queue");
-                host.Scheduler.Shutdown();
-            }
-            catch (Exception ex)
-            {
-                SkipLog.CouldNotRun("Rule_6_1_01", ex.Message);
-                throw;
-            }
-        }
-
-        [Fact(DisplayName = "cs6.3-01 WinForms Queue returns immediately")]
-        public void Rule_6_3_01_QueueNonBlocking()
-        {
-            using var forms = WinFormsLoop.Start();
-            var entered = new ManualResetEvent(false);
-            var release = new ManualResetEvent(false);
-            try
-            {
-                forms.Scheduler.Queue(() =>
-                {
-                    entered.Set();
-                    release.WaitOne();
-                });
-                Harness.Wait(entered, "ui busy");
-                var finished = new ManualResetEvent(false);
-                var thread = new Thread(() =>
-                {
-                    forms.Scheduler.Queue(() => { });
-                    finished.Set();
-                })
-                {
-                    IsBackground = true
-                };
-                thread.Start();
-                Assert.True(finished.WaitOne(500), "Queue blocked");
-            }
-            finally
-            {
-                release.Set();
-            }
-        }
-
-        [Fact(DisplayName = "cs6.3-02 Shutdown keeps WinForms loop running")]
-        public void Rule_6_3_02_ShutdownDoesNotEndMessageLoop()
-        {
-            using var forms = WinFormsLoop.Start();
-            forms.Scheduler.Shutdown();
-            bool ran = false;
-            var done = new ManualResetEvent(false);
-            forms.Form.BeginInvoke(() =>
-            {
-                ran = true;
-                done.Set();
-            });
-            Harness.Wait(done, "message after shutdown");
-            Assert.True(ran);
-            Assert.True(forms.Thread.IsAlive, "Application.Run ended");
-        }
+            done.Set();
+        });
+        Harness.Wait(done, "second scheduler type");
+        Assert.IsType<ReactiveException>(error);
     }
 
-    public class Cs7_LoggingTests : AcceptanceTest
+    static void WinFormsWithoutContext()
     {
-        [Fact(DisplayName = "cs7.2-02 Reaction exception logged unwrapped")]
-        public void Rule_7_1_UnhandledExceptionEventAndConsoleFallback()
+        Exception error = null;
+        var done = new ManualResetEvent(false);
+        var thread = new Thread(() =>
         {
-            Exception seen = null;
-            Action<Exception> h = e => seen = e;
-            Reactive.UnhandledException += h;
             try
             {
-                using var host = new ThreadHost();
-                host.NewReactor().Add(() => throw new InvalidOperationException("rx"));
-                WaitUntil.True(() => seen != null, "logged");
-                Assert.IsType<InvalidOperationException>(seen); // user exception, unwrapped (cs7.2)
+                WinFormsScheduler.AttachToCurrent();
+            }
+            catch (Exception ex)
+            {
+                error = ex;
             }
             finally
             {
-                Reactive.UnhandledException -= h;
-            }
-        }
-
-        [Fact(DisplayName = "cs7.1-02 No handler: console warning, loop on")]
-        public void Rule_7_1_NoHandlerWritesConsoleWarning()
-        {
-            var stdout = Console.Out;
-            var stderr = Console.Error;
-            var writer = new StringWriter();
-            Console.SetOut(writer);
-            Console.SetError(writer);
-            try
-            {
-                using var host = new ThreadHost();
-                host.NewReactor().Add(() => throw new InvalidOperationException("console"));
-                var ran = false;
-                host.OnScheduler(() => ran = true);
-                Assert.True(ran);
-                Assert.False(string.IsNullOrWhiteSpace(writer.ToString()));
-            }
-            finally
-            {
-                Console.SetOut(stdout);
-                Console.SetError(stderr);
-            }
-        }
-
-        [Fact(DisplayName = "cs7.1-03 Throwing handler: console warns, loop on")]
-        public void Rule_7_1_03_ThrowingHandlerWarnsOnConsoleLoopContinues()
-        {
-            var s = Harness.Create();
-            Action<Exception> handler = exception => throw new ApplicationException("handler-h");
-            Reactive.UnhandledException += handler;
-            try
-            {
-                using var console = new ConsoleCapture();
-                new Reactor(s).Add(() => throw new InvalidOperationException("boom-x"));
-                Harness.Barrier(s);
-                bool continued = false;
-                s.Queue(() => continued = true);
-                Harness.Barrier(s);
-                string text = console.Text;
-                Assert.True(
-                    text.IndexOf("boom-x", StringComparison.Ordinal) >= 0
-                    || text.IndexOf("InvalidOperationException", StringComparison.Ordinal) >= 0,
-                    "console did not mention X: " + text);
-                Assert.True(
-                    text.IndexOf("handler-h", StringComparison.Ordinal) >= 0
-                    || text.IndexOf("ApplicationException", StringComparison.Ordinal) >= 0,
-                    "console did not mention H: " + text);
-                Assert.True(continued);
-            }
-            finally
-            {
-                Reactive.UnhandledException -= handler;
-            }
-        }
-
-        [Fact(DisplayName = "cs7.1-04 Every handler called once per error")]
-        public void Rule_7_1_04_MultipleHandlers()
-        {
-            var s = Harness.Create();
-            int first = 0;
-            int second = 0;
-            Action<Exception> a = exception => Interlocked.Increment(ref first);
-            Action<Exception> b = exception => Interlocked.Increment(ref second);
-            Reactive.UnhandledException += a;
-            Reactive.UnhandledException += b;
-            try
-            {
-                new Reactor(s).Add(() => throw new InvalidOperationException("one"));
-                Harness.Barrier(s);
-                Assert.Equal(1, first);
-                Assert.Equal(1, second);
-            }
-            finally
-            {
-                Reactive.UnhandledException -= a;
-                Reactive.UnhandledException -= b;
-            }
-        }
-
-        [Fact(DisplayName = "cs7.3-01 Only errors without a caller logged")]
-        public void Rule_7_3_01_OnlyUserErrorsWithoutCallerLogged()
-        {
-            LoggedOnceUnwrapped(s => new Reactor(s).Add(() => throw new InvalidOperationException("reaction")));
-            LoggedOnceUnwrapped(s => s.Queue(() => throw new InvalidOperationException("action")));
-            UsageSilent(() =>
-            {
-                var done = new ManualResetEvent(false);
-                Exception thrown = null;
-                var thread = new Thread(() =>
-                {
-                    try
-                    {
-                        var reactor = new Reactor();
-                        GC.KeepAlive(reactor);
-                    }
-                    catch (Exception ex)
-                    {
-                        thrown = ex;
-                    }
-                    finally
-                    {
-                        done.Set();
-                    }
-                });
-                thread.IsBackground = true;
-                thread.Start();
-                Harness.Wait(done, "reactor without scheduler");
-                Assert.IsType<ReactiveException>(thrown);
-            });
-            UsageSilent(() => Assert.Throws<ReactiveException>(() => new Reactor(null)));
-            UsageSilent(() =>
-            {
-                var s = Harness.Create();
-                bool caught = false;
-                new Reactor(s).Add(() =>
-                {
-                    try
-                    {
-                        Reaction.ContinueRecording();
-                    }
-                    catch (ReactiveException)
-                    {
-                        caught = true;
-                    }
-                });
-                Harness.Barrier(s);
-                Assert.True(caught);
-                s.Shutdown();
-            });
-            UsageSilent(SecondSchedulerType);
-            UsageSilent(WinFormsWithoutContext);
-            UsageSilent(() =>
-            {
-                bool initial = false;
-                Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(null, () => initial = true));
-                Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew("", () => initial = true));
-                Assert.False(initial);
-            });
-        }
-
-        static void LoggedOnceUnwrapped(Action<Scheduler> body)
-        {
-            using var log = new Log();
-            var s = Harness.Create();
-            body(s);
-            Harness.Barrier(s);
-            var items = log.Snapshot();
-            Assert.Single(items);
-            Assert.IsType<InvalidOperationException>(items[0]);
-            s.Shutdown();
-        }
-        
-        static void UsageSilent(Action body)
-        {
-            using var log = new Log();
-            body();
-            Assert.Equal(0, log.Count);
-        }
-
-        static void SecondSchedulerType()
-        {
-            using var forms = WinFormsLoop.Start();
-            Exception error = null;
-            var done = new ManualResetEvent(false);
-            forms.Form.BeginInvoke(() =>
-            {
-                try
-                {
-                    DispatcherScheduler.AttachToCurrent();
-                }
-                catch (Exception ex)
-                {
-                    error = ex;
-                }
-
                 done.Set();
-            });
-            Harness.Wait(done, "second scheduler type");
-            Assert.IsType<ReactiveException>(error);
-        }
-
-        static void WinFormsWithoutContext()
+            }
+        })
         {
-            Exception error = null;
-            var done = new ManualResetEvent(false);
-            var thread = new Thread(() =>
-            {
-                try
-                {
-                    WinFormsScheduler.AttachToCurrent();
-                }
-                catch (Exception ex)
-                {
-                    error = ex;
-                }
-                finally
-                {
-                    done.Set();
-                }
-            })
-            {
-                IsBackground = true
-            };
-            thread.Start();
-            Harness.Wait(done, "winforms without context");
-            Assert.IsType<ReactiveException>(error);
-        }
+            IsBackground = true
+        };
+        thread.Start();
+        Harness.Wait(done, "winforms without context");
+        Assert.IsType<ReactiveException>(error);
     }
 }

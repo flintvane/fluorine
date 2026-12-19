@@ -3,801 +3,800 @@ using System;
 using System.Runtime.CompilerServices;
 using Xunit;
 
-namespace Fluorine
+namespace Fluorine;
+
+public class Cs2_ReactorsTests : AcceptanceTest
 {
-    public class Cs2_ReactorsTests : AcceptanceTest
+    [Fact(DisplayName = "cs2.1-02 Queue on disposed reactor never runs")]
+    public void Rule_2_1_ReactorQueueUsesSchedulerAndDisposedDrops()
     {
-        [Fact(DisplayName = "cs2.1-02 Queue on disposed reactor never runs")]
-        public void Rule_2_1_ReactorQueueUsesSchedulerAndDisposedDrops()
-        {
-            using var host = new ThreadHost();
-            var reactor = host.NewReactor();
-            var n = 0;
-            reactor.Queue(() => Interlocked.Increment(ref n));
-            WaitUntil.True(() => n == 1, "queued");
-            reactor.Dispose();
-            reactor.Queue(() => Interlocked.Increment(ref n));
-            Thread.Sleep(40);
-            Assert.Equal(1, n);
-        }
+        using var host = new ThreadHost();
+        var reactor = host.NewReactor();
+        var n = 0;
+        reactor.Queue(() => Interlocked.Increment(ref n));
+        WaitUntil.True(() => n == 1, "queued");
+        reactor.Dispose();
+        reactor.Queue(() => Interlocked.Increment(ref n));
+        Thread.Sleep(40);
+        Assert.Equal(1, n);
+    }
 
-        [Fact(DisplayName = "cs2.1-01 Reactor.Queue runs on scheduler thread")]
-        public void Rule_2_1_01_QueueActionRunsOnScheduler()
-        {
-            var s = Harness.Create();
-            var reactor = new Reactor(s);
-            Thread tid = null;
-            reactor.Queue(() => tid = Thread.CurrentThread);
-            Harness.Barrier(s);
-            Assert.Equal(Harness.ThreadOf(s), tid);
-        }
+    [Fact(DisplayName = "cs2.1-01 Reactor.Queue runs on scheduler thread")]
+    public void Rule_2_1_01_QueueActionRunsOnScheduler()
+    {
+        var s = Harness.Create();
+        var reactor = new Reactor(s);
+        Thread tid = null;
+        reactor.Queue(() => tid = Thread.CurrentThread);
+        Harness.Barrier(s);
+        Assert.Equal(Harness.ThreadOf(s), tid);
+    }
 
-        [Fact(DisplayName = "cs2.1-03 Reactor.Queue shares FIFO with runs")]
-        public void Rule_2_1_03_QueueActionSharesFifoWithReactions()
+    [Fact(DisplayName = "cs2.1-03 Reactor.Queue shares FIFO with runs")]
+    public void Rule_2_1_03_QueueActionSharesFifoWithReactions()
+    {
+        var s = Harness.Create();
+        var reactor = new Reactor(s);
+        var order = new Order();
+        var hold = Harness.Gate(s);
+        try
         {
-            var s = Harness.Create();
-            var reactor = new Reactor(s);
-            var order = new Order();
-            var hold = Harness.Gate(s);
+            reactor.Add(() => order.Add("r1"));
+            reactor.Queue(() => order.Add("a"));
+            reactor.Add(() => order.Add("r2"));
+        }
+        finally
+        {
+            hold.Release();
+        }
+        Harness.Barrier2(s);
+        Assert.Equal(["r1", "a", "r2"], order.Snapshot());
+    }
+
+    [Fact(DisplayName = "cs2.2-01 Reactor() captures Scheduler.Current")]
+    public void Rule_2_2_01_ReactorCapturesSchedulerCurrent()
+    {
+        var s = Harness.Create();
+        Thread tid = null;
+        var owner = Harness.ThreadOf(s);
+        s.Queue(() =>
+        {
+            var reactor = new Reactor();
+            reactor.Add(() => tid = Thread.CurrentThread);
+        });
+        Harness.Barrier2(s);
+        Assert.Equal(owner, tid);
+    }
+
+    [Fact(DisplayName = "cs2.2-02 Reactor() without scheduler throws")]
+    public void Rule_2_2_02_ReactorWithoutSchedulerThrowsNotLogged()
+    {
+        using var log = new Log();
+        Exception thrown = null;
+        int seen = 0;
+        var done = new ManualResetEvent(false);
+        var thread = new Thread(() =>
+        {
             try
-            {
-                reactor.Add(() => order.Add("r1"));
-                reactor.Queue(() => order.Add("a"));
-                reactor.Add(() => order.Add("r2"));
-            }
-            finally
-            {
-                hold.Release();
-            }
-            Harness.Barrier2(s);
-            Assert.Equal(["r1", "a", "r2"], order.Snapshot());
-        }
-
-        [Fact(DisplayName = "cs2.2-01 Reactor() captures Scheduler.Current")]
-        public void Rule_2_2_01_ReactorCapturesSchedulerCurrent()
-        {
-            var s = Harness.Create();
-            Thread tid = null;
-            var owner = Harness.ThreadOf(s);
-            s.Queue(() =>
             {
                 var reactor = new Reactor();
-                reactor.Add(() => tid = Thread.CurrentThread);
-            });
-            Harness.Barrier2(s);
-            Assert.Equal(owner, tid);
-        }
-
-        [Fact(DisplayName = "cs2.2-02 Reactor() without scheduler throws")]
-        public void Rule_2_2_02_ReactorWithoutSchedulerThrowsNotLogged()
-        {
-            using var log = new Log();
-            Exception thrown = null;
-            int seen = 0;
-            var done = new ManualResetEvent(false);
-            var thread = new Thread(() =>
-            {
-                try
-                {
-                    var reactor = new Reactor();
-                    GC.KeepAlive(reactor);
-                }
-                catch (Exception ex)
-                {
-                    thrown = ex;
-                    seen = log.Count;
-                }
-                finally
-                {
-                    done.Set();
-                }
-            })
-            {
-                IsBackground = true
-            };
-            thread.Start();
-            Harness.Wait(done, "reactor ctor");
-            Assert.IsType<ReactiveException>(thrown);
-            Assert.Equal(0, seen);
-            Assert.Equal(0, log.Count);
-        }
-
-        [Fact(DisplayName = "cs2.2-03 Scheduler captured at Reactor creation")]
-        public void Rule_2_2_03_SchedulerCapturedAtCreation()
-        {
-            var s1 = Harness.Create();
-            var s2 = Harness.Create();
-            Reactor reactor = null;
-            s1.Queue(() => reactor = new Reactor());
-            Harness.Barrier(s1);
-            var owner = Harness.ThreadOf(s1);
-            Thread ranOn = null;
-            s2.Queue(() => reactor.Add(() => ranOn = Thread.CurrentThread));
-            Harness.Barrier(s2);
-            Harness.Barrier2(s1);
-            Assert.Equal(owner, ranOn);
-        }
-
-        [Fact(DisplayName = "cs2.3-02 Reactor(null) throws, not logged")]
-        public void Rule_2_3_02_ReactorNullThrowsNotLogged()
-        {
-            using var log = new Log();
-            Assert.Throws<ReactiveException>(() => new Reactor(null));
-            Assert.Equal(0, log.Count);
-        }
-
-        [Fact(DisplayName = "cs2.4-01 Reactor on shut-down sched is disposed")]
-        public void Rule_2_4_01_ReactorOnShutDownSchedulerActsDisposed()
-        {
-            using var log = new Log();
-            var s = Harness.Create();
-            s.Shutdown();
-            Reactor reactor = null;
-            var ex = Record.Exception(() => reactor = new Reactor(s));
-            Assert.Null(ex);
-            bool ran = false;
-            Assert.Null(reactor.Add(() => ran = true));
-            reactor.Queue(() => ran = true);
-            Assert.False(ran);
-            Assert.Equal(0, log.Count);
-        }
-
-
-        [DebugOnlyFact(DisplayName = "cs2.5a-01 Reactor(bool): keepAlive false is weak")]
-        public void Rule_2_5a_01_KeepAliveFalseIsWeakFromCurrentScheduler()
-        {
-            using var host = new ThreadHost();
-            var counter = new RunCounter();
-            WeakReference[] reactors = null;
-            host.OnScheduler(() => reactors = MakeReactorsOnCurrentScheduler(counter));
-            host.OnScheduler(() => { });
-            Assert.Equal(3, counter.N);
-
-            // [0] new Reactor(), [1] new Reactor(true): the scheduler keeps them alive.
-            // [2] new Reactor(false): nothing but its own registers refer to it, so it can go.
-            GcHelper.WaitUntilCollected(reactors[2], "Reactor(false) collected");
-            Assert.True(reactors[0].IsAlive);
-            Assert.True(reactors[1].IsAlive);
-            DisposeTarget(reactors[0]);
-            DisposeTarget(reactors[1]);
-            GcHelper.WaitUntilCollected(reactors[0], "Reactor() collected after Dispose");
-            GcHelper.WaitUntilCollected(reactors[1], "Reactor(true) collected after Dispose");
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static WeakReference[] MakeReactorsOnCurrentScheduler(RunCounter counter)
-        {
-            var made = new Reactor[] { new Reactor(), new Reactor(true), new Reactor(false) };
-            var weak = new WeakReference[made.Length];
-            for (var i = 0; i < made.Length; i++)
-            {
-                var own = new Register<int>(0);
-                made[i].Add(() =>
-                {
-                    var unused = own.Value;
-                    counter.Hit();
-                });
-                weak[i] = new WeakReference(made[i]);
+                GC.KeepAlive(reactor);
             }
-
-            return weak;
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static void DisposeTarget(WeakReference reactor) => ((Reactor)reactor.Target).Dispose();
-
-        [Fact(DisplayName = "cs2.5a-02 A keepAlive false reactor works as one")]
-        public void Rule_2_5a_02_WeakReactorRunsAndDisposesLikeAnyReactor()
-        {
-            var scheduler = new ManualScheduler();
-            try
+            catch (Exception ex)
             {
-                var reg = new Register<int>(0);
-                var counter = new RunCounter();
-                var reactor = new Reactor(scheduler, false);
-                var reaction = reactor.Add(() =>
-                {
-                    var unused = reg.Value;
-                    counter.Hit();
-                });
-                Assert.NotNull(reaction);
-                scheduler.Pump();
-                Assert.Equal(1, counter.N);
-
-                reg.Value = 1;
-                scheduler.Pump();
-                Assert.Equal(2, counter.N);
-
-                reactor.Dispose();
-                reg.Value = 2;
-                scheduler.Pump();
-                Assert.Equal(2, counter.N);
-                Assert.Null(reactor.Add(counter.Hit));
-                scheduler.Pump();
-                Assert.Equal(2, counter.N);
-                reactor.Dispose();
+                thrown = ex;
+                seen = log.Count;
             }
             finally
             {
-                scheduler.Shutdown();
-            }
-        }
-
-        [Fact(DisplayName = "cs2.5a-03 cs2.4-01 keepAlive reactor on shut-down sched")]
-        public void Rule_2_5a_03_ReactorWithKeepAliveOnShutDownSchedulerIsDisposed()
-        {
-            var scheduler = new ManualScheduler();
-            scheduler.Shutdown();
-            var counter = new RunCounter();
-            foreach (var keepAlive in new[] { false, true })
-            {
-                var reactor = new Reactor(scheduler, keepAlive);
-                Assert.Null(reactor.Add(counter.Hit));
-                reactor.Queue(counter.Hit);
-                scheduler.Pump();
-                reactor.Dispose();
-            }
-
-            Assert.Equal(0, counter.N);
-        }
-
-        [Fact(DisplayName = "cs2.7-01 Add returns reaction, queues first run")]
-        public void Rule_2_7_AddQueuesFirstRunAndReturnsReaction()
-        {
-            using var host = new ThreadHost();
-            var n = 0;
-            var r = host.NewReactor().Add("n", () => Interlocked.Increment(ref n));
-            Assert.NotNull(r);
-            Assert.Equal("n", r.Name);
-            WaitUntil.True(() => n == 1, "first run");
-        }
-        
-        [Fact(DisplayName = "cs2.8-01 Add never runs inline, even on S")]
-        public void Rule_2_8_ReactionNeverRunsInline()
-        {
-            using var host = new ThreadHost();
-            var ran = false;
-            host.OnScheduler(() =>
-            {
-                var r = new Reactor(host.Scheduler);
-                r.Add(() => ran = true);
-                Assert.False(ran);
-            });
-            WaitUntil.True(() => ran, "later");
-        }
-
-        [Fact(DisplayName = "cs2.9-01 Add on disposed reactor returns null")]
-        public void Rule_2_9_01_AddOnDisposedReturnsNullSilently()
-        {
-            using var log = new Log();
-            var s = Harness.Create();
-            var reactor = new Reactor(s);
-            reactor.Dispose();
-            bool ran = false;
-            var reaction = reactor.Add(() => ran = true);
-            Harness.Barrier(s);
-            Assert.Null(reaction);
-            Assert.False(ran);
-            Assert.Equal(0, log.Count);
-        }
-
-        [Fact(DisplayName = "cs2.12-01 Reaction dispose leaves others running")]
-        public void Rule_2_12_01_ReactionDisposeRemovesFromReactor()
-        {
-            var s = Harness.Create();
-            var reg = new Register<int>(0);
-            var reactor = new Reactor(s);
-            int n1 = 0, n2 = 0;
-            var r1 = reactor.Add(() => { n1++; var unused = reg.Value; });
-            reactor.Add(() => { n2++; var unused = reg.Value; });
-            Harness.Barrier(s);
-            r1.Dispose();
-            int n1Before = n1;
-            int n2Before = n2;
-            reg.Value = 1;
-            Harness.Barrier(s);
-            Assert.Equal(n1Before, n1);
-            Assert.True(n2 > n2Before, "r2 did not run");
-            var disposeEx = Record.Exception(reactor.Dispose);
-            Assert.Null(disposeEx);
-            int n2AfterDispose = n2;
-            reg.Value = 2;
-            Harness.Barrier(s);
-            Assert.Equal(n2AfterDispose, n2);
-        }
-
-        [Fact(DisplayName = "cs2.13-01 Null lambda acts as empty block")]
-        public void Rule_2_13_01_NullLambdaIsEmptyBlock()
-        {
-            using var log = new Log();
-            var s = Harness.Create();
-            var reaction = new Reactor(s).Add(null);
-            Harness.Barrier(s);
-            Assert.NotNull(reaction);
-            var ex = Record.Exception(()=>reaction.Trigger());
-            Harness.Barrier(s);
-            Assert.Null(ex);
-            Assert.Equal(0, log.Count);
-        }
-
-        [Fact(DisplayName = "cs2.15-01 Trigger queues one more run")]
-        public void Rule_2_15_TriggerQueuesAndNeverThrowsOnDisposed()
-        {
-            using var host = new ThreadHost();
-            var n = 0;
-            var r = host.NewReactor().Add(() => Interlocked.Increment(ref n));
-            WaitUntil.True(() => n == 1, "first");
-            r.Trigger();
-            WaitUntil.True(() => n == 2, "trigger");
-            r.Dispose();
-            r.Trigger();
-        }
-
-        [Fact(DisplayName = "cs2.15-02 Trigger never runs inline")]
-        public void Rule_2_15_02_TriggerNeverInline()
-        {
-            var s = Harness.Create();
-            int runs = 0;
-            var reaction = new Reactor(s).Add(() => runs++);
-            Harness.Barrier(s);
-            s.Queue(() =>
-            {
-                int before = runs;
-                reaction.Trigger();
-                Assert.Equal(before, runs);
-            });
-            Harness.Barrier2(s);
-            Assert.Equal(2, runs);
-        }
-
-        [Fact(DisplayName = "cs2.15-03 Trigger on disposed reaction: silent")]
-        public void Rule_2_15_03_TriggerOnDisposedReaction()
-        {
-            using var log = new Log();
-            var s = Harness.Create();
-            int runs = 0;
-            var reaction = new Reactor(s).Add(() => runs++);
-            Harness.Barrier(s);
-            reaction.Dispose();
-            Harness.Barrier(s);
-            int before = runs;
-            var ex = Record.Exception(()=>reaction.Trigger());
-            Harness.Barrier(s);
-            Assert.Null(ex);
-            Assert.Equal(before, runs);
-            Assert.Equal(0, log.Count);
-        }
-        
-        [Fact(DisplayName = "cs2.17-02 cs2.17-03 Dispose twice from test thread detaches")]
-        public void Rule_2_17_DisposeNullsLambdaAndDetaches()
-        {
-            using var host = new ThreadHost();
-            var reg = new Register<int>(1);
-            var n = 0;
-            var r = host.NewReactor().Add(() =>
-            {
-                var _ = reg.Value;
-                Interlocked.Increment(ref n);
-            });
-            WaitUntil.True(() => n == 1, "first");
-            r.Dispose();
-            r.Dispose();
-            Thread.Sleep(50);
-            reg.Value = 2;
-            Thread.Sleep(50);
-            Assert.Equal(1, n);
-        }
-
-        [Fact(DisplayName = "cs2.17-01 Dispose detaches from all registers")]
-        public void Rule_2_17_01_DisposeDetachesFromAllRegisters()
-        {
-            var s = Harness.Create();
-            var a = new Register<int>(0);
-            var b = new Register<int>(0);
-            int runs = 0;
-            var reaction = new Reactor(s).Add(() =>
-            {
-                runs++;
-                var unusedA = a.Value;
-                var unusedB = b.Value;
-            });
-            Harness.Barrier(s);
-            reaction.Dispose();
-            Harness.Barrier(s);
-            int before = runs;
-            a.Value = 1;
-            b.Value = 1;
-            Harness.Barrier(s);
-            Assert.Equal(before, runs);
-        }
-
-        [Fact(DisplayName = "cs2.17-04 Queued run after dispose skips lambda")]
-        public void Rule_2_17_04_QueuedRunAfterDisposeSkipsLambda()
-        {
-            var s = Harness.Create();
-            int runs = 0;
-            var reaction = new Reactor(s).Add(() => runs++);
-            Harness.Barrier(s);
-            Assert.Equal(1, runs);
-            var hold = Harness.Gate(s);
-            try
-            {
-                reaction.Trigger();
-                reaction.Dispose();
-            }
-            finally
-            {
-                hold.Release();
-            }
-            Harness.Barrier(s);
-            Assert.Equal(1, runs);
-        }
-
-        [Fact(DisplayName = "cs2.17-05 Self-dispose mid-run finishes the run")]
-        public void Rule_2_17_05_SelfDisposeMidRun()
-        {
-            var s = Harness.Create();
-            var a = new Register<int>(0);
-            var b = new Register<int>(0);
-            int n = 0;
-            Reaction self = null;
-            self = new Reactor(s).Add(() =>
-            {
-                var unusedA = a.Value;
-                self.Dispose();
-                var unusedB = b.Value;
-                n++;
-            });
-            Harness.Barrier(s);
-            Assert.Equal(1, n);
-            a.Value = 1;
-            b.Value = 1;
-            Harness.Barrier(s);
-            Assert.Equal(1, n);
-        }
-
-        [Fact(DisplayName = "cs2.17-06 Dispose from other thread during run")]
-        public void Rule_2_17_06_DisposeDuringRunFromOtherThread()
-        {
-            var s = Harness.Create();
-            var a = new Register<int>(0);
-            var b = new Register<int>(0);
-            int runs = 0;
-            var entered = new ManualResetEvent(false);
-            var release = new ManualResetEvent(false);
-            Reaction reaction = null;
-            reaction = new Reactor(s).Add(() =>
-            {
-                runs++;
-                var unused = a.Value;
-                entered.Set();
-                release.WaitOne();
-                var unusedB = b.Value;
-            });
-            try
-            {
-                Harness.Wait(entered, "run entered");
-                var ex = Record.Exception(() => reaction.Dispose());
-                Assert.Null(ex);
-                release.Set();
-                Harness.Barrier2(s);
-                int before = runs;
-                a.Value = 1;
-                b.Value = 2;
-                Harness.Barrier2(s);
-                Assert.Equal(1, before);
-                Assert.Equal(before, runs);
-            }
-            finally
-            {
-                release.Set();
-            }
-        }
-
-        [Fact(DisplayName = "cs2.18-01 Reaction.Current is the running reaction")]
-        public void Rule_2_18_CurrentIsRunningReaction()
-        {
-            using var host = new ThreadHost();
-            Reaction seen = null;
-            Reaction created = null;
-            var reactor = host.NewReactor();
-            created = reactor.Add(() => seen = Reaction.Current);
-            WaitUntil.True(() => seen != null, "ran");
-            Assert.Same(created, seen);
-            Assert.Null(Reaction.Current);
-        }
-
-        [Fact(DisplayName = "cs2.18-02 Reaction.Current null outside a run")]
-        public void Rule_2_18_02_CurrentNullOutside()
-        {
-            var s = Harness.Create();
-            Reaction inAction = null;
-            bool actionRan = false;
-            s.Queue(() =>
-            {
-                actionRan = true;
-                inAction = Reaction.Current;
-            });
-            Harness.Barrier(s);
-            Assert.True(actionRan);
-            Assert.Null(inAction);
-            Assert.Null(Reaction.Current);
-        }
-
-        [Fact(DisplayName = "cs2.18-03 Reaction.Current set while paused")]
-        public void Rule_2_18_03_CurrentWhilePaused()
-        {
-            var s = Harness.Create();
-            Reaction seen = null;
-            Reaction reaction = null;
-            reaction = new Reactor(s).Add(() =>
-            {
-                using (Reaction.Pause())
-                    seen = Reaction.Current;
-            });
-            Harness.Barrier(s);
-            Assert.Same(reaction, seen);
-        }
-
-        [Fact(DisplayName = "cs2.19-01 PauseRecording stops recording reads")]
-        public void Rule_2_19_PauseRecordingIncrementsPauseCount()
-        {
-            using var host = new ThreadHost();
-            var reg = new Register<int>(0);
-            var n = 0;
-            host.NewReactor().Add(() =>
-            {
-                Interlocked.Increment(ref n);
-                Reaction.PauseRecording();
-                var _ = reg.Value;
-                Reaction.ContinueRecording();
-            });
-            WaitUntil.True(() => n == 1, "first");
-            reg.Value = 1;
-            Thread.Sleep(40);
-            Assert.Equal(1, n);
-        }
-
-        [Fact(DisplayName = "cs2.20-02 Extra ContinueRecording throws, recovers")]
-        public void Rule_2_20_ContinueRecordingAtZeroThrows()
-        {
-            using var host = new ThreadHost();
-            Exception logged = null;
-            Action<Exception> handler = e => logged = e;
-            Reactive.UnhandledException += handler;
-            try
-            {
-                var reg = new Register<int>(0);
-                var n = 0;
-                var caught = false;
-                var recordingAfter = false;
-                host.NewReactor().Add(() =>
-                {
-                    Interlocked.Increment(ref n);
-                    try
-                    {
-                        Reaction.ContinueRecording();
-                    }
-                    catch (ReactiveException)
-                    {
-                        caught = true;
-                    }
-                    recordingAfter = Reaction.IsRecording;
-                    var unused = reg.Value;
-                });
-                host.OnScheduler(() => { });
-                Assert.Equal(1, n);
-                Assert.True(caught);
-                Assert.True(recordingAfter);
-                Assert.Null(logged);
-                reg.Value = 1;
-                host.OnScheduler(() => { });
-                Assert.Equal(2, n);
-            }
-            finally
-            {
-                Reactive.UnhandledException -= handler;
-            }
-        }
-
-        [Fact(DisplayName = "cs2.20-01 ContinueRecording resumes recording")]
-        public void Rule_2_20_01_ContinueRecordingResumes()
-        {
-            var s = Harness.Create();
-            var reg = new Register<int>(0);
-            int runs = 0;
-            new Reactor(s).Add(() =>
-            {
-                runs++;
-                Reaction.PauseRecording();
-                Reaction.ContinueRecording();
-                var unused = reg.Value;
-            });
-            Harness.Barrier(s);
-            reg.Value = 1;
-            Harness.Barrier(s);
-            Assert.Equal(2, runs);
-        }
-
-        [Fact(DisplayName = "cs2.21-01 Pause/Continue outside reaction: no-op")]
-        public void Rule_2_21_01_PauseContinueOutsideReactionNoEffect()
-        {
-            using var log = new Log();
-            var s = Harness.Create();
-            var ex = Record.Exception(() =>
-            {
-                Reaction.PauseRecording();
-                Reaction.ContinueRecording();
-                Reaction.ContinueRecording();
-            });
-            Assert.Null(ex);
-            Assert.False(Reaction.IsRecording);
-            Exception actionError = null;
-            bool recording = true;
-            s.Queue(() =>
-            {
-                try
-                {
-                    Reaction.PauseRecording();
-                    Reaction.ContinueRecording();
-                    Reaction.ContinueRecording();
-                    recording = Reaction.IsRecording;
-                }
-                catch (Exception ex2)
-                {
-                    actionError = ex2;
-                }
-            });
-            Harness.Barrier(s);
-            Assert.Null(actionError);
-            Assert.False(recording);
-            Assert.Equal(0, log.Count);
-        }
-
-        [Fact(DisplayName = "cs2.22-01 cs2.22-02 IsRecording only when unpaused")]
-        public void Rule_2_22_RecordingTrueOnlyWhenUnpausedReaction()
-        {
-            using var host = new ThreadHost();
-            bool before = false, paused = true, after = false;
-            var done = new ManualResetEventSlim(false);
-            host.NewReactor().Add(() =>
-            {
-                before = Reaction.IsRecording;
-                Reaction.Pause(() => paused = Reaction.IsRecording);
-                after = Reaction.IsRecording;
                 done.Set();
+            }
+        })
+        {
+            IsBackground = true
+        };
+        thread.Start();
+        Harness.Wait(done, "reactor ctor");
+        Assert.IsType<ReactiveException>(thrown);
+        Assert.Equal(0, seen);
+        Assert.Equal(0, log.Count);
+    }
+
+    [Fact(DisplayName = "cs2.2-03 Scheduler captured at Reactor creation")]
+    public void Rule_2_2_03_SchedulerCapturedAtCreation()
+    {
+        var s1 = Harness.Create();
+        var s2 = Harness.Create();
+        Reactor reactor = null;
+        s1.Queue(() => reactor = new Reactor());
+        Harness.Barrier(s1);
+        var owner = Harness.ThreadOf(s1);
+        Thread ranOn = null;
+        s2.Queue(() => reactor.Add(() => ranOn = Thread.CurrentThread));
+        Harness.Barrier(s2);
+        Harness.Barrier2(s1);
+        Assert.Equal(owner, ranOn);
+    }
+
+    [Fact(DisplayName = "cs2.3-02 Reactor(null) throws, not logged")]
+    public void Rule_2_3_02_ReactorNullThrowsNotLogged()
+    {
+        using var log = new Log();
+        Assert.Throws<ReactiveException>(() => new Reactor(null));
+        Assert.Equal(0, log.Count);
+    }
+
+    [Fact(DisplayName = "cs2.4-01 Reactor on shut-down sched is disposed")]
+    public void Rule_2_4_01_ReactorOnShutDownSchedulerActsDisposed()
+    {
+        using var log = new Log();
+        var s = Harness.Create();
+        s.Shutdown();
+        Reactor reactor = null;
+        var ex = Record.Exception(() => reactor = new Reactor(s));
+        Assert.Null(ex);
+        bool ran = false;
+        Assert.Null(reactor.Add(() => ran = true));
+        reactor.Queue(() => ran = true);
+        Assert.False(ran);
+        Assert.Equal(0, log.Count);
+    }
+
+
+    [DebugOnlyFact(DisplayName = "cs2.5a-01 Reactor(bool): keepAlive false is weak")]
+    public void Rule_2_5a_01_KeepAliveFalseIsWeakFromCurrentScheduler()
+    {
+        using var host = new ThreadHost();
+        var counter = new RunCounter();
+        WeakReference[] reactors = null;
+        host.OnScheduler(() => reactors = MakeReactorsOnCurrentScheduler(counter));
+        host.OnScheduler(() => { });
+        Assert.Equal(3, counter.N);
+
+        // [0] new Reactor(), [1] new Reactor(true): the scheduler keeps them alive.
+        // [2] new Reactor(false): nothing but its own registers refer to it, so it can go.
+        GcHelper.WaitUntilCollected(reactors[2], "Reactor(false) collected");
+        Assert.True(reactors[0].IsAlive);
+        Assert.True(reactors[1].IsAlive);
+        DisposeTarget(reactors[0]);
+        DisposeTarget(reactors[1]);
+        GcHelper.WaitUntilCollected(reactors[0], "Reactor() collected after Dispose");
+        GcHelper.WaitUntilCollected(reactors[1], "Reactor(true) collected after Dispose");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference[] MakeReactorsOnCurrentScheduler(RunCounter counter)
+    {
+        var made = new Reactor[] { new Reactor(), new Reactor(true), new Reactor(false) };
+        var weak = new WeakReference[made.Length];
+        for (var i = 0; i < made.Length; i++)
+        {
+            var own = new Register<int>(0);
+            made[i].Add(() =>
+            {
+                var unused = own.Value;
+                counter.Hit();
             });
-            done.Wait();
-            Assert.True(before);
-            Assert.False(paused);
-            Assert.True(after);
+            weak[i] = new WeakReference(made[i]);
         }
 
-        [Fact(DisplayName = "cs2.23-01 Unbalanced pause resets at next run")]
-        public void Rule_2_23_01_UnbalancedPauseEndsWithRun()
+        return weak;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void DisposeTarget(WeakReference reactor) => ((Reactor)reactor.Target).Dispose();
+
+    [Fact(DisplayName = "cs2.5a-02 A keepAlive false reactor works as one")]
+    public void Rule_2_5a_02_WeakReactorRunsAndDisposesLikeAnyReactor()
+    {
+        var scheduler = new ManualScheduler();
+        try
         {
-            var s = Harness.Create();
             var reg = new Register<int>(0);
-            int runs = 0;
-            Reaction reaction = null;
-            reaction = new Reactor(s).Add(() =>
+            var counter = new RunCounter();
+            var reactor = new Reactor(scheduler, false);
+            var reaction = reactor.Add(() =>
             {
-                runs++;
-                if (runs == 1)
-                    Reaction.PauseRecording();
-                else
-                {
-                    var unused = reg.Value;
-                }
+                var unused = reg.Value;
+                counter.Hit();
             });
-            Harness.Barrier(s);
-            Assert.Equal(1, runs);
-            reaction.Trigger();
-            Harness.Barrier(s);
-            Assert.Equal(2, runs);
+            Assert.NotNull(reaction);
+            scheduler.Pump();
+            Assert.Equal(1, counter.N);
+
             reg.Value = 1;
-            Harness.Barrier(s);
-            Assert.Equal(3, runs);
+            scheduler.Pump();
+            Assert.Equal(2, counter.N);
+
+            reactor.Dispose();
+            reg.Value = 2;
+            scheduler.Pump();
+            Assert.Equal(2, counter.N);
+            Assert.Null(reactor.Add(counter.Hit));
+            scheduler.Pump();
+            Assert.Equal(2, counter.N);
+            reactor.Dispose();
+        }
+        finally
+        {
+            scheduler.Shutdown();
+        }
+    }
+
+    [Fact(DisplayName = "cs2.5a-03 cs2.4-01 keepAlive reactor on shut-down sched")]
+    public void Rule_2_5a_03_ReactorWithKeepAliveOnShutDownSchedulerIsDisposed()
+    {
+        var scheduler = new ManualScheduler();
+        scheduler.Shutdown();
+        var counter = new RunCounter();
+        foreach (var keepAlive in new[] { false, true })
+        {
+            var reactor = new Reactor(scheduler, keepAlive);
+            Assert.Null(reactor.Add(counter.Hit));
+            reactor.Queue(counter.Hit);
+            scheduler.Pump();
+            reactor.Dispose();
         }
 
-        [Fact(DisplayName = "cs2.24-01 using Pause() stops recording")]
-        public void Rule_2_24_01_PauseIsDisposable()
+        Assert.Equal(0, counter.N);
+    }
+
+    [Fact(DisplayName = "cs2.7-01 Add returns reaction, queues first run")]
+    public void Rule_2_7_AddQueuesFirstRunAndReturnsReaction()
+    {
+        using var host = new ThreadHost();
+        var n = 0;
+        var r = host.NewReactor().Add("n", () => Interlocked.Increment(ref n));
+        Assert.NotNull(r);
+        Assert.Equal("n", r.Name);
+        WaitUntil.True(() => n == 1, "first run");
+    }
+        
+    [Fact(DisplayName = "cs2.8-01 Add never runs inline, even on S")]
+    public void Rule_2_8_ReactionNeverRunsInline()
+    {
+        using var host = new ThreadHost();
+        var ran = false;
+        host.OnScheduler(() =>
         {
-            var s = Harness.Create();
+            var r = new Reactor(host.Scheduler);
+            r.Add(() => ran = true);
+            Assert.False(ran);
+        });
+        WaitUntil.True(() => ran, "later");
+    }
+
+    [Fact(DisplayName = "cs2.9-01 Add on disposed reactor returns null")]
+    public void Rule_2_9_01_AddOnDisposedReturnsNullSilently()
+    {
+        using var log = new Log();
+        var s = Harness.Create();
+        var reactor = new Reactor(s);
+        reactor.Dispose();
+        bool ran = false;
+        var reaction = reactor.Add(() => ran = true);
+        Harness.Barrier(s);
+        Assert.Null(reaction);
+        Assert.False(ran);
+        Assert.Equal(0, log.Count);
+    }
+
+    [Fact(DisplayName = "cs2.12-01 Reaction dispose leaves others running")]
+    public void Rule_2_12_01_ReactionDisposeRemovesFromReactor()
+    {
+        var s = Harness.Create();
+        var reg = new Register<int>(0);
+        var reactor = new Reactor(s);
+        int n1 = 0, n2 = 0;
+        var r1 = reactor.Add(() => { n1++; var unused = reg.Value; });
+        reactor.Add(() => { n2++; var unused = reg.Value; });
+        Harness.Barrier(s);
+        r1.Dispose();
+        int n1Before = n1;
+        int n2Before = n2;
+        reg.Value = 1;
+        Harness.Barrier(s);
+        Assert.Equal(n1Before, n1);
+        Assert.True(n2 > n2Before, "r2 did not run");
+        var disposeEx = Record.Exception(reactor.Dispose);
+        Assert.Null(disposeEx);
+        int n2AfterDispose = n2;
+        reg.Value = 2;
+        Harness.Barrier(s);
+        Assert.Equal(n2AfterDispose, n2);
+    }
+
+    [Fact(DisplayName = "cs2.13-01 Null lambda acts as empty block")]
+    public void Rule_2_13_01_NullLambdaIsEmptyBlock()
+    {
+        using var log = new Log();
+        var s = Harness.Create();
+        var reaction = new Reactor(s).Add(null);
+        Harness.Barrier(s);
+        Assert.NotNull(reaction);
+        var ex = Record.Exception(()=>reaction.Trigger());
+        Harness.Barrier(s);
+        Assert.Null(ex);
+        Assert.Equal(0, log.Count);
+    }
+
+    [Fact(DisplayName = "cs2.15-01 Trigger queues one more run")]
+    public void Rule_2_15_TriggerQueuesAndNeverThrowsOnDisposed()
+    {
+        using var host = new ThreadHost();
+        var n = 0;
+        var r = host.NewReactor().Add(() => Interlocked.Increment(ref n));
+        WaitUntil.True(() => n == 1, "first");
+        r.Trigger();
+        WaitUntil.True(() => n == 2, "trigger");
+        r.Dispose();
+        r.Trigger();
+    }
+
+    [Fact(DisplayName = "cs2.15-02 Trigger never runs inline")]
+    public void Rule_2_15_02_TriggerNeverInline()
+    {
+        var s = Harness.Create();
+        int runs = 0;
+        var reaction = new Reactor(s).Add(() => runs++);
+        Harness.Barrier(s);
+        s.Queue(() =>
+        {
+            int before = runs;
+            reaction.Trigger();
+            Assert.Equal(before, runs);
+        });
+        Harness.Barrier2(s);
+        Assert.Equal(2, runs);
+    }
+
+    [Fact(DisplayName = "cs2.15-03 Trigger on disposed reaction: silent")]
+    public void Rule_2_15_03_TriggerOnDisposedReaction()
+    {
+        using var log = new Log();
+        var s = Harness.Create();
+        int runs = 0;
+        var reaction = new Reactor(s).Add(() => runs++);
+        Harness.Barrier(s);
+        reaction.Dispose();
+        Harness.Barrier(s);
+        int before = runs;
+        var ex = Record.Exception(()=>reaction.Trigger());
+        Harness.Barrier(s);
+        Assert.Null(ex);
+        Assert.Equal(before, runs);
+        Assert.Equal(0, log.Count);
+    }
+        
+    [Fact(DisplayName = "cs2.17-02 cs2.17-03 Dispose twice from test thread detaches")]
+    public void Rule_2_17_DisposeNullsLambdaAndDetaches()
+    {
+        using var host = new ThreadHost();
+        var reg = new Register<int>(1);
+        var n = 0;
+        var r = host.NewReactor().Add(() =>
+        {
+            var _ = reg.Value;
+            Interlocked.Increment(ref n);
+        });
+        WaitUntil.True(() => n == 1, "first");
+        r.Dispose();
+        r.Dispose();
+        Thread.Sleep(50);
+        reg.Value = 2;
+        Thread.Sleep(50);
+        Assert.Equal(1, n);
+    }
+
+    [Fact(DisplayName = "cs2.17-01 Dispose detaches from all registers")]
+    public void Rule_2_17_01_DisposeDetachesFromAllRegisters()
+    {
+        var s = Harness.Create();
+        var a = new Register<int>(0);
+        var b = new Register<int>(0);
+        int runs = 0;
+        var reaction = new Reactor(s).Add(() =>
+        {
+            runs++;
+            var unusedA = a.Value;
+            var unusedB = b.Value;
+        });
+        Harness.Barrier(s);
+        reaction.Dispose();
+        Harness.Barrier(s);
+        int before = runs;
+        a.Value = 1;
+        b.Value = 1;
+        Harness.Barrier(s);
+        Assert.Equal(before, runs);
+    }
+
+    [Fact(DisplayName = "cs2.17-04 Queued run after dispose skips lambda")]
+    public void Rule_2_17_04_QueuedRunAfterDisposeSkipsLambda()
+    {
+        var s = Harness.Create();
+        int runs = 0;
+        var reaction = new Reactor(s).Add(() => runs++);
+        Harness.Barrier(s);
+        Assert.Equal(1, runs);
+        var hold = Harness.Gate(s);
+        try
+        {
+            reaction.Trigger();
+            reaction.Dispose();
+        }
+        finally
+        {
+            hold.Release();
+        }
+        Harness.Barrier(s);
+        Assert.Equal(1, runs);
+    }
+
+    [Fact(DisplayName = "cs2.17-05 Self-dispose mid-run finishes the run")]
+    public void Rule_2_17_05_SelfDisposeMidRun()
+    {
+        var s = Harness.Create();
+        var a = new Register<int>(0);
+        var b = new Register<int>(0);
+        int n = 0;
+        Reaction self = null;
+        self = new Reactor(s).Add(() =>
+        {
+            var unusedA = a.Value;
+            self.Dispose();
+            var unusedB = b.Value;
+            n++;
+        });
+        Harness.Barrier(s);
+        Assert.Equal(1, n);
+        a.Value = 1;
+        b.Value = 1;
+        Harness.Barrier(s);
+        Assert.Equal(1, n);
+    }
+
+    [Fact(DisplayName = "cs2.17-06 Dispose from other thread during run")]
+    public void Rule_2_17_06_DisposeDuringRunFromOtherThread()
+    {
+        var s = Harness.Create();
+        var a = new Register<int>(0);
+        var b = new Register<int>(0);
+        int runs = 0;
+        var entered = new ManualResetEvent(false);
+        var release = new ManualResetEvent(false);
+        Reaction reaction = null;
+        reaction = new Reactor(s).Add(() =>
+        {
+            runs++;
+            var unused = a.Value;
+            entered.Set();
+            release.WaitOne();
+            var unusedB = b.Value;
+        });
+        try
+        {
+            Harness.Wait(entered, "run entered");
+            var ex = Record.Exception(() => reaction.Dispose());
+            Assert.Null(ex);
+            release.Set();
+            Harness.Barrier2(s);
+            int before = runs;
+            a.Value = 1;
+            b.Value = 2;
+            Harness.Barrier2(s);
+            Assert.Equal(1, before);
+            Assert.Equal(before, runs);
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    [Fact(DisplayName = "cs2.18-01 Reaction.Current is the running reaction")]
+    public void Rule_2_18_CurrentIsRunningReaction()
+    {
+        using var host = new ThreadHost();
+        Reaction seen = null;
+        Reaction created = null;
+        var reactor = host.NewReactor();
+        created = reactor.Add(() => seen = Reaction.Current);
+        WaitUntil.True(() => seen != null, "ran");
+        Assert.Same(created, seen);
+        Assert.Null(Reaction.Current);
+    }
+
+    [Fact(DisplayName = "cs2.18-02 Reaction.Current null outside a run")]
+    public void Rule_2_18_02_CurrentNullOutside()
+    {
+        var s = Harness.Create();
+        Reaction inAction = null;
+        bool actionRan = false;
+        s.Queue(() =>
+        {
+            actionRan = true;
+            inAction = Reaction.Current;
+        });
+        Harness.Barrier(s);
+        Assert.True(actionRan);
+        Assert.Null(inAction);
+        Assert.Null(Reaction.Current);
+    }
+
+    [Fact(DisplayName = "cs2.18-03 Reaction.Current set while paused")]
+    public void Rule_2_18_03_CurrentWhilePaused()
+    {
+        var s = Harness.Create();
+        Reaction seen = null;
+        Reaction reaction = null;
+        reaction = new Reactor(s).Add(() =>
+        {
+            using (Reaction.Pause())
+                seen = Reaction.Current;
+        });
+        Harness.Barrier(s);
+        Assert.Same(reaction, seen);
+    }
+
+    [Fact(DisplayName = "cs2.19-01 PauseRecording stops recording reads")]
+    public void Rule_2_19_PauseRecordingIncrementsPauseCount()
+    {
+        using var host = new ThreadHost();
+        var reg = new Register<int>(0);
+        var n = 0;
+        host.NewReactor().Add(() =>
+        {
+            Interlocked.Increment(ref n);
+            Reaction.PauseRecording();
+            var _ = reg.Value;
+            Reaction.ContinueRecording();
+        });
+        WaitUntil.True(() => n == 1, "first");
+        reg.Value = 1;
+        Thread.Sleep(40);
+        Assert.Equal(1, n);
+    }
+
+    [Fact(DisplayName = "cs2.20-02 Extra ContinueRecording throws, recovers")]
+    public void Rule_2_20_ContinueRecordingAtZeroThrows()
+    {
+        using var host = new ThreadHost();
+        Exception logged = null;
+        Action<Exception> handler = e => logged = e;
+        Reactive.UnhandledException += handler;
+        try
+        {
             var reg = new Register<int>(0);
-            int runs = 0;
-            bool recordingAfter = false;
-            new Reactor(s).Add(() =>
+            var n = 0;
+            var caught = false;
+            var recordingAfter = false;
+            host.NewReactor().Add(() =>
             {
-                runs++;
-                using (Reaction.Pause())
+                Interlocked.Increment(ref n);
+                try
                 {
-                    var unused = reg.Value;
+                    Reaction.ContinueRecording();
+                }
+                catch (ReactiveException)
+                {
+                    caught = true;
                 }
                 recordingAfter = Reaction.IsRecording;
-            });
-            Harness.Barrier(s);
-            Assert.True(recordingAfter);
-            reg.Value = 1;
-            Harness.Barrier(s);
-            Assert.Equal(1, runs);
-        }
-
-        [Fact(DisplayName = "cs2.24-02 Pause(Action)/Pause(Func) don't record")]
-        public void Rule_2_24_02_PauseActionAndFunc()
-        {
-            var s = Harness.Create();
-            var a = new Register<int>(1);
-            var b = new Register<int>(2);
-            int runs = 0;
-            int seenA = 0;
-            int seenB = 0;
-            new Reactor(s).Add(() =>
-            {
-                runs++;
-                Reaction.Pause(() => seenA = a.Value);
-                seenB = Reaction.Pause(() => b.Value);
-            });
-            Harness.Barrier(s);
-            Assert.Equal(1, seenA);
-            Assert.Equal(2, seenB);
-            int before = runs;
-            a.Value = 5;
-            b.Value = 6;
-            Harness.Barrier(s);
-            Assert.Equal(before, runs);
-        }
-
-        [Fact(DisplayName = "cs2.24-03 Pause(Action) restores on throw")]
-        public void Rule_2_24_03_PauseActionRestoresOnThrow()
-        {
-            var s = Harness.Create();
-            var reg = new Register<int>(0);
-            int runs = 0;
-            new Reactor(s).Add(() =>
-            {
-                runs++;
-                try
-                {
-                    Reaction.Pause(() => throw new InvalidOperationException("x"));
-                }
-                catch (InvalidOperationException)
-                {
-                }
                 var unused = reg.Value;
             });
-            Harness.Barrier(s);
-            Assert.Equal(1, runs);
+            host.OnScheduler(() => { });
+            Assert.Equal(1, n);
+            Assert.True(caught);
+            Assert.True(recordingAfter);
+            Assert.Null(logged);
             reg.Value = 1;
-            Harness.Barrier(s);
-            Assert.Equal(2, runs);
+            host.OnScheduler(() => { });
+            Assert.Equal(2, n);
         }
-
-        [Fact(DisplayName = "cs2.24-04 Nested pauses unwind correctly")]
-        public void Rule_2_24_04_ReentrantPauses()
+        finally
         {
-            var s = Harness.Create();
-            var c = new Register<int>(0);
-            var d = new Register<int>(0);
-            int runs = 0;
-            new Reactor(s).Add(() =>
-            {
-                runs++;
-                Reaction.Pause(() =>
-                {
-                    Reaction.Pause(() => { });
-                    var unused = c.Value;
-                });
-                var unusedD = d.Value;
-            });
-            Harness.Barrier(s);
-            int before = runs;
-            c.Value = 1;
-            Harness.Barrier(s);
-            Assert.Equal(before, runs);
-            d.Value = 1;
-            Harness.Barrier(s);
-            Assert.True(runs > before, "d did not retrigger");
+            Reactive.UnhandledException -= handler;
         }
+    }
+
+    [Fact(DisplayName = "cs2.20-01 ContinueRecording resumes recording")]
+    public void Rule_2_20_01_ContinueRecordingResumes()
+    {
+        var s = Harness.Create();
+        var reg = new Register<int>(0);
+        int runs = 0;
+        new Reactor(s).Add(() =>
+        {
+            runs++;
+            Reaction.PauseRecording();
+            Reaction.ContinueRecording();
+            var unused = reg.Value;
+        });
+        Harness.Barrier(s);
+        reg.Value = 1;
+        Harness.Barrier(s);
+        Assert.Equal(2, runs);
+    }
+
+    [Fact(DisplayName = "cs2.21-01 Pause/Continue outside reaction: no-op")]
+    public void Rule_2_21_01_PauseContinueOutsideReactionNoEffect()
+    {
+        using var log = new Log();
+        var s = Harness.Create();
+        var ex = Record.Exception(() =>
+        {
+            Reaction.PauseRecording();
+            Reaction.ContinueRecording();
+            Reaction.ContinueRecording();
+        });
+        Assert.Null(ex);
+        Assert.False(Reaction.IsRecording);
+        Exception actionError = null;
+        bool recording = true;
+        s.Queue(() =>
+        {
+            try
+            {
+                Reaction.PauseRecording();
+                Reaction.ContinueRecording();
+                Reaction.ContinueRecording();
+                recording = Reaction.IsRecording;
+            }
+            catch (Exception ex2)
+            {
+                actionError = ex2;
+            }
+        });
+        Harness.Barrier(s);
+        Assert.Null(actionError);
+        Assert.False(recording);
+        Assert.Equal(0, log.Count);
+    }
+
+    [Fact(DisplayName = "cs2.22-01 cs2.22-02 IsRecording only when unpaused")]
+    public void Rule_2_22_RecordingTrueOnlyWhenUnpausedReaction()
+    {
+        using var host = new ThreadHost();
+        bool before = false, paused = true, after = false;
+        var done = new ManualResetEventSlim(false);
+        host.NewReactor().Add(() =>
+        {
+            before = Reaction.IsRecording;
+            Reaction.Pause(() => paused = Reaction.IsRecording);
+            after = Reaction.IsRecording;
+            done.Set();
+        });
+        done.Wait();
+        Assert.True(before);
+        Assert.False(paused);
+        Assert.True(after);
+    }
+
+    [Fact(DisplayName = "cs2.23-01 Unbalanced pause resets at next run")]
+    public void Rule_2_23_01_UnbalancedPauseEndsWithRun()
+    {
+        var s = Harness.Create();
+        var reg = new Register<int>(0);
+        int runs = 0;
+        Reaction reaction = null;
+        reaction = new Reactor(s).Add(() =>
+        {
+            runs++;
+            if (runs == 1)
+                Reaction.PauseRecording();
+            else
+            {
+                var unused = reg.Value;
+            }
+        });
+        Harness.Barrier(s);
+        Assert.Equal(1, runs);
+        reaction.Trigger();
+        Harness.Barrier(s);
+        Assert.Equal(2, runs);
+        reg.Value = 1;
+        Harness.Barrier(s);
+        Assert.Equal(3, runs);
+    }
+
+    [Fact(DisplayName = "cs2.24-01 using Pause() stops recording")]
+    public void Rule_2_24_01_PauseIsDisposable()
+    {
+        var s = Harness.Create();
+        var reg = new Register<int>(0);
+        int runs = 0;
+        bool recordingAfter = false;
+        new Reactor(s).Add(() =>
+        {
+            runs++;
+            using (Reaction.Pause())
+            {
+                var unused = reg.Value;
+            }
+            recordingAfter = Reaction.IsRecording;
+        });
+        Harness.Barrier(s);
+        Assert.True(recordingAfter);
+        reg.Value = 1;
+        Harness.Barrier(s);
+        Assert.Equal(1, runs);
+    }
+
+    [Fact(DisplayName = "cs2.24-02 Pause(Action)/Pause(Func) don't record")]
+    public void Rule_2_24_02_PauseActionAndFunc()
+    {
+        var s = Harness.Create();
+        var a = new Register<int>(1);
+        var b = new Register<int>(2);
+        int runs = 0;
+        int seenA = 0;
+        int seenB = 0;
+        new Reactor(s).Add(() =>
+        {
+            runs++;
+            Reaction.Pause(() => seenA = a.Value);
+            seenB = Reaction.Pause(() => b.Value);
+        });
+        Harness.Barrier(s);
+        Assert.Equal(1, seenA);
+        Assert.Equal(2, seenB);
+        int before = runs;
+        a.Value = 5;
+        b.Value = 6;
+        Harness.Barrier(s);
+        Assert.Equal(before, runs);
+    }
+
+    [Fact(DisplayName = "cs2.24-03 Pause(Action) restores on throw")]
+    public void Rule_2_24_03_PauseActionRestoresOnThrow()
+    {
+        var s = Harness.Create();
+        var reg = new Register<int>(0);
+        int runs = 0;
+        new Reactor(s).Add(() =>
+        {
+            runs++;
+            try
+            {
+                Reaction.Pause(() => throw new InvalidOperationException("x"));
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            var unused = reg.Value;
+        });
+        Harness.Barrier(s);
+        Assert.Equal(1, runs);
+        reg.Value = 1;
+        Harness.Barrier(s);
+        Assert.Equal(2, runs);
+    }
+
+    [Fact(DisplayName = "cs2.24-04 Nested pauses unwind correctly")]
+    public void Rule_2_24_04_ReentrantPauses()
+    {
+        var s = Harness.Create();
+        var c = new Register<int>(0);
+        var d = new Register<int>(0);
+        int runs = 0;
+        new Reactor(s).Add(() =>
+        {
+            runs++;
+            Reaction.Pause(() =>
+            {
+                Reaction.Pause(() => { });
+                var unused = c.Value;
+            });
+            var unusedD = d.Value;
+        });
+        Harness.Barrier(s);
+        int before = runs;
+        c.Value = 1;
+        Harness.Barrier(s);
+        Assert.Equal(before, runs);
+        d.Value = 1;
+        Harness.Barrier(s);
+        Assert.True(runs > before, "d did not retrigger");
     }
 }
