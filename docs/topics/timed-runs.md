@@ -4,7 +4,7 @@
 
 A reaction normally runs in its turn on the scheduler soon after it is triggered. Timed runs add time to that: a reaction can be triggered for a later time, a reaction can be held back for a while, and an action can be queued to run after a delay.
 
-Timed scheduling is currently implemented on `ThreadScheduler`. The other schedulers (`PooledScheduler`, `DispatcherScheduler`, `WinFormsScheduler` and the Blazor circuit scheduler) will be updated later; for now they run delayed items immediately and ignore suspensions.
+`ThreadScheduler` and `PooledScheduler` honour timed scheduling: they run `Trigger(TimeSpan)`, `Suspend(TimeSpan)` and `Queue(TimeSpan, Action)` at the times given. `PooledScheduler` waits for a delayed item on a `Timer`, so no pool thread is held while the item waits. The scheduler that Blazor WebAssembly registers is a pooled scheduler, so it honours timed scheduling as well. `DispatcherScheduler`, `WinFormsScheduler` and the Blazor circuit scheduler (Interactive Server) run delayed items immediately and ignore suspensions.
 
 By default a reaction has no delay and no suspension (§16.1). Timing decides only when a reaction may run. It does not change what counts as a trigger: a trigger during a suspension is still a trigger, and a reaction that was triggered runs once it is allowed to (§16.2).
 

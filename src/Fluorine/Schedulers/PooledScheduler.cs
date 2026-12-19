@@ -36,6 +36,11 @@ public class PooledScheduler : Scheduler
     bool _shutdownDone;
     bool _timerDisposed;
 
+    /// <summary>
+    /// Creates a pooled scheduler named <paramref name="name"/> for a derived class. It counts as the one
+    /// pooled scheduler, so <see cref="CreateNew(string)"/> throws <see cref="ReactiveException"/> while it exists.
+    /// </summary>
+    /// <param name="name">The name of the scheduler.</param>
     protected PooledScheduler(string name)
     {
         Name = name;

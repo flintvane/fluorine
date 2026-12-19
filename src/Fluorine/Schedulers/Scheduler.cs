@@ -525,6 +525,16 @@ public abstract class Scheduler
 
     private readonly HashSet<Reaction> outerReactions = [];
 
+    /// <summary>
+    /// Runs <paramref name="reaction"/> inline on the calling thread, the scheduler's part of
+    /// <see cref="Reaction.Execute()"/>. A derived scheduler can override it to add its own checks.
+    /// </summary>
+    /// <remarks>
+    /// It does nothing once the shutdown has begun. It throws <see cref="ReactiveException"/> when this
+    /// scheduler is not <see cref="Current"/> on the calling thread, and when another reaction is recording
+    /// there. Otherwise it runs the reaction with its reads recorded and logs an exception from it.
+    /// </remarks>
+    /// <param name="reaction">The reaction to run.</param>
     protected internal virtual void Execute(Reaction reaction)
     {
         if (IsFinishing)

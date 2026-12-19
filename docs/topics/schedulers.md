@@ -34,7 +34,7 @@ var reactor = new Reactor(pool);
 reactor.Add(() => Console.WriteLine(total.Value));
 ```
 
-`PooledScheduler` is a scheduler without a thread of its own. It runs its items one at a time on the .NET thread pool, and each item may run on a different pool thread (cs 4.4). It follows the same rules as every other scheduler.
+`PooledScheduler` is a scheduler without a thread of its own. It runs its items one at a time on the .NET thread pool, and each item may run on a different pool thread (cs 4.4). It follows the same rules as every other scheduler, timed runs included ([Timed runs](timed-runs.md)). A delayed item waits on a `Timer`, so no pool thread is held while it waits.
 
 - While one of its items runs, it is `Scheduler.Current` of the thread that runs it. `new Reactor()` there, or `AddReactiveMethods`, uses it.
 - At most one pooled scheduler exists at a time. Creating a second one before the first has finished its shutdown throws `ReactiveException`.

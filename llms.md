@@ -136,7 +136,7 @@ Version 0.5.0. Every type is in the namespace `Fluorine`; XAML uses `xmlns:fluor
 
 ### 3.9 Timed runs
 
-Timed scheduling is currently implemented on `ThreadScheduler`. The other schedulers (`PooledScheduler`, `DispatcherScheduler`, `WinFormsScheduler`, and the Blazor circuit scheduler) run delayed items immediately and ignore suspensions (R-TIME-12).
+`ThreadScheduler` and `PooledScheduler` honour timed scheduling. `DispatcherScheduler`, `WinFormsScheduler`, and the Blazor circuit scheduler (Interactive Server) run delayed items immediately and ignore suspensions (R-TIME-12).
 
 - **R-TIME-1** By default a reaction has no delay and no suspension; a triggered reaction is queued and runs in its turn. Timing decides only when a reaction may run, not what counts as a trigger: a trigger during a suspension is still a trigger, and a triggered reaction runs once it is allowed to.
 - **R-TIME-2** `Reaction.Trigger(TimeSpan ts = default)` triggers the reaction for a future time, `ts` from now: the reaction is queued at once with that time as its start time and does not run before then. `Trigger()` is the same call with no delay. If the reaction is triggered again before that time, by a register, by `Trigger()` or by `Trigger(TimeSpan)`, its start time becomes the earliest of now and the delays given, and it runs once. Future triggers coalesce: several lead to one run, at the earliest of their times. A reaction is queued at most once.
@@ -149,7 +149,7 @@ Timed scheduling is currently implemented on `ThreadScheduler`. The other schedu
 - **R-TIME-9** `Reaction.Execute()` (R-RXN-12) overrides any timing: the reaction runs inline at once, even when suspended or waiting for a future start time. The suspension and start time it had before are cleared; a suspension or future start time that the run itself sets stays for its next run. A run that was waiting, now or for a future time, is gone (R-RXN-14).
 - **R-TIME-10** `Scheduler.Queue(TimeSpan delay, Action action)` queues the action like `Queue(Action)` (R-SCHED-7), but the action does not run before `delay` has passed. `Reactor.Queue(TimeSpan delay, Action action)` does the same on the reactor's scheduler and drops it silently on a disposed reactor. A null action does nothing. The action records no reads, and an exception from it is logged (R-EXC-1).
 - **R-TIME-11** An action still waiting for its delay when the shutdown begins does not run, and neither does a reaction waiting for a future start time or held by a suspension (R-SCHED-8).
-- **R-TIME-12** Only `ThreadScheduler` honours `Trigger(TimeSpan)`, `Suspend(TimeSpan)` and `Queue(TimeSpan, Action)` for now. On every other scheduler a delayed trigger or delayed action is queued to run in its turn at once, and `Suspend` has no effect.
+- **R-TIME-12** `ThreadScheduler` and `PooledScheduler` honour `Trigger(TimeSpan)`, `Suspend(TimeSpan)` and `Queue(TimeSpan, Action)`. `PooledScheduler` waits for a delayed item on a `Timer`, so no pool thread is held while the item waits; the scheduler that `AddFluorine()` registers for Blazor WebAssembly is a pooled scheduler and honours timed scheduling too. On `DispatcherScheduler`, `WinFormsScheduler`, the Blazor circuit scheduler (Interactive Server) and a scheduler written by the user that keeps the default behaviour, a delayed trigger or delayed action is queued to run in its turn at once, and `Suspend` has no effect.
 
 ## 4. Collections
 
