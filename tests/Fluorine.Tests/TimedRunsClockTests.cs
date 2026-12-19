@@ -273,12 +273,15 @@ public class TimedRunsClockTests : AcceptanceTest
         int runs = 0;
         int lastSeen = -1;
         Reaction r = null;
-        r = reactor.Add(() =>
+        using (Harness.Gate(s))
         {
-            lastSeen = reg.Value;
-            if (Interlocked.Increment(ref runs) == 1)
-                r.Suspend(TimeSpan.FromSeconds(5));
-        });
+            r = reactor.Add(() =>
+            {
+                lastSeen = reg.Value;
+                if (Interlocked.Increment(ref runs) == 1)
+                    r.Suspend(TimeSpan.FromSeconds(5));
+            });
+        }
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
         Assert.Equal(0, Volatile.Read(ref lastSeen));
