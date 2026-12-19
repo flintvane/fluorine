@@ -140,14 +140,7 @@ public class PooledScheduler : Scheduler
         if (startPump)
             Start();
     }
-
-    /// <inheritdoc/>
-    protected override bool TryStartRun(Reaction reaction, long now)
-    {
-        lock (this)
-            return _timedQueue.TryStartRun(reaction, now);
-    }
-
+    
     // Must be called under lock (this) when !IsFinishing.
     // Returns true if the caller must start a pool task after releasing the lock.
     bool ScheduleLocked(long now)
@@ -213,6 +206,8 @@ public class PooledScheduler : Scheduler
                     _timedQueue.TryDequeueDue(Now, out reaction, out action, out _);
             }
 
+            // If we get the item here from the queue we can immediatelly start it, The dequeue 
+            // Here we can just start it straight away and run it. What can the new state be here
             if (!finishing)
             {
                 if (reaction != null)

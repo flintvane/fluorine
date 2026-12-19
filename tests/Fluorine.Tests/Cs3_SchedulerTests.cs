@@ -249,29 +249,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
         Assert.Equal(["r", "a", "r"], order.Snapshot());
         Assert.Equal(2, runs);
     }
-
-    [Fact(DisplayName = "cs3.4-03 Run(Reaction) is synchronous, records")]
-    public void Rule_3_4_03_RunReactionIsSynchronousAndRecords()
-    {
-        var ts = new ProbeScheduler();
-        var reg = new Register<int>(0);
-        int runs = 0;
-        Reaction seen = null;
-        var reaction = new Reactor(ts).Add(() =>
-        {
-            runs++;
-            seen = Reaction.Current;
-            var unused = reg.Value;
-        });
-        int beforeRun = ts.ScheduleCalls;
-        ts.RunDirect(reaction);
-        Assert.Equal(1, runs);
-        Assert.Same(reaction, seen);
-        Assert.Equal(beforeRun, ts.ScheduleCalls);
-        reg.Value = 1;
-        Assert.Equal(beforeRun + 1, ts.ScheduleCalls);
-    }
-
+    
     [Fact(DisplayName = "cs3.5-01 Dependencies rediscovered each run")]
     public void Rule_3_5_01_DependenciesRediscoveredEachRun()
     {

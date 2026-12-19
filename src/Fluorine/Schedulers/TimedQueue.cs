@@ -11,10 +11,9 @@ namespace Fluorine;
 internal sealed class TimedQueue
 {
     readonly SortedSet<TimedItem> _items = new(TimedItemComparer.Instance);
+
     readonly Dictionary<Reaction, TimedItem> _queued = new();
-    // Reactions taken from _items whose run has not started yet. A trigger or suspension that arrives
-    // in that window only changes the timing; TryStartRun decides what happens with it.
-    readonly Dictionary<Reaction, TimedItem> _starting = new();
+
     long _nextSequence;
 
     sealed class TimedItem
@@ -48,6 +47,7 @@ internal sealed class TimedQueue
             due = 0;
             return false;
         }
+
         due = _items.Min.Due;
         return true;
     }
@@ -89,10 +89,6 @@ internal sealed class TimedQueue
                 _queued.Remove(reaction);
             }
         }
-        else if (_starting.ContainsKey(reaction))
-        {
-            // Taken from the queue, run not started: TryStartRun looks at the new timing.
-        }
         else if (!oldTiming.Queued && newTiming.Queued)
         {
             item = new TimedItem
@@ -107,36 +103,7 @@ internal sealed class TimedQueue
 
         return true;
     }
-
-    public bool TryStartRun(Reaction reaction, long now)
-    {
-        _starting.TryGetValue(reaction, out var item);
-        _starting.Remove(reaction);
-        Timing timing = reaction._timing;
-        if (!timing.Queued)
-            return false; // run inline by Execute, or otherwise taken away
-
-        if (timing.EffectiveStart > now)
-        {
-            // Suspended, or moved to a later start, after it was taken from the queue: wait again,
-            // with its original sequence number.
-            item ??= new TimedItem { Reaction = reaction, Sequence = ++_nextSequence };
-            item.Due = timing.EffectiveStart;
-            _items.Add(item);
-            _queued[reaction] = item;
-            return false;
-        }
-
-        // Reset at the start of the outermost run (semantics.md 16.9).
-        reaction._timing = Timing.Unscheduled;
-        if (_queued.TryGetValue(reaction, out var queued))
-        {
-            _queued.Remove(reaction);
-            _items.Remove(queued);
-        }
-        return true;
-    }
-
+    
     /// <summary>
     /// Removes and returns the earliest item if its due time is at or before <paramref name="now"/>.
     /// If the queue is non-empty but the earliest item is still in the future, sets <paramref name="nextDue"/>
@@ -163,19 +130,29 @@ internal sealed class TimedQueue
         }
 
         _items.Remove(item);
+        nextDue = 0;
         if (item.Reaction != null)
         {
             _queued.Remove(item.Reaction);
-            _starting[item.Reaction] = item;
             reaction = item.Reaction;
             action = null;
+            Timing timing = reaction._timing;
+
+            if (!timing.Queued)
+            {
+                reaction = null;
+                return false; // run inline by Execute, or otherwise taken away
+            }
+            
+            // Reset at the start of the outermost run (semantics.md 16.9).
+            reaction._timing = Timing.Unscheduled;
         }
         else
         {
             reaction = null;
             action = item.Action;
         }
-        nextDue = 0;
+
         return true;
     }
 
@@ -183,6 +160,5 @@ internal sealed class TimedQueue
     {
         _items.Clear();
         _queued.Clear();
-        _starting.Clear();
     }
 }

@@ -120,14 +120,7 @@ public sealed class ThreadScheduler : Scheduler
             Monitor.Pulse(this);
         }
     }
-
-    /// <inheritdoc/>
-    protected override bool TryStartRun(Reaction reaction, long now)
-    {
-        lock (this)
-            return _queue.TryStartRun(reaction, now);
-    }
-
+    
     /// <summary>
     /// Requests the shutdown of this scheduler and wakes its loop, which ends the thread once the item that is
     /// running has returned. It does not wait. See <see cref="Scheduler.Shutdown"/>.

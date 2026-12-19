@@ -151,28 +151,21 @@ public abstract class Scheduler
     protected void Run(Reaction reaction)
     {
         if (IsFinishing) return;
-        // We assume it was already popped
-        if (!TryStartRun(reaction, Scheduler.Now))
-            return;
         reaction.Run();
     }
 
-    /// <summary>
-    /// Prepares a queued run of <paramref name="reaction"/> that the scheduler has taken from its queue:
-    /// returns false when the run must not happen (the reaction is no longer queued, or its timing does not
-    /// allow it yet), otherwise resets the reaction's timing (semantics.md 16.9) and returns true.
-    /// Called on the scheduler's thread, outside any lock.
-    /// </summary>
-    protected virtual bool TryStartRun(Reaction reaction, long now)
+    protected void CheckAndRun(Reaction reaction)
     {
+        if (IsFinishing) return;
+        // We assume it was already popped, yet the timing was not yet modified....
         lock (this)
         {
-            if (!reaction._timing.Queued) return false;
-            ModifyQueuePos(reaction,  TimingChange.Unschedule);
+            if (!reaction._timing.Queued) return;
+            ModifyQueuePos(reaction, TimingChange.Unschedule);
         }
-        return true;
+        reaction.Run();
     }
-
+    
     /// <summary>
     /// Runs <paramref name="action"/> on the calling thread unless a shutdown has been requested, and logs any
     /// exception it throws through <see cref="Reactive.UnhandledException"/>. A derived scheduler uses it for
@@ -211,7 +204,7 @@ public abstract class Scheduler
             Timing newTiming = oldTiming % change;
             bool shouldQueue = !oldTiming.Queued && newTiming.Queued;
             reaction._timing = newTiming;
-            if (shouldQueue) Queue(() => Run(reaction));
+            if (shouldQueue) Queue(() => CheckAndRun(reaction));
         }
     }
 
