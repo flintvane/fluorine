@@ -153,7 +153,7 @@ namespace Fluorine
             _scheduler.Queue(delay, action);
         }
 
-        internal void ModifyQueuePos(Reaction reaction, Func<Timing, Timing> change) 
+        internal void ModifyQueuePos(Reaction reaction, TimingChange change) 
             => _scheduler.ModifyQueuePos(reaction, change);
 
         /// <summary>

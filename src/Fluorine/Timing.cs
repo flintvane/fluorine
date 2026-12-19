@@ -18,31 +18,59 @@ readonly struct Timing
     internal readonly long SuspendUntil;
         
     public long EffectiveStart => Math.Max(StartAt, SuspendUntil);
+
+    public override string ToString() 
+        => $"start: {StartAt}, suspend-until: {SuspendUntil}, EffectiveStart: {EffectiveStart}";
+
     public bool Queued => StartAt < long.MaxValue;
-
-    public static Timing Unscheduled => new(long.MaxValue, long.MinValue);
-
-    private Timing(long a, long s)
+    public static Timing Unscheduled => new( long.MaxValue, long.MinValue);
+    
+    internal Timing(long a, long s)
     {
         StartAt = a;
         SuspendUntil = s;
     }
-        
-    public Timing StartIn(TimeSpan ts) 
-        => StartAtTime(Scheduler.Later(ts));
+}
 
-    internal Timing StartAtTime(long at)
-        => new(Math.Min(at, StartAt),SuspendUntil);
+struct TimingChange
+{
+    private bool merge;
+    private long startAt=long.MaxValue;  
+    private long suspendUntil = long.MinValue;
 
-    public Timing SuspendFor(TimeSpan ts) 
-        => SuspendUntilTime(Scheduler.Later(ts));
+    internal TimingChange(bool merge, long startAt, long suspendUntil)
+    {
+        this.merge = merge;
+        this.startAt = startAt;
+        this.suspendUntil = suspendUntil;
+    }
 
-    internal Timing SuspendUntilTime(long until)
-        => new(StartAt, Math.Max(until, SuspendUntil));
+    public override string ToString() =>
+        merge ? $"merge start-at: {startAt}, suspend-until: {suspendUntil}"
+            : $"set start-at: {startAt}, suspend-until: {suspendUntil}";
 
+    public static TimingChange StartIn(TimeSpan ts) 
+        => new(true,Scheduler.Later(ts),long.MinValue);
+
+    public static TimingChange SuspendFor(TimeSpan ts) 
+        => new(true,long.MaxValue,Scheduler.Later(ts));
+    
     /// <summary>
     /// The timing of the run that detaches a disposed reaction: queued to start at <paramref name="now"/>,
-    /// no longer suspended (semantics.md 16.10).
+    /// no longer suspended (semantics.md 16.10). Position it far in the past will do the same 
     /// </summary>
-    internal static Timing Detaching(long now) => new(now, long.MinValue);
+    public static TimingChange Immediate => new(false, long.MinValue, long.MinValue);
+    public static TimingChange Unschedule => new(false, long.MaxValue, long.MinValue);
+    
+    public static Timing operator %(Timing a, TimingChange b)
+    {
+        var newStart=b.startAt;
+        var newSuspend = b.suspendUntil;
+        if (b.merge)
+        {
+            newStart = Math.Min(a.StartAt, newStart);
+            newSuspend = Math.Max(newSuspend, a.SuspendUntil);
+        }
+        return new Timing(newStart, newSuspend);
+    }
 }

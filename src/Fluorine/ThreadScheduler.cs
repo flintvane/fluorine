@@ -143,7 +143,7 @@ namespace Fluorine
             _items.Add(new TimedItem { Action = action, Due = due, Sequence = ++_nextSequence });
         }
 
-        internal override void ModifyQueuePos(Reaction reaction, Func<Timing, Timing> change)
+        internal override void ModifyQueuePos(Reaction reaction, TimingChange change)
         {
             lock (this)
             {
@@ -151,7 +151,8 @@ namespace Fluorine
                     return;
 
                 Timing oldTiming = reaction._timing;
-                Timing newTiming = change(oldTiming);
+                if (reaction.Disposing) change = TimingChange.Immediate;
+                Timing newTiming = oldTiming % change;
                 reaction._timing = newTiming;
 
                 if (_queued.TryGetValue(reaction, out var item))
@@ -270,10 +271,10 @@ namespace Fluorine
                     }
 
                     TimedItem item = _items.Min;
-                    long wait = item.Due - Now;
-                    if (wait > 0)
+                    if (item.Due > Now) // First compare, not through the subtraction, as Due might be an extreme long, which would wrap around
                     {
                         // Not due yet. A pulse (a new or moved item, or shutdown) wakes the wait early.
+                        long wait =  item.Due- Now;
                         Monitor.Wait(this, (int)Math.Min(wait, int.MaxValue));
                         continue;
                     }

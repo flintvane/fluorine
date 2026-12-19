@@ -206,10 +206,7 @@ namespace Fluorine
         /// </remarks>
         public void Trigger(TimeSpan ts=default)
         {
-            // The time is read before the scheduler lock; the new timing is computed from the current
-            // timing under that lock, so concurrent triggers, suspensions and runs cannot lose updates.
-            long at = Scheduler.Later(ts);
-            _reactor.ModifyQueuePos(this, t => Volatile.Read(ref _lambda) == null ? t : t.StartAtTime(at));
+            _reactor.ModifyQueuePos(this, TimingChange.StartIn(ts));
         }
 
         /// <summary>
@@ -225,10 +222,11 @@ namespace Fluorine
         /// <param name="duration">How long the suspension lasts, a positive time span.</param>
         public void Suspend(TimeSpan duration)
         {
-            long until = Scheduler.Later(duration);
-            _reactor.ModifyQueuePos(this, t => Volatile.Read(ref _lambda) == null ? t : t.SuspendUntilTime(until));
+            _reactor.ModifyQueuePos(this, TimingChange.SuspendFor(duration));
         }
 
+        internal bool Disposing => _lambda == null;
+        
         /// <summary>
         /// Stops this reaction for good and removes it from its reactor.
         /// </summary>
@@ -244,8 +242,7 @@ namespace Fluorine
             _reactor.Remove(this);
             // Queue the detaching run directly, not through Trigger, which ignores a disposed reaction.
             // The suspension is cleared so that run is not held back (semantics.md 16.10).
-            long now = Scheduler.Now;
-            _reactor.ModifyQueuePos(this, _ => Timing.Detaching(now));
+            _reactor.ModifyQueuePos(this, TimingChange.Immediate);
         }
 
         internal void Subscribe(Register register)

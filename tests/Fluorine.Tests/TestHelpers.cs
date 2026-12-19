@@ -347,7 +347,7 @@ namespace Fluorine
         public static void Wait(WaitHandle handle, int timeoutMs, string what)
         {
             if (!handle.WaitOne(timeoutMs))
-                throw new TimeoutException(what + " timed out after " + timeoutMs + " ms.");
+                throw new TimeoutException($"{what} timed out after {timeoutMs} ms.");
         }
 
         /// <summary>

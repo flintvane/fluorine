@@ -168,7 +168,7 @@ namespace Fluorine
             lock (this)
             {
                 if (!reaction._timing.Queued) return false;
-                ModifyQueuePos(reaction, _ => Timing.Unscheduled);
+                ModifyQueuePos(reaction,  TimingChange.Unschedule);
             }
             return true;
         }
@@ -195,14 +195,14 @@ namespace Fluorine
         /// <param name="reaction">The reaction to run.</param>
         /// <param name="change">Computes the new timing from the current one. Called under the scheduler lock,
         /// so it must not lock registers or reactors or run user code.</param>
-        internal virtual void ModifyQueuePos(Reaction reaction, Func<Timing, Timing> change)
+        internal virtual void ModifyQueuePos(Reaction reaction, TimingChange change)
         {
             lock (this)
             {
                 // The default behavior ignores delays and suspensions: a reaction that becomes queued is
                 // queued to run in its turn, as before.
                 Timing oldTiming = reaction._timing;
-                Timing newTiming = change(oldTiming);
+                Timing newTiming = oldTiming % change;
                 bool shouldQueue = !oldTiming.Queued && newTiming.Queued;
                 reaction._timing = newTiming;
                 if (shouldQueue) Queue(() => Run(reaction));
@@ -535,7 +535,7 @@ namespace Fluorine
                 var alreadyRunningInOuterScope = outerReactions.Contains(reaction);
                 if (!alreadyRunningInOuterScope)
                 {
-                    ModifyQueuePos(reaction, _ => Timing.Unscheduled);
+                    ModifyQueuePos(reaction, TimingChange.Unschedule);
                 }
 
                 reaction.NestedRun(alreadyRunningInOuterScope);
