@@ -142,7 +142,7 @@ public class Reactor : IDisposable
     /// </summary>
     /// <remarks>
     /// On a disposed reactor the call does nothing. An action still waiting for its delay when the shutdown
-    /// begins does not run. Only <see cref="ThreadScheduler"/> honours the delay for now; other schedulers
+    /// begins does not run. <see cref="ThreadScheduler"/> and <see cref="PooledScheduler"/> honour the delay; other schedulers
     /// run the action as if it had no delay. See semantics-cs.md 3.23.
     /// </remarks>
     /// <param name="delay">How long the action waits, a positive time span.</param>

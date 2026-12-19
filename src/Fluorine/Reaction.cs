@@ -211,8 +211,8 @@ public sealed class Reaction : IDisposable
     /// time <paramref name="ts"/> from now, and does not run before then. If it is triggered again before
     /// that time, by a register, by <c>Trigger()</c> or by another delayed trigger, its start time
     /// becomes the earliest of now and the delays given, and it runs once. Several delayed triggers lead to
-    /// one run, at the earliest of their times. A suspension still holds the reaction back. Only
-    /// <see cref="ThreadScheduler"/> honours a delay for now; other schedulers queue the run to start now.</para>
+    /// one run, at the earliest of their times. A suspension still holds the reaction back. <see cref="ThreadScheduler"/> and
+    /// <see cref="PooledScheduler"/> honour a delay; other schedulers queue the run to start now.</para>
     /// </remarks>
     /// <param name="ts">How far in the future the run may start, a positive time span. The default is no delay.</param>
     public void Trigger(TimeSpan ts=default)
@@ -228,8 +228,8 @@ public sealed class Reaction : IDisposable
     /// A new suspension ends at the later of its own end and the end of the current suspension. When the
     /// suspension ends, a reaction that is queued runs once; one that is not queued does not run.
     /// Suspending does not queue the reaction. It can be called from any thread, also from inside the
-    /// reaction itself, and does nothing on a disposed reaction. Only <see cref="ThreadScheduler"/>
-    /// honours a suspension for now; other schedulers ignore it. See semantics-cs.md 2.28-2.31.
+    /// reaction itself, and does nothing on a disposed reaction. <see cref="ThreadScheduler"/> and <see cref="PooledScheduler"/>
+    /// honour a suspension; other schedulers ignore it. See semantics-cs.md 2.28-2.31.
     /// </remarks>
     /// <param name="duration">How long the suspension lasts, a positive time span.</param>
     public void Suspend(TimeSpan duration)

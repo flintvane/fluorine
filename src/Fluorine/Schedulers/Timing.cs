@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace Fluorine;
 
@@ -56,7 +56,7 @@ struct TimingChange
         => new(true,long.MaxValue,Scheduler.Later(ts));
     
     /// <summary>
-    /// The timing of the run that detaches a disposed reaction: queued to start at <paramref name="now"/>,
+    /// The timing of the run that detaches a disposed reaction: queued to start immediately,
     /// no longer suspended (semantics.md 16.10). Position it far in the past will do the same 
     /// </summary>
     public static TimingChange Immediate => new(false, long.MinValue, long.MinValue);

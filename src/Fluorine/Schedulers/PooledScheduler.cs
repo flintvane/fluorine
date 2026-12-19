@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 
 namespace Fluorine;
@@ -11,9 +10,10 @@ namespace Fluorine;
 /// <remarks>
 /// <para>While an item runs, <see cref="Scheduler.Current"/> is this scheduler on the thread that runs it, so
 /// <c>new Reactor()</c> inside an item belongs to it. It follows the same rules as every other scheduler:
-/// queueing, reactions, <see cref="Scheduler.Run(System.Action)"/> and shutdown work as usual. At most one
-/// pooled scheduler exists at a time. Blocking inside an item, for example by calling
-/// <see cref="Scheduler.Run(System.Action)"/> on another scheduler, holds a pool thread.</para>
+/// queueing, reactions, timed runs, <see cref="Scheduler.Run(System.Action)"/> and shutdown work as usual.
+/// Delayed items wait via a <see cref="Timer"/> rather than holding a pool thread. At most one pooled scheduler
+/// exists at a time. Blocking inside an item, for example by calling <see cref="Scheduler.Run(System.Action)"/>
+/// on another scheduler, holds a pool thread.</para>
 /// </remarks>
 /// <example>
 /// <code>
@@ -25,13 +25,22 @@ namespace Fluorine;
 public class PooledScheduler : Scheduler
 {
     static readonly WaitCallback Pump = state => ((PooledScheduler)state).RunOne();
+    static readonly TimerCallback Wakeup = state => ((PooledScheduler)state).OnTimer();
 
-    protected readonly Queue<Action> _queue = new();
+    // All queue, timer, and scheduling state below is guarded by lock (this).
+    readonly TimedQueue _timedQueue = new();
+    readonly Timer _timer;
 
-    // 1 while a pool task is queued or running for this scheduler. Guarantees one item at a time.
-    int _scheduled;
+    // True while a pool task is queued or running for this scheduler. Guarantees one item at a time.
+    bool _scheduled;
+    bool _shutdownDone;
+    bool _timerDisposed;
 
-    protected PooledScheduler(string name) => Name = name;
+    protected PooledScheduler(string name)
+    {
+        Name = name;
+        _timer = new Timer(Wakeup, this, Timeout.Infinite, Timeout.Infinite);
+    }
 
     // Set when a pooled scheduler is present
     private static PooledScheduler TheOneAndOnly;
@@ -80,14 +89,104 @@ public class PooledScheduler : Scheduler
     {
         if (action == null)
             return;
-        lock (_queue)
+        long now = Now;
+        bool startPump;
+        lock (this)
         {
             if (IsFinishing)
                 return;
-            _queue.Enqueue(action);
+            _timedQueue.AddAction(action, now);
+            startPump = ScheduleLocked(now);
+        }
+        if (startPump)
+            Start();
+    }
+
+    /// <inheritdoc/>
+    public override void Queue(TimeSpan delay, Action action)
+    {
+        if (action == null)
+            return;
+        long now = Now;
+        long due = Later(now, delay);
+        bool startPump;
+        lock (this)
+        {
+            if (IsFinishing)
+                return;
+            _timedQueue.AddAction(action, due);
+            startPump = ScheduleLocked(now);
+        }
+        if (startPump)
+            Start();
+    }
+
+    internal override void ModifyQueuePos(Reaction reaction, TimingChange change)
+    {
+        bool startPump;
+        lock (this)
+        {
+            if (IsFinishing)
+                return;
+            if (!_timedQueue.ModifyQueuePos(reaction, change))
+                return;
+            startPump = ScheduleLocked(Now);
+        }
+        if (startPump)
+            Start();
+    }
+
+    /// <inheritdoc/>
+    protected override bool TryStartRun(Reaction reaction, long now)
+    {
+        lock (this)
+            return _timedQueue.TryStartRun(reaction, now);
+    }
+
+    // Must be called under lock (this) when !IsFinishing.
+    // Returns true if the caller must start a pool task after releasing the lock.
+    bool ScheduleLocked(long now)
+    {
+        if (_scheduled)
+            return false;
+
+        if (!_timedQueue.TryPeekDue(out long due))
+        {
+            if (!_timerDisposed)
+                _timer.Change(Timeout.Infinite, Timeout.Infinite);
+            return false;
         }
 
-        if (Interlocked.Exchange(ref _scheduled, 1) == 0)
+        if (due <= now)
+        {
+            if (!_timerDisposed)
+                _timer.Change(Timeout.Infinite, Timeout.Infinite);
+            _scheduled = true;
+            return true;
+        }
+
+        // Not due yet: arm the timer for the remaining wait without holding a pool thread.
+        // Clamped to int.MaxValue - 1 so Timer.Change never overflows or receives Timeout.Infinite (-1);
+        // if it wakes early (clamp, OS jitter, or fake clock), OnTimer simply re-arms for the remainder.
+        if (!_timerDisposed)
+        {
+            ulong wait = unchecked((ulong)due - (ulong)now);
+            int delay = (int)Math.Min(wait, (ulong)(int.MaxValue - 1));
+            _timer.Change(delay, Timeout.Infinite);
+        }
+        return false;
+    }
+
+    void OnTimer()
+    {
+        bool startPump;
+        lock (this)
+        {
+            if (IsFinishing)
+                return;
+            startPump = ScheduleLocked(Now);
+        }
+        if (startPump)
             Start();
     }
 
@@ -99,11 +198,24 @@ public class PooledScheduler : Scheduler
         var previous = SwapCurrent(this);
         try
         {
-            Action work;
-            lock (_queue)
-                work = _queue.Count > 0 ? _queue.Dequeue() : null;
-            if (work != null)
-                RunWhenNotShuttingDown(work);
+            Reaction reaction = null;
+            Action action = null;
+            bool finishing;
+            lock (this)
+            {
+                finishing = IsFinishing;
+                if (!finishing)
+                    _timedQueue.TryDequeueDue(Now, out reaction, out action, out _);
+            }
+
+            if (!finishing)
+            {
+                if (reaction != null)
+                    Run(reaction);
+                else if (action != null)
+                    RunWhenNotShuttingDown(action);
+            }
+
             // A shutdown was requested: finish it here, on the logical thread, after the item.
             if (IsFinishing)
                 CompleteShutdown();
@@ -111,31 +223,32 @@ public class PooledScheduler : Scheduler
         finally
         {
             SwapCurrent(previous);
-            if (!IsFinishing)
-                Continue();
+            bool startPump;
+            lock (this)
+            {
+                _scheduled = false;
+                if (IsFinishing)
+                {
+                    // If Shutdown() raced in after the check in try above, CompleteShutdown()
+                    // has not run yet; schedule one more pump to complete it on the logical thread.
+                    if (!_shutdownDone)
+                    {
+                        _scheduled = true;
+                        startPump = true;
+                    }
+                    else
+                    {
+                        startPump = false;
+                    }
+                }
+                else
+                {
+                    startPump = ScheduleLocked(Now);
+                }
+            }
+            if (startPump)
+                Start();
         }
-    }
-
-    void Continue()
-    {
-        if (HasQueued())
-        {
-            Start();
-            return;
-        }
-
-        // Idle: release the flag, then look again, because Queue may have enqueued between the check
-        // above and the release and found the flag still set.
-        // Same for a shutdown requested in that window: Shutdown found the flag set and did not wake us.
-        Volatile.Write(ref _scheduled, 0);
-        if ((HasQueued() || IsFinishing) && Interlocked.Exchange(ref _scheduled, 1) == 0)
-            Start();
-    }
-
-    bool HasQueued()
-    {
-        lock (_queue)
-            return _queue.Count > 0;
     }
 
     /// <summary>
@@ -146,6 +259,38 @@ public class PooledScheduler : Scheduler
     {
         if (!RequestShutdown()) return;
         if (IsCurrentScheduler) return; // inside one of our items: RunOne completes it after the item
-        if (Interlocked.Exchange(ref _scheduled, 1) == 0) Start(); // idle: wake it; busy: the running task sees the flag
+        bool startPump;
+        lock (this)
+        {
+            if (!_timerDisposed)
+                _timer.Change(Timeout.Infinite, Timeout.Infinite);
+            if (!_scheduled && !_shutdownDone)
+            {
+                _scheduled = true;
+                startPump = true;
+            }
+            else
+            {
+                startPump = false;
+            }
+        }
+        if (startPump)
+            Start();
+    }
+
+    /// <inheritdoc/>
+    protected override void CompleteShutdown()
+    {
+        lock (this)
+        {
+            _shutdownDone = true;
+            _timedQueue.Clear();
+            if (!_timerDisposed)
+            {
+                _timerDisposed = true;
+                _timer.Dispose();
+            }
+        }
+        base.CompleteShutdown();
     }
 }
