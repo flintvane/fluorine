@@ -251,7 +251,7 @@ Example: a label on screen shows a person's full name. `first` and `last` are re
 
 16.9 **Reset at the start of a run.** When a run of a reaction starts, its start time and its suspended-until time are reset. A nested run in which the reaction re-enters itself (10.10) does not reset them; only the outermost run does. The reaction can therefore set a new start time or a new suspension during its run, for its next run.
 
-16.10 **Shutdown and disposal.** A suspension or a future trigger does not keep a reaction alive. Disposing a reaction clears its suspension, so the run that detaches it is not held back. Once the reaction is disposed, or its scheduler is shutting down, neither a suspension nor a future trigger causes a run (11.15, 12.6).
+16.10 **Shutdown and disposal.** Disposing a reaction clears its suspension, so the run that detaches it is not held back. Once the reaction is disposed, or its scheduler is shutting down, neither a suspension nor a future trigger causes a run (11.15, 12.6).
 
 16.11 **Inline execution.** Inline execution (10.5) overrides any timing of the reaction. The reaction runs at once, even when it is suspended or waiting for a future start time. The suspension and the start time it had before the inline run are cleared. A suspension or a future start time that the run itself sets stays in place for its next run (16.9). A run that was waiting, now or for a future time, is gone (10.11).
 
