@@ -103,6 +103,7 @@ public class PooledScheduler : Scheduler
             _timedQueue.AddAction(action, now);
             startPump = ScheduleLocked(now);
         }
+
         if (startPump)
             Start();
     }
@@ -122,6 +123,7 @@ public class PooledScheduler : Scheduler
             _timedQueue.AddAction(action, due);
             startPump = ScheduleLocked(now);
         }
+
         if (startPump)
             Start();
     }
@@ -137,10 +139,11 @@ public class PooledScheduler : Scheduler
                 return;
             startPump = ScheduleLocked(Now);
         }
+
         if (startPump)
             Start();
     }
-    
+
     // Must be called under lock (this) when !IsFinishing.
     // Returns true if the caller must start a pool task after releasing the lock.
     bool ScheduleLocked(long now)
@@ -172,6 +175,7 @@ public class PooledScheduler : Scheduler
             int delay = (int)Math.Min(wait, (ulong)(int.MaxValue - 1));
             _timer.Change(delay, Timeout.Infinite);
         }
+
         return false;
     }
 
@@ -184,6 +188,7 @@ public class PooledScheduler : Scheduler
                 return;
             startPump = ScheduleLocked(Now);
         }
+
         if (startPump)
             Start();
     }
@@ -206,8 +211,6 @@ public class PooledScheduler : Scheduler
                     _timedQueue.TryDequeueDue(Now, out reaction, out action, out _);
             }
 
-            // If we get the item here from the queue we can immediatelly start it, The dequeue 
-            // Here we can just start it straight away and run it. What can the new state be here
             if (!finishing)
             {
                 if (reaction != null)
@@ -215,10 +218,8 @@ public class PooledScheduler : Scheduler
                 else if (action != null)
                     RunWhenNotShuttingDown(action);
             }
-
-            // A shutdown was requested: finish it here, on the logical thread, after the item.
-            if (IsFinishing)
-                CompleteShutdown();
+            else
+                CompleteShutdown(); // A shutdown was requested: finish it here, on the logical thread, after the item.
         }
         finally
         {
@@ -246,6 +247,7 @@ public class PooledScheduler : Scheduler
                     startPump = ScheduleLocked(Now);
                 }
             }
+
             if (startPump)
                 Start();
         }
@@ -274,6 +276,7 @@ public class PooledScheduler : Scheduler
                 startPump = false;
             }
         }
+
         if (startPump)
             Start();
     }
@@ -291,6 +294,7 @@ public class PooledScheduler : Scheduler
                 _timer.Dispose();
             }
         }
+
         base.CompleteShutdown();
     }
 }

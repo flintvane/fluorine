@@ -152,7 +152,6 @@ public sealed class ThreadScheduler : Scheduler
         {
             Reactive.OnUnhandledException(ex);
         }
-
         CompleteShutdown();
     }
 
@@ -163,12 +162,14 @@ public sealed class ThreadScheduler : Scheduler
     [MethodImpl(MethodImplOptions.NoInlining)]
     bool RunNext()
     {
-        Reaction reaction = null;
-        Action action = null;
+        Reaction reaction;
+        Action action;
         lock (this)
         {
-            while (!IsFinishing)
+            while (true)
             {
+                if (IsFinishing)
+                    return false;
                 if (_queue.IsEmpty)
                 {
                     Monitor.Wait(this);
@@ -180,14 +181,11 @@ public sealed class ThreadScheduler : Scheduler
                 {
                     // Not due yet. A pulse (a new or moved item, or shutdown) wakes the wait early.
                     ulong wait = unchecked((ulong)nextDue - (ulong)now);
-                    Monitor.Wait(this, (int)Math.Min(wait, (ulong)int.MaxValue));
+                    Monitor.Wait(this, (int)Math.Min(wait, int.MaxValue));
                     continue;
                 }
                 break;
             }
-
-            if (IsFinishing)
-                return false;
         }
 
         if (reaction != null)

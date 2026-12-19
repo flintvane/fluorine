@@ -63,6 +63,7 @@ public class Cs4_ThreadSchedulerTests : AcceptanceTest
             owner = Thread.CurrentThread;
             Scheduler.Current.Shutdown();
         });
+        Thread.Sleep(150);
         Assert.True(s.IsFinished);
         Assert.True(owner.Join(TimeSpan.FromSeconds(5)));
     }

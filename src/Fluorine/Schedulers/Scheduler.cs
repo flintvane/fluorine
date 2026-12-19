@@ -149,23 +149,9 @@ public abstract class Scheduler
     /// <exception cref="ReactiveException">Another reaction is running on this thread, which means the
     /// scheduler runs a nested message pump.</exception>
     protected void Run(Reaction reaction)
-    {
-        if (IsFinishing) return;
-        reaction.Run();
-    }
+        => reaction.Run();
 
-    protected void CheckAndRun(Reaction reaction)
-    {
-        if (IsFinishing) return;
-        // We assume it was already popped, yet the timing was not yet modified....
-        lock (this)
-        {
-            if (!reaction._timing.Queued) return;
-            ModifyQueuePos(reaction, TimingChange.Unschedule);
-        }
-        reaction.Run();
-    }
-    
+
     /// <summary>
     /// Runs <paramref name="action"/> on the calling thread unless a shutdown has been requested, and logs any
     /// exception it throws through <see cref="Reactive.UnhandledException"/>. A derived scheduler uses it for
@@ -206,6 +192,19 @@ public abstract class Scheduler
             reaction._timing = newTiming;
             if (shouldQueue) Queue(() => CheckAndRun(reaction));
         }
+    }
+
+    private void CheckAndRun(Reaction reaction)
+    {
+        if (IsFinishing) return;
+        lock (this)
+        {
+            // A synchronous execute might have already executed the reaction
+            if (!reaction._timing.Queued) return;
+            // The reaction was already popped, but we didn't update the queue position yet.
+            ModifyQueuePos(reaction, TimingChange.Unschedule);
+        }
+        reaction.Run();
     }
 
     /// <summary>
@@ -562,7 +561,7 @@ public abstract class Scheduler
     #region Timing
 
     // A fake clock used during testing
-    internal static Func<long> TestNow; 
+    internal static Func<long> TestNow;
     /// <summary>
     /// The current time in milliseconds, as <c>Environment.TickCount64</c> reports it
     /// (<c>Environment.TickCount</c> on .NET Framework). Timed runs measure their delays against it.
@@ -572,7 +571,7 @@ public abstract class Scheduler
         // if more days are necessary consider switching to a later .NET
         public static long Now => TestNow!=null ?  TestNow() :  Environment.TickCount;
 #else
-    public static long Now => TestNow!=null ?  TestNow() : Environment.TickCount64;
+    public static long Now => TestNow != null ? TestNow() : Environment.TickCount64;
 #endif
 
     internal static long Later(TimeSpan ts) => Later(Now, ts);

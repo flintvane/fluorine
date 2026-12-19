@@ -136,14 +136,6 @@ internal sealed class TimedQueue
             _queued.Remove(item.Reaction);
             reaction = item.Reaction;
             action = null;
-            Timing timing = reaction._timing;
-
-            if (!timing.Queued)
-            {
-                reaction = null;
-                return false; // run inline by Execute, or otherwise taken away
-            }
-            
             // Reset at the start of the outermost run (semantics.md 16.9).
             reaction._timing = Timing.Unscheduled;
         }
