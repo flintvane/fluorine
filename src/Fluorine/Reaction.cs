@@ -204,8 +204,30 @@ namespace Fluorine
         /// It returns immediately and never runs the reaction inline. It raises no exception of its own, can be
         /// called from any thread, and does nothing on a disposed reaction. See semantics-cs.md 2.15.
         /// </remarks>
-        public void Trigger(TimeSpan ts=default) 
-            => _reactor.ModifyQueuePos(this,_timing.StartIn(ts));
+        public void Trigger(TimeSpan ts=default)
+        {
+            // The time is read before the scheduler lock; the new timing is computed from the current
+            // timing under that lock, so concurrent triggers, suspensions and runs cannot lose updates.
+            long at = Scheduler.Later(ts);
+            _reactor.ModifyQueuePos(this, t => Volatile.Read(ref _lambda) == null ? t : t.StartAtTime(at));
+        }
+
+        /// <summary>
+        /// Suspends this reaction for <paramref name="duration"/>: while it is suspended, the scheduler does not
+        /// run it, whether or not it is queued. It stays subscribed as usual.
+        /// </summary>
+        /// <remarks>
+        /// A new suspension ends at the later of its own end and the end of the current suspension. When the
+        /// suspension ends, a reaction that is queued runs once; one that is not queued does not run.
+        /// Suspending does not queue the reaction. It can be called from any thread, also from inside the
+        /// reaction itself, and does nothing on a disposed reaction. See semantics-cs.md 2.28-2.31.
+        /// </remarks>
+        /// <param name="duration">How long the suspension lasts, a positive time span.</param>
+        public void Suspend(TimeSpan duration)
+        {
+            long until = Scheduler.Later(duration);
+            _reactor.ModifyQueuePos(this, t => Volatile.Read(ref _lambda) == null ? t : t.SuspendUntilTime(until));
+        }
 
         /// <summary>
         /// Stops this reaction for good and removes it from its reactor.
@@ -220,7 +242,10 @@ namespace Fluorine
             if (Interlocked.Exchange(ref _lambda, null) == null)
                 return;
             _reactor.Remove(this);
-            Trigger();
+            // Queue the detaching run directly, not through Trigger, which ignores a disposed reaction.
+            // The suspension is cleared so that run is not held back (semantics.md 16.10).
+            long now = Scheduler.Now;
+            _reactor.ModifyQueuePos(this, _ => Timing.Detaching(now));
         }
 
         internal void Subscribe(Register register)

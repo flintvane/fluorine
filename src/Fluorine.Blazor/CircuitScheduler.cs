@@ -114,12 +114,6 @@ namespace Fluorine
                 return _queue.Count > 0;
         }
 
-        internal override void ModifyQueuePos(Reaction reaction, Timing newTiming)
-        {
-            // TODO - this is transitional. It does not respect the runIn method
-            if (reaction != null)
-                Queue(() => Run(reaction));
-        }
 
         /// <summary>Requests the shutdown and returns. The shutdown finishes in a posted turn on the dispatcher.</summary>
         public override void Shutdown()

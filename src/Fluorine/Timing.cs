@@ -29,8 +29,20 @@ readonly struct Timing
     }
         
     public Timing StartIn(TimeSpan ts) 
-        => new(Math.Min(Scheduler.Later(ts), StartAt),SuspendUntil);
+        => StartAtTime(Scheduler.Later(ts));
+
+    internal Timing StartAtTime(long at)
+        => new(Math.Min(at, StartAt),SuspendUntil);
 
     public Timing SuspendFor(TimeSpan ts) 
-        => new(StartAt,Math.Max(Scheduler.Later(ts),SuspendUntil));
+        => SuspendUntilTime(Scheduler.Later(ts));
+
+    internal Timing SuspendUntilTime(long until)
+        => new(StartAt, Math.Max(until, SuspendUntil));
+
+    /// <summary>
+    /// The timing of the run that detaches a disposed reaction: queued to start at <paramref name="now"/>,
+    /// no longer suspended (semantics.md 16.10).
+    /// </summary>
+    internal static Timing Detaching(long now) => new(now, long.MinValue);
 }

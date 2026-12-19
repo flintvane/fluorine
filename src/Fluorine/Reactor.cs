@@ -136,8 +136,25 @@ namespace Fluorine
             _scheduler.Queue(action);
         }
 
-        internal void ModifyQueuePos(Reaction reaction, Timing newPos=default) 
-            => _scheduler.ModifyQueuePos(reaction,newPos);
+        /// <summary>
+        /// Queues <paramref name="action"/> on the scheduler of this reactor, like <see cref="Queue(Action)"/>,
+        /// but the action does not run before <paramref name="delay"/> has passed.
+        /// </summary>
+        /// <remarks>
+        /// On a disposed reactor the call does nothing. An action still waiting for its delay when the shutdown
+        /// begins does not run. See semantics-cs.md 3.23.
+        /// </remarks>
+        /// <param name="delay">How long the action waits, a positive time span.</param>
+        /// <param name="action">The work to run on the scheduler's thread.</param>
+        public void Queue(TimeSpan delay, Action action)
+        {
+            if (_disposed != 0)
+                return;
+            _scheduler.Queue(delay, action);
+        }
+
+        internal void ModifyQueuePos(Reaction reaction, Func<Timing, Timing> change) 
+            => _scheduler.ModifyQueuePos(reaction, change);
 
         /// <summary>
         /// Creates a reaction that runs <paramref name="lambda"/> now and again whenever a register it read changes.

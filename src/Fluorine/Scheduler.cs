@@ -152,12 +152,25 @@ namespace Fluorine
         {
             if (IsFinishing) return;
             // We assume it was already popped
-            lock(this)
-            {
-                if (!reaction._timing.Queued) return;
-                ModifyQueuePos(reaction, Timing.Unscheduled);
-            }
+            if (!TryStartRun(reaction, Scheduler.Now))
+                return;
             reaction.Run();
+        }
+
+        /// <summary>
+        /// Prepares a queued run of <paramref name="reaction"/> that the scheduler has taken from its queue:
+        /// returns false when the run must not happen (the reaction is no longer queued, or its timing does not
+        /// allow it yet), otherwise resets the reaction's timing (semantics.md 16.9) and returns true.
+        /// Called on the scheduler's thread, outside any lock.
+        /// </summary>
+        protected virtual bool TryStartRun(Reaction reaction, long now)
+        {
+            lock (this)
+            {
+                if (!reaction._timing.Queued) return false;
+                ModifyQueuePos(reaction, _ => Timing.Unscheduled);
+            }
+            return true;
         }
 
         /// <summary>
@@ -180,17 +193,34 @@ namespace Fluorine
         /// the run is not queued. See semantics-cs.md 3.2.
         /// </remarks>
         /// <param name="reaction">The reaction to run.</param>
-        /// <param name="newTiming"></param>
-        internal virtual void ModifyQueuePos(Reaction reaction, Timing newTiming)
+        /// <param name="change">Computes the new timing from the current one. Called under the scheduler lock,
+        /// so it must not lock registers or reactors or run user code.</param>
+        internal virtual void ModifyQueuePos(Reaction reaction, Func<Timing, Timing> change)
         {
             lock (this)
             {
-                // TODO - the default behavior just sets the reaction its new value correctly
-                bool shouldQueue = !reaction._timing.Queued && newTiming.Queued;
+                // The default behavior ignores delays and suspensions: a reaction that becomes queued is
+                // queued to run in its turn, as before.
+                Timing oldTiming = reaction._timing;
+                Timing newTiming = change(oldTiming);
+                bool shouldQueue = !oldTiming.Queued && newTiming.Queued;
                 reaction._timing = newTiming;
                 if (shouldQueue) Queue(() => Run(reaction));
             }
         }
+
+        /// <summary>
+        /// Queues <paramref name="action"/> like <see cref="Queue(Action)"/>, but the action does not run before
+        /// <paramref name="delay"/> has passed.
+        /// </summary>
+        /// <remarks>
+        /// The action is queued at once. An action still waiting for its delay when the shutdown begins does not
+        /// run. Only <see cref="ThreadScheduler"/> honours the delay for now; other schedulers run the action as
+        /// if it had no delay. See semantics-cs.md 3.23.
+        /// </remarks>
+        /// <param name="delay">How long the action waits, a positive time span.</param>
+        /// <param name="action">The work to execute on the scheduler's thread.</param>
+        public virtual void Queue(TimeSpan delay, Action action) => Queue(action);
 
         /// <summary>
         /// Requests the shutdown of this scheduler and returns without waiting for it to finish. Use
@@ -505,7 +535,7 @@ namespace Fluorine
                 var alreadyRunningInOuterScope = outerReactions.Contains(reaction);
                 if (!alreadyRunningInOuterScope)
                 {
-                    ModifyQueuePos(reaction, Timing.Unscheduled);
+                    ModifyQueuePos(reaction, _ => Timing.Unscheduled);
                 }
 
                 reaction.NestedRun(alreadyRunningInOuterScope);

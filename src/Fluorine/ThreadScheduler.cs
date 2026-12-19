@@ -22,7 +22,37 @@ namespace Fluorine
     /// </example>
     public sealed class ThreadScheduler : Scheduler
     {
-        readonly Queue<Action> _queue = new();
+        // The scheduled reactions and actions, ordered by due time and then by arrival (sequence number).
+        // All fields below are guarded by lock (this).
+        readonly SortedSet<TimedItem> _items = new(TimedItemComparer.Instance);
+        readonly Dictionary<Reaction, TimedItem> _queued = new();
+        // Reactions taken from _items whose run has not started yet. A trigger or suspension that arrives
+        // in that window only changes the timing; the start of the run decides what happens with it.
+        readonly Dictionary<Reaction, TimedItem> _starting = new();
+        long _nextSequence;
+
+        /// <summary>One queued reaction or one queued action.</summary>
+        sealed class TimedItem
+        {
+            public long Due;
+            public long Sequence;
+            public Action Action;
+            public Reaction Reaction;
+        }
+
+        // Due time first, then the sequence number. Sequence numbers are unique, so two different items
+        // never compare equal and the set never drops one as a duplicate. Hash codes are not used.
+        sealed class TimedItemComparer : IComparer<TimedItem>
+        {
+            public static readonly TimedItemComparer Instance = new();
+
+            public int Compare(TimedItem x, TimedItem y)
+            {
+                if (ReferenceEquals(x, y)) return 0;
+                int c = x.Due.CompareTo(y.Due);
+                return c != 0 ? c : x.Sequence.CompareTo(y.Sequence);
+            }
+        }
 
         /// <summary>
         /// Starts a new thread named <paramref name="name"/> with a running loop and a scheduler on it.
@@ -83,19 +113,114 @@ namespace Fluorine
         {
             if (action == null)
                 return;
+            long now = Now;
             lock (this)
             {
                 if (IsFinishing)
                     return;
-                _queue.Enqueue(action);
+                AddAction(action, now);
                 Monitor.Pulse(this);
             }
         }
-        
-        internal override void ModifyQueuePos(Reaction reaction, Timing newTiming )
+
+        /// <inheritdoc/>
+        public override void Queue(TimeSpan delay, Action action)
         {
-            base.ModifyQueuePos(reaction, newTiming);
-         
+            if (action == null)
+                return;
+            long due = Later(delay);
+            lock (this)
+            {
+                if (IsFinishing)
+                    return;
+                AddAction(action, due);
+                Monitor.Pulse(this);
+            }
+        }
+
+        void AddAction(Action action, long due)
+        {
+            _items.Add(new TimedItem { Action = action, Due = due, Sequence = ++_nextSequence });
+        }
+
+        internal override void ModifyQueuePos(Reaction reaction, Func<Timing, Timing> change)
+        {
+            lock (this)
+            {
+                if (IsFinishing)
+                    return;
+
+                Timing oldTiming = reaction._timing;
+                Timing newTiming = change(oldTiming);
+                reaction._timing = newTiming;
+
+                if (_queued.TryGetValue(reaction, out var item))
+                {
+                    // Queued and waiting: take it out and put it back at its new place. It keeps its
+                    // sequence number, so its place among items with the same due time stays the same.
+                    _items.Remove(item);
+                    if (newTiming.Queued)
+                    {
+                        item.Due = newTiming.EffectiveStart;
+                        _items.Add(item);
+                    }
+                    else
+                    {
+                        _queued.Remove(reaction);
+                    }
+                }
+                else if (_starting.ContainsKey(reaction))
+                {
+                    // Taken from the queue, run not started: TryStartRun looks at the new timing.
+                }
+                else if (!oldTiming.Queued && newTiming.Queued)
+                {
+                    item = new TimedItem
+                    {
+                        Reaction = reaction,
+                        Due = newTiming.EffectiveStart,
+                        Sequence = ++_nextSequence
+                    };
+                    _items.Add(item);
+                    _queued.Add(reaction, item);
+                }
+
+                // The loop may be waiting for a later item, or for an empty queue.
+                Monitor.Pulse(this);
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override bool TryStartRun(Reaction reaction, long now)
+        {
+            lock (this)
+            {
+                _starting.TryGetValue(reaction, out var item);
+                _starting.Remove(reaction);
+                Timing timing = reaction._timing;
+                if (!timing.Queued)
+                    return false; // run inline by Execute, or otherwise taken away
+
+                if (timing.EffectiveStart > now)
+                {
+                    // Suspended, or moved to a later start, after it was taken from the queue: wait again,
+                    // with its original sequence number.
+                    item ??= new TimedItem { Reaction = reaction, Sequence = ++_nextSequence };
+                    item.Due = timing.EffectiveStart;
+                    _items.Add(item);
+                    _queued[reaction] = item;
+                    return false;
+                }
+
+                // Reset at the start of the outermost run (semantics.md 16.9).
+                reaction._timing = Timing.Unscheduled;
+                if (_queued.TryGetValue(reaction, out var queued))
+                {
+                    _queued.Remove(reaction);
+                    _items.Remove(queued);
+                }
+                return true;
+            }
         }
 
         /// <summary>
@@ -132,17 +257,49 @@ namespace Fluorine
         [MethodImpl(MethodImplOptions.NoInlining)]
         bool RunNext()
         {
-            Action work;
+            Reaction reaction = null;
+            Action action = null;
             lock (this)
             {
-                while (_queue.Count == 0 && !IsFinishing)
-                    Monitor.Wait(this);
-                if (_queue.Count == 0 || IsFinishing)
+                while (!IsFinishing)
+                {
+                    if (_items.Count == 0)
+                    {
+                        Monitor.Wait(this);
+                        continue;
+                    }
+
+                    TimedItem item = _items.Min;
+                    long wait = item.Due - Now;
+                    if (wait > 0)
+                    {
+                        // Not due yet. A pulse (a new or moved item, or shutdown) wakes the wait early.
+                        Monitor.Wait(this, (int)Math.Min(wait, int.MaxValue));
+                        continue;
+                    }
+
+                    _items.Remove(item);
+                    if (item.Reaction != null)
+                    {
+                        _queued.Remove(item.Reaction);
+                        _starting[item.Reaction] = item;
+                        reaction = item.Reaction;
+                    }
+                    else
+                    {
+                        action = item.Action;
+                    }
+                    break;
+                }
+
+                if (IsFinishing)
                     return false;
-                work = _queue.Dequeue();
             }
 
-            Reactive.SafeInvoke(work);
+            if (reaction != null)
+                Run(reaction);
+            else
+                Reactive.SafeInvoke(action);
             return true;
         }
     }
