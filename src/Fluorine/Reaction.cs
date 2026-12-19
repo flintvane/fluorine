@@ -88,6 +88,10 @@ namespace Fluorine
         /// and does not reach the caller. It takes the place of a waiting run of the same reaction. When the
         /// reaction is already running further out, the nested run is merged into its outermost run.
         /// See semantics-cs.md 3.19–3.22.</para>
+        /// <para>It overrides any timing of the reaction: the reaction runs at once, even when it is suspended
+        /// or waiting for a future start time. The suspension and the start time it had before are cleared; a
+        /// suspension or a future start time that the run itself sets stays for its next run. A run that was
+        /// waiting is gone.</para>
         /// </remarks>
         /// <exception cref="ReactiveException">Called off the logical thread of the reaction's scheduler, or
         /// while a reaction is recording, before the shutdown of the scheduler began.</exception>
@@ -203,7 +207,14 @@ namespace Fluorine
         /// <remarks>
         /// It returns immediately and never runs the reaction inline. It raises no exception of its own, can be
         /// called from any thread, and does nothing on a disposed reaction. See semantics-cs.md 2.15.
+        /// <para><paramref name="ts"/> triggers the reaction for a future time: it is queued at once, with a start
+        /// time <paramref name="ts"/> from now, and does not run before then. If it is triggered again before
+        /// that time, by a register, by <c>Trigger()</c> or by another delayed trigger, its start time
+        /// becomes the earliest of now and the delays given, and it runs once. Several delayed triggers lead to
+        /// one run, at the earliest of their times. A suspension still holds the reaction back. Only
+        /// <see cref="ThreadScheduler"/> honours a delay for now; other schedulers queue the run to start now.</para>
         /// </remarks>
+        /// <param name="ts">How far in the future the run may start, a positive time span. The default is no delay.</param>
         public void Trigger(TimeSpan ts=default)
         {
             _reactor.ModifyQueuePos(this, TimingChange.StartIn(ts));
@@ -217,7 +228,8 @@ namespace Fluorine
         /// A new suspension ends at the later of its own end and the end of the current suspension. When the
         /// suspension ends, a reaction that is queued runs once; one that is not queued does not run.
         /// Suspending does not queue the reaction. It can be called from any thread, also from inside the
-        /// reaction itself, and does nothing on a disposed reaction. See semantics-cs.md 2.28-2.31.
+        /// reaction itself, and does nothing on a disposed reaction. Only <see cref="ThreadScheduler"/>
+        /// honours a suspension for now; other schedulers ignore it. See semantics-cs.md 2.28-2.31.
         /// </remarks>
         /// <param name="duration">How long the suspension lasts, a positive time span.</param>
         public void Suspend(TimeSpan duration)
@@ -233,7 +245,9 @@ namespace Fluorine
         /// <remarks>
         /// The lambda is set to null and one more run is queued. That run reads nothing, so the reaction
         /// detaches from all its registers. It can be called from any thread, and disposing twice is harmless.
-        /// Disposing the reactor disposes all its reactions. See semantics-cs.md 2.12 and 2.17.
+        /// Disposing the reactor disposes all its reactions. Disposing clears a suspension, so the detaching
+        /// run is not held back, and a delayed trigger of a disposed reaction causes no run.
+        /// See semantics-cs.md 2.12 and 2.17.
         /// </remarks>
         public void Dispose()
         {

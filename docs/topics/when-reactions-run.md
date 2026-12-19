@@ -45,7 +45,7 @@ A reaction created on *another* loop may start while your code is still running 
 r.Trigger();   // queue a run of this reaction
 ```
 
-`Reaction.Trigger()` queues a run and returns immediately (cs 2.15). Triggering a register by hand is covered in [Signal registers](signal-registers.md).
+`Reaction.Trigger()` queues a run and returns immediately (cs 2.15). Triggering a register by hand is covered in [Signal registers](signal-registers.md). A reaction can also be triggered for a later time, or held back for a while ([Timed runs](timed-runs.md)).
 
 Triggering and queueing raise no exceptions of their own (§1.8). When a loop no longer accepts work, the run is dropped silently. Exceptions from the platform underneath a scheduler propagate.
 

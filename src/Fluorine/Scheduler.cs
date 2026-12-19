@@ -560,6 +560,10 @@ namespace Fluorine
 
         // A fake clock used during testing
         internal static Func<long> TestNow; 
+        /// <summary>
+        /// The current time in milliseconds, as <c>Environment.TickCount64</c> reports it
+        /// (<c>Environment.TickCount</c> on .NET Framework). Timed runs measure their delays against it.
+        /// </summary>
 #if NET48
         public static long Now => TestNow!=null ?  TestNow() :  Environment.TickCount;
 #else

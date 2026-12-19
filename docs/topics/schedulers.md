@@ -62,6 +62,8 @@ io.Queue(() => File.WriteAllText(path, text.Value));
 
 `Scheduler.Queue(Action)` runs the action on the loop, in order with the reaction runs (cs 3.3). It never runs inline and raises no exception of its own (§1.8). The action is not a reaction, so its reads subscribe nothing; an exception from it is logged. `Reactor.Queue(Action)` does the same through a reactor. Work that is still queued when a shutdown is requested does not run ([Shutting down](shutdown.md)).
 
+`Scheduler.Queue(TimeSpan delay, Action action)` and `Reactor.Queue(TimeSpan delay, Action action)` queue an action that does not run before the delay has passed. This is described in [Timed runs](timed-runs.md).
+
 `Scheduler.Run(Action)` and `Scheduler.Run<T>(Func<T>)` run work on the scheduler and wait for it; they are described in [Synchronous calls](synchronous-calls.md).
 
 ## Schedulers side by side

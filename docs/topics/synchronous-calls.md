@@ -1,6 +1,6 @@
-[← The Reactive attribute and the source generator](reactive-attribute.md) · [Topics](../index.md) · [Reactive sets →](reactive-sets.md)
+[← Timed runs](timed-runs.md) · [Topics](../index.md) · [Reactive sets →](reactive-sets.md)
 
-# 19. Synchronous calls
+# 20. Synchronous calls
 
 Fluorine is happy to do things in its own time: a change queues a run, and the scheduler runs it when its turn comes. If you really insist on doing things synchronously, here you go. 😉
 
@@ -40,10 +40,12 @@ While the inline run goes on, the reaction that was running, and its pause state
 
 **A reaction that runs itself.** When a reaction is executed while it is already running further out, directly or through other reactions executed inline, the nested run is merged into the reaction's outermost run: the reads of every nested run count as reads of the outermost run. When the outermost run has ended, the reaction is subscribed to every register that the outermost run or a nested run read. This applies only to a reaction that runs itself; when a reaction executes a different reaction, each keeps its own reads. The lambda still runs once per call, so its side effects happen each time (§10.10).
 
-**Ordering.** An inline run does not wait for the queue and may run before reactions that are waiting. It takes the place of a waiting run of the same reaction: if a run of the reaction was already waiting, it is skipped when its turn comes. A trigger after the inline run queues one new run, and further triggers before that run starts are coalesced with it. In a nested run in which the reaction runs itself, a trigger of the reaction queues another run after the outermost run (§10.11).
+**Ordering.** An inline run does not wait for the queue and may run before reactions that are waiting. It takes the place of a waiting run of the same reaction: if a run of the reaction was already waiting, it is skipped when its turn comes. `Execute` also overrides any timing of the reaction: it runs at once even when the reaction is suspended or waiting for a future start time ([Timed runs](timed-runs.md)).
+
+A trigger after the inline run queues one new run, and further triggers before that run starts are coalesced with it. In a nested run in which the reaction runs itself, a trigger of the reaction queues another run after the outermost run (§10.11).
 
 ---
 
-*Spec references: §10.5–10.12; cs 2.8, 3.17–3.22. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*Spec references: §10.5–10.12; cs 2.8, 2.34, 3.17–3.22. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
-[← The Reactive attribute and the source generator](reactive-attribute.md) · [Topics](../index.md) · [Reactive sets →](reactive-sets.md)
+[← Timed runs](timed-runs.md) · [Topics](../index.md) · [Reactive sets →](reactive-sets.md)
