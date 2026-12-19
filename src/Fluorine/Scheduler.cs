@@ -554,10 +554,12 @@ namespace Fluorine
 
         #region Timing
 
+        // A fake clock used during testing
+        internal static Func<long> TestNow; 
 #if NET48
-        public static long Now => Environment.TickCount;
+        public static long Now => TestNow!=null ?  TestNow() :  Environment.TickCount;
 #else
-        public static long Now => Environment.TickCount64;
+        public static long Now => TestNow!=null ?  TestNow() : Environment.TickCount64;
 #endif
 
         internal static long Later(TimeSpan ts) => (long)(Now + ts.TotalMilliseconds);
