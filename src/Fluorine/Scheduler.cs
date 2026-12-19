@@ -199,6 +199,10 @@ namespace Fluorine
         {
             lock (this)
             {
+                // Once Dispose() clears _lambda, Disposing stays true forever. Merge changes come from
+                // Trigger and Suspend: ignoring them here guarantees they can neither postpone a pending
+                // detaching run nor re-queue a reaction that has already detached. Non-merge changes
+                // (Immediate from Dispose itself, and Unschedule from Run/Execute) still have to go through.
                 if (reaction.Disposing && change.Merge)
                     return;
                 // The default behavior ignores delays and suspensions: a reaction that becomes queued is
