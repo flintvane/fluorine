@@ -91,7 +91,9 @@ public sealed class WinFormsScheduler : Scheduler
     /// Posts <paramref name="action"/> to the WinForms synchronisation context, without blocking and without running it inline.
     /// </summary>
     /// <remarks>Work that arrives after the shutdown began is dropped. An exception from the action goes to
-    /// <see cref="Reactive.UnhandledException"/>. See semantics-cs.md 6.3.</remarks>
+    /// <see cref="Reactive.UnhandledException"/>. This scheduler does not honour timed scheduling yet:
+    /// <paramref name="ts"/> is ignored and the action is posted to run in its turn. See semantics-cs.md 6.3.</remarks>
+    /// <param name="ts">The delay requested for the action. It is ignored.</param>
     /// <param name="action">The work to run on the UI thread. Null does nothing.</param>
     public override void Queue(TimeSpan ts, Action action)
     {

@@ -15,7 +15,7 @@ namespace Fluorine;
 /// or delay each other, and one scheduler can serve many reactors. Schedulers are meant to live as long as
 /// the application.</para>
 /// <para>To write your own, derive from this class, construct it on the thread it owns, and implement
-/// <see cref="Queue(System.Action)"/>. Take part in shutdown through <see cref="RequestShutdown"/>,
+/// <see cref="Queue(TimeSpan, System.Action)"/>. <see cref="Queue(System.Action)"/> calls it with no delay. Take part in shutdown through <see cref="RequestShutdown"/>,
 /// <see cref="IsFinishing"/> and <see cref="CompleteShutdown"/>. <see cref="ThreadScheduler"/> is a compact example.
 /// See semantics-cs.md 3.1–3.16.</para>
 /// </remarks>
@@ -214,7 +214,7 @@ public abstract class Scheduler
     /// </summary>
     /// <remarks>
     /// The action is queued at once. An action still waiting for its delay when the shutdown begins does not
-    /// run. <see cref="ThreadScheduler"/> and <see cref="PooledScheduler"/> honour the delay; other schedulers run the action as
+    /// run. <see cref="ThreadScheduler"/>, <see cref="PooledScheduler"/> and <c>DispatcherScheduler</c> honour the delay; other schedulers run the action as
     /// if it had no delay. See semantics-cs.md 3.23.
     /// </remarks>
     /// <param name="delay">How long the action waits, a positive time span.</param>
@@ -298,7 +298,7 @@ public abstract class Scheduler
 
     /// <summary>
     /// Places <paramref name="action"/> in the queue of this scheduler, to be executed later on its own thread.
-    /// Implement it in a derived scheduler.
+    /// It calls <see cref="Queue(TimeSpan, Action)"/> with no delay.
     /// </summary>
     /// <remarks>
     /// Never run the action inline, and never block. A reaction queues its runs through

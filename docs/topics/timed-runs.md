@@ -4,7 +4,7 @@
 
 A reaction normally runs in its turn on the scheduler soon after it is triggered. Timed runs add time to that: a reaction can be triggered for a later time, a reaction can be held back for a while, and an action can be queued to run after a delay.
 
-`ThreadScheduler` and `PooledScheduler` honour timed scheduling: they run `Trigger(TimeSpan)`, `Suspend(TimeSpan)` and `Queue(TimeSpan, Action)` at the times given. `PooledScheduler` waits for a delayed item on a `Timer`, so no pool thread is held while the item waits. The scheduler that Blazor WebAssembly registers is a pooled scheduler, so it honours timed scheduling as well. `DispatcherScheduler`, `WinFormsScheduler` and the Blazor circuit scheduler (Interactive Server) run delayed items immediately and ignore suspensions.
+`ThreadScheduler`, `PooledScheduler` and `DispatcherScheduler` honour timed scheduling: they run `Trigger(TimeSpan)`, `Suspend(TimeSpan)` and `Queue(TimeSpan, Action)` at the times given. `PooledScheduler` waits for a delayed item on a `Timer`, so no pool thread is held while the item waits. `DispatcherScheduler` waits on a `DispatcherTimer`, so it holds nothing on the dispatcher while the item waits. The scheduler that Blazor WebAssembly registers is a pooled scheduler, so it honours timed scheduling as well. `WinFormsScheduler` and the Blazor circuit scheduler (Interactive Server) run delayed items immediately and ignore suspensions.
 
 By default a reaction has no delay and no suspension (§16.1). Timing decides only when a reaction may run. It does not change what counts as a trigger: a trigger during a suspension is still a trigger, and a reaction that was triggered runs once it is allowed to (§16.2).
 
@@ -36,17 +36,90 @@ A reaction that is queued while it is suspended, whether by an ordinary trigger 
 
 `Trigger()`, `Trigger(TimeSpan)` and `Suspend(TimeSpan)` can be called from any thread, also from inside the reaction itself. On a disposed reaction they do nothing (cs 2.31).
 
-## Timing set during a run
+## From inside a reaction: `RunAfter` and `RunNotBefore`
 
-When a run of a reaction starts, its start time and its suspension are reset. A nested run in which the reaction runs itself ([Synchronous calls](synchronous-calls.md)) does not reset them; only the outermost run does. The reaction can therefore call `Trigger(TimeSpan)` or `Suspend(TimeSpan)` during its run, for its next run (cs 2.32).
+A reaction often sets its own timing during its run. Two static methods do that for the reaction that is running:
 
 ```csharp
-var refresh = reactor.Add("refresh", () =>
-{
-    Render();
-    Reaction.Current.Suspend(TimeSpan.FromSeconds(1));   // the next run waits at least a second
-});
+Reaction.RunAfter(TimeSpan.FromSeconds(5));      // run this reaction again in five seconds
+Reaction.RunNotBefore(TimeSpan.FromSeconds(5));  // hold this reaction back for five seconds
 ```
+
+`Reaction.RunAfter(TimeSpan ts = default)` calls `Trigger(ts)` on the running reaction, and `Reaction.RunNotBefore(TimeSpan ts)` calls `Suspend(ts)` on it. Outside a running reaction, `Reaction.Current` is null and both calls do nothing.
+
+The two calls pull in opposite directions, so they suit opposite jobs:
+
+| | `RunAfter(ts)`: permissive | `RunNotBefore(ts)`: prohibitive |
+|---|---|---|
+| What it does | Queues the next run, `ts` from now | Holds the reaction back for `ts` |
+| Does it cause a run? | Yes. The reaction runs again even when nothing changes | No. The reaction runs again only when something triggers it |
+| An ordinary trigger before `ts` | Moves the start to now, so the reaction runs at once | Is remembered, and the reaction runs when the hold ends |
+| Several calls | The earliest time wins | The latest end wins |
+| The time is | A latest time: the reaction runs again no later than `ts` after the call | An earliest time: the reaction runs again no sooner than `ts` after the call |
+| Typical use | Refresh regularly, and sooner when something asks | Update at most once per interval |
+
+`RunAfter` is permissive: it proposes a run and lets any other trigger bring that run forward. `RunNotBefore` is prohibitive: it forbids a run until its time has passed, whatever triggers arrive.
+
+The two combine. A reaction that calls both has its next run queued by `RunAfter` and held back by `RunNotBefore`, so it runs at the later of the two times. For example, `RunAfter(1 minute)` together with `RunNotBefore(5 seconds)` refreshes once a minute, and a trigger that arrives in between runs it, but no sooner than five seconds after the last run.
+
+## TimingDemo: the two approaches side by side
+
+`demos/TimingDemo` is a small WPF window with two counters and a **Fetch** button. The window attaches a `DispatcherScheduler`, which honours timed runs. Both counters show the seconds since the window started, and both reactions read `Clicks`, which the button increases. The reactions differ only in the timing call they make.
+
+```csharp
+public partial class TimingData : AutoNotify
+{
+    [Reactive] public partial int Seconds { get; set; }
+    [Reactive] public partial int Seconds2 { get; set; }
+    [Reactive] public partial int Clicks { get; set; }
+
+    [Reactive]
+    public void IncreaseSeconds()
+    {
+        Reaction.RunAfter(TimeSpan.FromSeconds(5));
+        _ = Clicks;
+        Seconds = (int)((Scheduler.Now - startedAt) / 1000);
+    }
+
+    [Reactive]
+    public void IncreaseSeconds2()
+    {
+        Reaction.RunNotBefore(TimeSpan.FromSeconds(5));
+        _ = Clicks;
+        Seconds2 = (int)((Scheduler.Now - startedAt) / 1000);
+    }
+
+    private long startedAt;
+
+    internal TimingData()
+    {
+        startedAt = Scheduler.Now;
+    }
+}
+```
+
+The `[Reactive]` methods are reactions ([The Reactive attribute](reactive-attribute.md)). Each runs once when the model is created, and again when `Clicks` changes.
+
+**The first counter, permissive.** `IncreaseSeconds` calls `RunAfter(5 seconds)` on every run, so each run queues the next one five seconds later. Left alone, the counter updates every five seconds. A click on **Fetch** changes `Clicks`, which triggers the reaction and moves its start to now, so the counter updates at once. That run calls `RunAfter` again, and the five-second rhythm starts over from there. The reaction runs at least every five seconds, and sooner whenever the button asks.
+
+**The second counter, prohibitive.** `IncreaseSeconds2` calls `RunNotBefore(5 seconds)` on every run, which holds the reaction back for five seconds. It queues no next run, so without a click the counter stays as it is. A click while the hold lasts is remembered, and the counter updates when the hold ends. A click after the hold has ended updates the counter at once. The reaction runs at most once every five seconds, however often the button is clicked.
+
+| Time | First counter (`RunAfter`) | Second counter (`RunNotBefore`) |
+|---|---|---|
+| 0 s | Runs at creation, shows 0, next run queued for 5 s | Runs at creation, shows 0, held back until 5 s |
+| 2 s, **Fetch** clicked | Runs at once, shows 2, next run queued for 7 s | The click is remembered; the counter still shows 0 |
+| 5 s | Waiting for 7 s | The hold ends, the remembered click runs it, shows 5, held back until 10 s |
+| 7 s | Runs, shows 7, next run queued for 12 s | Held back until 10 s |
+| 12 s | Runs, shows 12 | Unchanged until the next click |
+
+The times are approximate: a run starts in its turn on the scheduler once its time has come.
+
+The demo shows why the two are separate calls. One line in each reaction decides whether the interval is a longest wait or a shortest gap, and the rest of the reaction stays the same. Because each call only moves one of the two times a reaction carries, its start time or its suspended-until time, a reaction can also use both.
+
+
+## Timing set during a run
+
+When a run of a reaction starts, its start time and its suspension are reset. A nested run in which the reaction runs itself ([Synchronous calls](synchronous-calls.md)) does not reset them; only the outermost run does. The reaction can therefore call `Trigger(TimeSpan)` or `Suspend(TimeSpan)` during its run, for its next run (cs 2.32), or `RunAfter` and `RunNotBefore` as above.
 
 ## Disposal, shutdown and `Execute`
 

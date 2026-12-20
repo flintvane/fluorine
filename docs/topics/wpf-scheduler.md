@@ -23,6 +23,10 @@ public partial class App : Application
 
 `DispatcherScheduler.CreateNew(name, sta)` starts a new dispatcher thread, like `ThreadScheduler.CreateNew` (cs 5.2). The thread is a single-threaded apartment thread only when `sta` asks for it. Windows need one, so a thread that hosts windows is created with `DispatcherScheduler.CreateNew("ui", ApartmentState.STA)`.
 
+## Timed runs
+
+`DispatcherScheduler` honours timed scheduling: a delayed trigger, a suspension and a delayed action take effect at the times given ([Timed runs](timed-runs.md)). A delayed item waits on a `DispatcherTimer`, so nothing on the dispatcher is held while it waits.
+
 ## Shutdown
 
 A `DispatcherScheduler` attached with `AttachToCurrent()` leaves the dispatcher running after its shutdown; the application ends it as usual. One created with `DispatcherScheduler.CreateNew` ends its dispatcher thread (cs 3.7, [Shutting down](shutdown.md)).

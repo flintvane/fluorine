@@ -34,7 +34,7 @@ The documentation is in five sections. Read the Guide in order; each topic build
 16. [Async code inside a reaction](docs/topics/async.md): What part of an `async` lambda belongs to the run, and how to write one safely.
 17. [Rules of thumb](docs/topics/rules-of-thumb.md): One reaction per thread, one entry and one exit, and a short checklist.
 18. [The Reactive attribute and the source generator](docs/topics/reactive-attribute.md): `AddReactiveMethods` turns marked methods into reactions; the generator writes registers for partial properties.
-19. [Timed runs](docs/topics/timed-runs.md): `Reaction.Trigger(TimeSpan)`, `Reaction.Suspend(TimeSpan)` and delayed `Queue`: running later, holding a reaction back, and actions that wait for a delay.
+19. [Timed runs](docs/topics/timed-runs.md): `Reaction.Trigger(TimeSpan)`, `Reaction.Suspend(TimeSpan)`, `Reaction.RunAfter`, `Reaction.RunNotBefore` and delayed `Queue`: running later, holding a reaction back, and actions that wait for a delay. The TimingDemo shows the permissive and the prohibitive approach side by side.
 20. [Synchronous calls](docs/topics/synchronous-calls.md): `Scheduler.Run(Action)`, `Scheduler.Run<T>(Func<T>)` and `Reaction.Execute()` run work now and wait for it, for when you really insist on doing things synchronously.
 
 ## Collections

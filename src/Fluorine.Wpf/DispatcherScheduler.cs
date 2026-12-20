@@ -155,10 +155,15 @@ public sealed class DispatcherScheduler : Scheduler
     }
 
     /// <summary>
-    /// Posts <paramref name="action"/> to the dispatcher at normal priority, without blocking and without running it inline.
+    /// Queues <paramref name="action"/> to run on the dispatcher at normal priority, without blocking and without
+    /// running it inline. The action does not run before <paramref name="ts"/> has passed.
     /// </summary>
-    /// <remarks>Work that arrives after the shutdown began is dropped. An exception from the action goes to
-    /// <see cref="Reactive.UnhandledException"/>. See semantics-cs.md 5.4.</remarks>
+    /// <remarks>The action is queued at once and waits on a <c>DispatcherTimer</c>, so nothing on the dispatcher
+    /// is held while it waits. This scheduler honours timed scheduling: delayed triggers and suspensions of
+    /// reactions take effect at the times given as well. Work that arrives after the shutdown began is dropped,
+    /// and an action still waiting for its delay when the shutdown begins does not run. An exception from the
+    /// action goes to <see cref="Reactive.UnhandledException"/>. See semantics-cs.md 5.4.</remarks>
+    /// <param name="ts">How long the action waits. <see cref="TimeSpan.Zero"/> runs it in its turn.</param>
     /// <param name="action">The work to run on the dispatcher thread. Null does nothing.</param>
     public override void Queue(TimeSpan ts, Action action)
     {

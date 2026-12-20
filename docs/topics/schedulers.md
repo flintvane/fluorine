@@ -83,7 +83,7 @@ ui.Add(() => resultLabel.Text = result.Value);
 `Scheduler` is abstract and can be derived from (cs 3.1). A custom scheduler:
 
 - is constructed on the thread it owns: the protected constructor installs it there, so `Scheduler.Current` and `Scheduler.ForThread` find it;
-- implements `public abstract void Queue(Action action)`, which places the work in the queue of its loop and never runs it inline;
+- implements `public abstract void Queue(TimeSpan delay, Action action)`, which places the work in the queue of its loop and never runs it inline. `Queue(Action)` calls it with no delay;
 - takes part in shutdown by overriding `Shutdown()`: it calls `RequestShutdown()`, which returns true for the first request, wakes its loop, and calls `CompleteShutdown()` on its own thread once the running item has returned. `IsFinishing` is true from the request on, `IsOwnerThread` tells whether the caller is the thread of the scheduler, and the loop takes no queued item once `IsFinishing` is true ([Shutting down](shutdown.md));
 - runs the items from its loop through `RunWhenNotShuttingDown(Action)`, which skips an item after the request and logs the exception of an item that throws.
 
