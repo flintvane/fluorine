@@ -93,8 +93,9 @@ public sealed class WinFormsScheduler : Scheduler
     /// <remarks>Work that arrives after the shutdown began is dropped. An exception from the action goes to
     /// <see cref="Reactive.UnhandledException"/>. See semantics-cs.md 6.3.</remarks>
     /// <param name="action">The work to run on the UI thread. Null does nothing.</param>
-    public override void Queue(Action action)
+    public override void Queue(TimeSpan ts, Action action)
     {
+        // TODO - ts is ignored
         if (action == null) return;
         lock (this)
             if (IsFinishing)

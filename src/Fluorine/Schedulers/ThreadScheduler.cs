@@ -77,31 +77,15 @@ public sealed class ThreadScheduler : Scheduler
         r.Run(a);
         return r;
     }
-
-    /// <inheritdoc/>
-    public override void Queue(Action action)
-    {
-        if (action == null) return;
-        long now = Now;
-        lock (this)
-        {
-            if (IsFinishing)
-                return;
-            _queue.AddAction(action, now);
-            Monitor.Pulse(this);
-        }
-    }
-
+    
     /// <inheritdoc/>
     public override void Queue(TimeSpan delay, Action action)
     {
-        if (action == null)
-            return;
+        if (action == null) return;
         long due = Later(delay);
         lock (this)
         {
-            if (IsFinishing)
-                return;
+            if (IsFinishing) return;
             _queue.AddAction(action, due);
             Monitor.Pulse(this);
         }

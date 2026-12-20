@@ -84,30 +84,7 @@ public class PooledScheduler : Scheduler
         ValidateSchedulerName(name);
         return new PooledScheduler(name);
     }
-
-    /// <summary>
-    /// Adds <paramref name="action"/> to the queue and makes sure a pool task is going to run it. Work that
-    /// arrives after the shutdown began is dropped.
-    /// </summary>
-    /// <param name="action">The work to run on this scheduler. Null does nothing.</param>
-    public override void Queue(Action action)
-    {
-        if (action == null)
-            return;
-        long now = Now;
-        bool startPump;
-        lock (this)
-        {
-            if (IsFinishing)
-                return;
-            _timedQueue.AddAction(action, now);
-            startPump = ScheduleLocked(now);
-        }
-
-        if (startPump)
-            Start();
-    }
-
+    
     /// <inheritdoc/>
     public override void Queue(TimeSpan delay, Action action)
     {
@@ -118,8 +95,7 @@ public class PooledScheduler : Scheduler
         bool startPump;
         lock (this)
         {
-            if (IsFinishing)
-                return;
+            if (IsFinishing) return;
             _timedQueue.AddAction(action, due);
             startPump = ScheduleLocked(now);
         }

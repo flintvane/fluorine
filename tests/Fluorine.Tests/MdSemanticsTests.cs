@@ -231,7 +231,7 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
 
         public Exception Bomb;
             
-        public override void Queue(Action action)
+        public override void Queue(TimeSpan ts, Action action)
         {
             var bomb = Bomb;
             if (bomb != null)

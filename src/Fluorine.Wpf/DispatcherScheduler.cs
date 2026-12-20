@@ -54,10 +54,9 @@ public sealed class DispatcherScheduler : Scheduler
     {
         _dispatcher = dispatcher;
         _ownsDispatcher = ownsDispatcher;
-        timer = new DispatcherTimer();
+        timer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher);
         timer.Tick += WakeUp;
     }
-
 
     /// <summary>
     /// Starts a new thread named <paramref name="name"/> with a WPF dispatcher running on it, and a
@@ -161,22 +160,19 @@ public sealed class DispatcherScheduler : Scheduler
     /// <remarks>Work that arrives after the shutdown began is dropped. An exception from the action goes to
     /// <see cref="Reactive.UnhandledException"/>. See semantics-cs.md 5.4.</remarks>
     /// <param name="action">The work to run on the dispatcher thread. Null does nothing.</param>
-    public override void Queue(Action action)
+    public override void Queue(TimeSpan ts, Action action)
     {
         if (action == null) return;
-        long now = Now;
+        long when = Later(ts);
         lock (this)
         {
-            if (IsFinishing)
-                return;
-            _queue.AddAction(action, now);
-            // What do we wake up here?
-            // If anything should be run now we can leave it in the queue, if not we might need to wake it up later
+            if (IsFinishing) return;
+            _queue.AddAction(action, when);
             QueueQueueRun();
         }
     }
 
-    private bool queueRunQueued = false;
+    private bool queueRunQueued;
 
     private void QueueQueueRun()
     {
@@ -190,6 +186,7 @@ public sealed class DispatcherScheduler : Scheduler
     {
         Reaction reaction;
         Action action;
+        timer.Stop();
         lock (this)
         {
             queueRunQueued = false;
@@ -212,14 +209,12 @@ public sealed class DispatcherScheduler : Scheduler
                 QueueQueueRun();
     }
 
-    private void WakeUp(object sender, EventArgs e)
-    {
-        timer.Stop();
-        QueueRun();
-    }
+    private void WakeUp(object sender, EventArgs e) 
+        => QueueRun();
 
     private void WakeUpIn(ulong wait)
     {
+        if (wait > 60000) wait = 60000;  // Every minute waking up just to check is not too wrong
         timer.Interval = TimeSpan.FromMilliseconds(wait);
         timer.Start();
     }
@@ -255,5 +250,13 @@ public sealed class DispatcherScheduler : Scheduler
             // we can only request the scheduler shutdown on the other one and do nothing else
             _dispatcher.Queue(CompleteShutdown, DispatcherPriority.Send);
         }
+    }
+    
+    /// <inheritdoc/>
+    protected override void CompleteShutdown()
+    {
+        lock (this)
+            _queue.Clear();
+        base.CompleteShutdown();
     }
 }

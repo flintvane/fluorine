@@ -55,8 +55,9 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
         }
     }
 
-    public override void Queue(Action action)
+    public override void Queue(TimeSpan ts, Action action)
     {
+        // TODO - ts is not respected
         if (action == null)
             return;
         lock (_queue)

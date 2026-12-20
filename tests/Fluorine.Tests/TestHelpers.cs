@@ -86,7 +86,7 @@ sealed class ManualScheduler : Scheduler
 {
     readonly Queue<Action> _queue = new();
         
-    public override void Queue(Action action)
+    public override void Queue(TimeSpan ts, Action action)
     {
         lock (this)
         {
@@ -579,7 +579,7 @@ public sealed class ProbeScheduler : Scheduler
         get { return Volatile.Read(ref _scheduleCalls); }
     }
         
-    public override void Queue(Action action)
+    public override void Queue(TimeSpan ts, Action action)
     {
         if (action == null)
             return;

@@ -204,6 +204,7 @@ public abstract class Scheduler
             // The reaction was already popped, but we didn't update the queue position yet.
             ModifyQueuePos(reaction, TimingChange.Unschedule);
         }
+
         reaction.Run();
     }
 
@@ -218,7 +219,7 @@ public abstract class Scheduler
     /// </remarks>
     /// <param name="delay">How long the action waits, a positive time span.</param>
     /// <param name="action">The work to execute on the scheduler's thread.</param>
-    public virtual void Queue(TimeSpan delay, Action action) => Queue(action);
+    public abstract void Queue(TimeSpan delay, Action action);
 
     /// <summary>
     /// Requests the shutdown of this scheduler and returns without waiting for it to finish. Use
@@ -305,7 +306,8 @@ public abstract class Scheduler
     /// do not run queued items once it is true. See semantics-cs.md 3.2–3.4.
     /// </remarks>
     /// <param name="action">The work to execute on the scheduler's thread.</param>
-    public abstract void Queue(Action action);
+    public void Queue(Action action)
+        => Queue(TimeSpan.Zero, action);
 
     bool _completing;
 

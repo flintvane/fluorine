@@ -41,7 +41,7 @@ public sealed class NoScheduler : Scheduler
             CompleteShutdown();
     }
 
-    public override void Queue(Action action)
+    public override void Queue(TimeSpan ts, Action action)
     {
         queue.Enqueue(action);
         if (!running)
