@@ -64,53 +64,110 @@ The two combine. A reaction that calls both has its next run queued by `RunAfter
 
 ## TimingDemo: the two approaches side by side
 
-`demos/TimingDemo` is a small WPF window with two counters and a **Fetch** button. The window attaches a `DispatcherScheduler`, which honours timed runs. Both counters show the seconds since the window started, and both reactions read `Clicks`, which the button increases. The reactions differ only in the timing call they make.
+`demos/TimingDemo` is a small WPF window that puts the two approaches side by side. `App` attaches a `DispatcherScheduler`, which honours timed runs, and the model `TimingData` is created on that thread. The window shows the seconds since it started (a clock that ticks every second), the number of **Fetch** clicks, and two panels. Each panel shows one counter with the seconds since start as of its last run, and how often its reaction has run. Both panel reactions read `Clicks`, which **Fetch** increases. They differ only in the timing call they make.
 
 ```csharp
+using Fluorine;
+
+namespace TimingDemo;
+
+// The model behind the window. It has no reference to WPF; the window
+// binds it as its DataContext.
+//
+// Two reactions show the seconds since the window started, and both read
+// Clicks, which the Fetch button increases. They differ only in the timing
+// call they make:
+//
+//   UpdatePermissive  calls RunAfter(5 s): each run queues the next run
+//                     five seconds later. The counter updates at least once
+//                     every five seconds, and sooner when Fetch is clicked.
+//   UpdateProhibitive calls RunNotBefore(5 s): each run holds the reaction
+//                     back for five seconds and queues nothing. The counter
+//                     updates at most once every five seconds, however
+//                     often Fetch is clicked.
+//
+// UpdateClock calls RunAfter(1 s), so ElapsedSeconds ticks every second
+// and shows the time the two counters are compared against. It does not
+// read Clicks, so the button does not affect it.
+//
+// Each reaction counts its own runs in a plain field and publishes the
+// count in a property. Reading the property instead would subscribe the
+// reaction to its own run count.
 public partial class TimingData : AutoNotify
 {
-    [Reactive] public partial int Seconds { get; set; }
-    [Reactive] public partial int Seconds2 { get; set; }
-    [Reactive] public partial int Clicks { get; set; }
+    [Reactive]
+    public partial int ElapsedSeconds { get; set; }
 
     [Reactive]
-    public void IncreaseSeconds()
+    public partial int PermissiveSeconds { get; set; }
+
+    [Reactive]
+    public partial int PermissiveRuns { get; set; }
+
+    [Reactive]
+    public partial int ProhibitiveSeconds { get; set; }
+
+    [Reactive]
+    public partial int ProhibitiveRuns { get; set; }
+
+    [Reactive]
+    public partial int Clicks { get; set; }
+
+    [Reactive]
+    public void UpdateClock()
+    {
+        Reaction.RunAfter(TimeSpan.FromSeconds(1));
+        ElapsedSeconds = SecondsSinceStart();
+    }
+
+    [Reactive]
+    public void UpdatePermissive()
     {
         Reaction.RunAfter(TimeSpan.FromSeconds(5));
         _ = Clicks;
-        Seconds = (int)((Scheduler.Now - startedAt) / 1000);
+        permissiveRuns++;
+        PermissiveRuns = permissiveRuns;
+        PermissiveSeconds = SecondsSinceStart();
     }
 
     [Reactive]
-    public void IncreaseSeconds2()
+    public void UpdateProhibitive()
     {
         Reaction.RunNotBefore(TimeSpan.FromSeconds(5));
         _ = Clicks;
-        Seconds2 = (int)((Scheduler.Now - startedAt) / 1000);
+        prohibitiveRuns++;
+        ProhibitiveRuns = prohibitiveRuns;
+        ProhibitiveSeconds = SecondsSinceStart();
     }
 
-    private long startedAt;
+    private readonly long startedAt;
+    private int permissiveRuns;
+    private int prohibitiveRuns;
 
     internal TimingData()
     {
         startedAt = Scheduler.Now;
     }
+
+    private int SecondsSinceStart() => (int)((Scheduler.Now - startedAt) / 1000);
 }
 ```
 
-The `[Reactive]` methods are reactions ([The Reactive attribute](reactive-attribute.md)). Each runs once when the model is created, and again when `Clicks` changes.
+The `[Reactive]` methods are reactions ([The Reactive attribute](reactive-attribute.md)). `UpdatePermissive` and `UpdateProhibitive` each run once when the model is created, and again when `Clicks` changes or their timing allows it.
 
-**The first counter, permissive.** `IncreaseSeconds` calls `RunAfter(5 seconds)` on every run, so each run queues the next one five seconds later. Left alone, the counter updates every five seconds. A click on **Fetch** changes `Clicks`, which triggers the reaction and moves its start to now, so the counter updates at once. That run calls `RunAfter` again, and the five-second rhythm starts over from there. The reaction runs at least every five seconds, and sooner whenever the button asks.
+**The clock.** `UpdateClock` calls `RunAfter(1 second)` on every run, so `ElapsedSeconds` ticks every second. It does not read `Clicks`, so **Fetch** does not affect it. The clock is the time the two counters are read against: a counter that shows less than the clock has not run for a while.
 
-**The second counter, prohibitive.** `IncreaseSeconds2` calls `RunNotBefore(5 seconds)` on every run, which holds the reaction back for five seconds. It queues no next run, so without a click the counter stays as it is. A click while the hold lasts is remembered, and the counter updates when the hold ends. A click after the hold has ended updates the counter at once. The reaction runs at most once every five seconds, however often the button is clicked.
+**The left panel, permissive.** `UpdatePermissive` calls `RunAfter(5 seconds)` on every run, so each run queues the next one five seconds later. Left alone, the counter updates every five seconds. A click on **Fetch** changes `Clicks`, which triggers the reaction and moves its start to now, so the counter updates at once. That run calls `RunAfter` again, and the five-second rhythm starts over from there. The reaction runs at least once every five seconds, and sooner whenever the button asks. Its run count keeps growing even when nobody clicks.
 
-| Time | First counter (`RunAfter`) | Second counter (`RunNotBefore`) |
+**The right panel, prohibitive.** `UpdateProhibitive` calls `RunNotBefore(5 seconds)` on every run, which holds the reaction back for five seconds. It queues no next run, so without a click the counter stays as it is, and its run count stays at 1. A click while the hold lasts is remembered, and the counter updates when the hold ends. A click after the hold has ended updates the counter at once. The reaction runs at most once every five seconds, however often the button is clicked.
+
+| Time | Left panel (`RunAfter`) | Right panel (`RunNotBefore`) |
 |---|---|---|
-| 0 s | Runs at creation, shows 0, next run queued for 5 s | Runs at creation, shows 0, held back until 5 s |
-| 2 s, **Fetch** clicked | Runs at once, shows 2, next run queued for 7 s | The click is remembered; the counter still shows 0 |
-| 5 s | Waiting for 7 s | The hold ends, the remembered click runs it, shows 5, held back until 10 s |
-| 7 s | Runs, shows 7, next run queued for 12 s | Held back until 10 s |
-| 12 s | Runs, shows 12 | Unchanged until the next click |
+| 0 s | Runs at creation, shows 0, 1 run, next run queued for 5 s | Runs at creation, shows 0, 1 run, held back until 5 s |
+| 2 s, **Fetch** clicked | Runs at once, shows 2, 2 runs, next run queued for 7 s | The click is remembered; the counter still shows 0, 1 run |
+| 5 s | Waiting for 7 s | The hold ends, the remembered click runs it, shows 5, 2 runs, held back until 10 s |
+| 7 s | Runs, shows 7, 3 runs, next run queued for 12 s | Held back until 10 s |
+| 12 s | Runs, shows 12, 4 runs | Unchanged until the next click, 2 runs |
 
 The times are approximate: a run starts in its turn on the scheduler once its time has come.
 

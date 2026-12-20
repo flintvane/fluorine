@@ -1,28 +1,22 @@
-﻿using System.Text;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
 
 namespace TimingDemo;
 
 public partial class MainWindow : Window
 {
-    TimingData td;
+    // The model is created on the dispatcher thread, where App attached
+    // the DispatcherScheduler, so its reactions run on that scheduler.
+    // Setting DataContext attaches the bindings in the XAML.
+    readonly TimingData _data;
 
     public MainWindow()
     {
         InitializeComponent();
-        DataContext = td = new TimingData();
+        DataContext = _data = new TimingData();
     }
 
-    private void ButtonBase_OnClick(object sender, RoutedEventArgs e)
+    void Fetch_Click(object sender, RoutedEventArgs e)
     {
-        td.Clicks++;
+        _data.Clicks++;
     }
 }
