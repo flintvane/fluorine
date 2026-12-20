@@ -662,8 +662,9 @@ sealed class DispatcherLoop : IDisposable
         {
             Scheduler?.Shutdown();
         }
-        catch (Exception)
+        catch (Exception e)
         {
+            Debug.WriteLine(e.Message);
         }
         try
         {

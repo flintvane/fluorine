@@ -48,14 +48,14 @@ public sealed class DispatcherScheduler : Scheduler
     readonly Dispatcher _dispatcher;
     readonly bool _ownsDispatcher;
     readonly TimedQueue _queue = new();
-    readonly DispatcherTimer timer;
+    readonly DispatcherTimer _timer;
 
     internal DispatcherScheduler(Dispatcher dispatcher, bool ownsDispatcher)
     {
         _dispatcher = dispatcher;
         _ownsDispatcher = ownsDispatcher;
-        timer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher);
-        timer.Tick += WakeUp;
+        _timer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher);
+        _timer.Tick += WakeUp;
     }
 
     /// <summary>
@@ -191,7 +191,7 @@ public sealed class DispatcherScheduler : Scheduler
     {
         Reaction reaction;
         Action action;
-        timer.Stop();
+        _timer.Stop();
         lock (this)
         {
             queueRunQueued = false;
@@ -200,7 +200,8 @@ public sealed class DispatcherScheduler : Scheduler
             if (!_queue.TryDequeueDue(now, out reaction, out action, out var nextDue))
             {
                 ulong wait = ((ulong)nextDue) - (ulong)now;
-                WakeUpIn(wait);
+                if (!_queue.IsEmpty)
+                    WakeUpIn(wait);
                 return;
             }
         }
@@ -220,8 +221,8 @@ public sealed class DispatcherScheduler : Scheduler
     private void WakeUpIn(ulong wait)
     {
         if (wait > 60000) wait = 60000;  // Every minute waking up just to check is not too wrong
-        timer.Interval = TimeSpan.FromMilliseconds(wait);
-        timer.Start();
+        _timer.Interval = TimeSpan.FromMilliseconds(wait);
+        _timer.Start();
     }
 
     internal override void ModifyQueuePos(Reaction reaction, TimingChange change)
@@ -261,7 +262,11 @@ public sealed class DispatcherScheduler : Scheduler
     protected override void CompleteShutdown()
     {
         lock (this)
+        {
             _queue.Clear();
+            queueRunQueued = false;
+        }
+        _timer.Stop();
         base.CompleteShutdown();
     }
 }
