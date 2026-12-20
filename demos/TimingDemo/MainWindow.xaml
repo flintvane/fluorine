@@ -1,0 +1,27 @@
+﻿<Window x:Class="TimingDemo.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:TimingDemo"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type={x:Type local:TimingData}, IsDesignTimeCreatable=False}"
+        Title="MainWindow" Height="450" Width="800">
+    <StackPanel Orientation="Vertical">
+        <TextBlock  TextWrapping="Wrap">
+            The first counter is the result of a reaction that requeues itself every 5 seconds, which also reads
+            a variable reflecting the tickcount. Whenever Fetch is clicked the reaction will run, independend from the scheduled
+            start time
+        </TextBlock>
+        
+        <TextBlock Text="{Binding Seconds}" />
+
+        <TextBlock TextWrapping="Wrap">
+            The second counter is the result of a reaction that only read the clickcount, and then computes the ellapsed
+            time. This reaction however does suspend its execution every time for 5 seconds. It will dose not update by default,
+            update immediately when a button is clicked, unless it is earlier than 5 seconds from the last click.
+        </TextBlock>
+        <TextBlock Text="{Binding Seconds2}" />
+        <Button Click="ButtonBase_OnClick">Fetch</Button>
+    </StackPanel>
+</Window>

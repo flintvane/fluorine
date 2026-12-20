@@ -200,6 +200,9 @@ public sealed class Reaction : IDisposable
         }
     }
 
+    public static void RunAfter(TimeSpan ts = default) => Current?.Trigger(ts);
+    public static void RunNotBefore(TimeSpan ts) => Current?.Suspend(ts);
+
     /// <summary>
     /// Queues a run of this reaction on its scheduler, as a register write would. Use it when the reaction
     /// depends on something outside Fluorine.

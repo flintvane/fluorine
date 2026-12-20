@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace Fluorine;
@@ -46,12 +47,17 @@ public sealed class DispatcherScheduler : Scheduler
 {
     readonly Dispatcher _dispatcher;
     readonly bool _ownsDispatcher;
+    readonly TimedQueue _queue = new();
+    readonly DispatcherTimer timer;
 
     internal DispatcherScheduler(Dispatcher dispatcher, bool ownsDispatcher)
     {
         _dispatcher = dispatcher;
         _ownsDispatcher = ownsDispatcher;
+        timer = new DispatcherTimer();
+        timer.Tick += WakeUp;
     }
+
 
     /// <summary>
     /// Starts a new thread named <paramref name="name"/> with a WPF dispatcher running on it, and a
@@ -77,7 +83,7 @@ public sealed class DispatcherScheduler : Scheduler
     /// scheduler.Shutdown();   // ends the dispatcher thread that CreateNew started
     /// </code>
     /// </example>
-    public static DispatcherScheduler CreateNew(string name, ApartmentState? sta=null)
+    public static DispatcherScheduler CreateNew(string name, ApartmentState? sta = null)
     {
         ValidateSchedulerName(name);
         var ready = new ManualResetEventSlim(false);
@@ -158,12 +164,76 @@ public sealed class DispatcherScheduler : Scheduler
     public override void Queue(Action action)
     {
         if (action == null) return;
-        if (IsFinishing)
-            return;
-        _dispatcher.BeginInvoke(DispatcherPriority.Normal, 
-            () => RunWhenNotShuttingDown(action));
+        long now = Now;
+        lock (this)
+        {
+            if (IsFinishing)
+                return;
+            _queue.AddAction(action, now);
+            // What do we wake up here?
+            // If anything should be run now we can leave it in the queue, if not we might need to wake it up later
+            QueueQueueRun();
+        }
     }
-        
+
+    private bool queueRunQueued = false;
+
+    private void QueueQueueRun()
+    {
+        if (queueRunQueued) return;
+        queueRunQueued = true;
+        _dispatcher.Queue(QueueRun);
+    }
+
+
+    private void QueueRun()
+    {
+        Reaction reaction;
+        Action action;
+        lock (this)
+        {
+            queueRunQueued = false;
+            if (IsFinishing) return;
+            var now = Now;
+            if (!_queue.TryDequeueDue(now, out reaction, out action, out var nextDue))
+            {
+                ulong wait = ((ulong)nextDue) - (ulong)now;
+                WakeUpIn(wait);
+                return;
+            }
+        }
+
+        if (reaction != null)
+            Run(reaction);
+        else
+            Reactive.SafeInvoke(action);
+        lock (this)
+            if (!_queue.IsEmpty)
+                QueueQueueRun();
+    }
+
+    private void WakeUp(object sender, EventArgs e)
+    {
+        timer.Stop();
+        QueueRun();
+    }
+
+    private void WakeUpIn(ulong wait)
+    {
+        timer.Interval = TimeSpan.FromMilliseconds(wait);
+        timer.Start();
+    }
+
+    internal override void ModifyQueuePos(Reaction reaction, TimingChange change)
+    {
+        lock (this)
+        {
+            if (IsFinishing) return;
+            if (!_queue.ModifyQueuePos(reaction, change)) return;
+            QueueQueueRun();
+        }
+    }
+
     /// <summary>
     /// Requests the shutdown of this scheduler and returns without waiting. The cleanup runs on the
     /// dispatcher thread once the item that is running has returned. A scheduler made by <c>CreateNew</c> then
@@ -179,7 +249,7 @@ public sealed class DispatcherScheduler : Scheduler
             // Invoke shutdown on the own thread will hang as the thread cannot finish
             _dispatcher.BeginInvokeShutdown(DispatcherPriority.Normal);
         }
-        else 
+        else
         {
             // If the dispatcher is on another thread and we don't own the dispatcher then 
             // we can only request the scheduler shutdown on the other one and do nothing else

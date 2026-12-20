@@ -81,8 +81,7 @@ public sealed class ThreadScheduler : Scheduler
     /// <inheritdoc/>
     public override void Queue(Action action)
     {
-        if (action == null)
-            return;
+        if (action == null) return;
         long now = Now;
         lock (this)
         {
