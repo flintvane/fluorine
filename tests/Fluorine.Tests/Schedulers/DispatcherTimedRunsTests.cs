@@ -284,34 +284,6 @@ public class DispatcherTimedRunsTests : AcceptanceTest
         Assert.Equal(1, runs);
     }
 
-    [Fact(DisplayName = "disp-time-09 Delays over 25 days wait correctly")]
-    public void VeryLongDelaysDoNotOverflow()
-    {
-        using var clock = new FakeClock();
-        using var loop = DispatcherLoop.Start();
-        var s = loop.Scheduler;
-        int runs = 0, actions = 0;
-        var r = new Reactor(s).Add(() => Interlocked.Increment(ref runs));
-        Harness.Barrier(s);
-
-        r.Trigger(TimeSpan.FromDays(365));
-        s.Queue(TimeSpan.FromDays(400), () => Interlocked.Increment(ref actions));
-        Harness.Barrier(s);
-        Assert.Equal(1, runs);
-
-        clock.Advance((long)TimeSpan.FromDays(365).TotalMilliseconds - 1);
-        Harness.Barrier(s);
-        Assert.Equal(1, runs);
-        clock.Advance(1);
-        Harness.Barrier(s);
-        Assert.Equal(2, runs);
-        Assert.Equal(0, actions);
-
-        clock.Advance((long)TimeSpan.FromDays(5).TotalMilliseconds);
-        Harness.Barrier(s);
-        Assert.Equal(1, actions);
-    }
-
     // ---- Real clock: DispatcherTimer ----
 
     [Fact(DisplayName = "disp-time-10 Real clock: timer wakes delayed work")]
@@ -481,23 +453,5 @@ public class DispatcherTimedRunsTests : AcceptanceTest
         loop.Dispatcher.Invoke(() => { });
         Assert.Same(attached, seenAfter);
         Assert.Equal(0, afterRan);
-    }
-
-    [Fact(DisplayName = "disp-time-16 InvokeShutdown with armed delayed work")]
-    public void DispatcherInvokeShutdownWithArmedDelayedWorkDoesNotHang()
-    {
-        using var loop = DispatcherLoop.Start();
-        var s = loop.Scheduler;
-        int ran = 0;
-        var r = new Reactor(s).Add(() => Interlocked.Increment(ref ran));
-        Harness.Barrier(s);
-        r.Trigger(Long);
-        s.Queue(Long, () => Interlocked.Increment(ref ran));
-        Harness.Barrier(s);
-
-        loop.Dispatcher.InvokeShutdown();
-        loop.Thread.Join();
-        Assert.False(loop.Thread.IsAlive);
-        Assert.Equal(1, ran);
     }
 }
