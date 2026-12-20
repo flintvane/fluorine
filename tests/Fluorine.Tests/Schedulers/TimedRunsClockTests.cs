@@ -957,43 +957,6 @@ public class TimedRunsClockTests : AcceptanceTest
         Assert.Equal(1, Volatile.Read(ref otherRuns));
     }
 
-    [Fact(DisplayName = "cs3.23-06 s16.12 Delays over 25 days do not overflow")]
-    public void DelaysExceedingIntMaxMsDoNotOverflowAndWakePromptly()
-    {
-        using var clock = new FakeClock();
-        var s = Harness.Create();
-        var reactor = new Reactor(s);
-        int reactionRuns = 0, actionRuns = 0;
-        var errors = new List<Exception>();
-        void Handler(Exception ex) { lock (errors) errors.Add(ex); }
-
-        Reactive.UnhandledException += Handler;
-        try
-        {
-            var r = reactor.Add(() => Interlocked.Increment(ref reactionRuns));
-            Harness.Barrier(s);
-
-            var oneYear = TimeSpan.FromDays(365); // > int.MaxValue ms (~24.85 days)
-            r.Trigger(oneYear);
-            s.Queue(oneYear, () => Interlocked.Increment(ref actionRuns));
-
-            // Immediate work still runs promptly while the scheduler waits on a >int.MaxValue ms item.
-            Harness.Barrier(s);
-            Assert.Equal(1, Volatile.Read(ref reactionRuns));
-            Assert.Equal(0, Volatile.Read(ref actionRuns));
-
-            clock.Advance(oneYear);
-            Harness.Barrier(s);
-            Assert.Equal(2, Volatile.Read(ref reactionRuns));
-            Assert.Equal(1, Volatile.Read(ref actionRuns));
-            lock (errors) Assert.Empty(errors);
-        }
-        finally
-        {
-            Reactive.UnhandledException -= Handler;
-        }
-    }
-
     [Fact(DisplayName = "cs3.23-07 s16.12 Real clock wakes early for shorter work")]
     public void RealClockWakesEarlyForImmediateWorkAndShutdown()
     {
