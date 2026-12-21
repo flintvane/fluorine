@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Windows.Forms;
+using WinFormsTimer = System.Windows.Forms.Timer;
 
 namespace Fluorine;
 
@@ -15,7 +16,8 @@ namespace Fluorine;
 /// and it stays the same object for as long as the thread lives. <see cref="Reactor()"/> and
 /// <c>FormsReactor</c> pick it up through <see cref="Scheduler.Current"/> when created on that thread.</para>
 /// <para><see cref="Scheduler.Queue(Action)"/> posts the work to the WinForms synchronisation context and
-/// returns at once; it never blocks. Work that throws is logged through
+/// returns at once; it never blocks. Delayed work waits on a WinForms timer, which does not hold the
+/// message loop. Work that throws is logged through
 /// <see cref="Reactive.UnhandledException"/> and the loop keeps going.</para>
 /// <para>After the shutdown has finished, a scheduler made by <see cref="CreateNew(string)"/> ends the message loop it
 /// created, and one attached with <see cref="AttachToCurrent"/> leaves the application's loop running.
@@ -39,15 +41,32 @@ namespace Fluorine;
 public sealed class WinFormsScheduler : Scheduler
 {
     private SynchronizationContext syncContext;
+    readonly TimedQueue _queue = new();
+    readonly WinFormsTimer _timer;
+    bool _timerDisposed;
 
     WinFormsScheduler(SynchronizationContext syncContext)
-        => this.syncContext = syncContext;
+    {
+        this.syncContext = syncContext;
+        _timer = CreateTimer();
+    }
 
     // Private method to set up a WinForms synchronisation context
     private ApplicationContext appContext;
 
     private WinFormsScheduler()
-        => appContext = new ApplicationContext();
+    {
+        appContext = new ApplicationContext();
+        _timer = CreateTimer();
+    }
+
+    // A WinForms timer belongs to the thread that creates it, so it is made here, on the UI thread.
+    private WinFormsTimer CreateTimer()
+    {
+        var timer = new WinFormsTimer();
+        timer.Tick += WakeUp;
+        return timer;
+    }
 
     /// <summary>
     /// Attaches a scheduler to the WinForms synchronisation context of the calling thread. Call it on the UI thread
@@ -88,21 +107,96 @@ public sealed class WinFormsScheduler : Scheduler
     }
 
     /// <summary>
-    /// Posts <paramref name="action"/> to the WinForms synchronisation context, without blocking and without running it inline.
+    /// Queues <paramref name="action"/> to run on the WinForms UI thread, without blocking and without running it inline.
+    /// The action does not run before <paramref name="ts"/> has passed.
     /// </summary>
-    /// <remarks>Work that arrives after the shutdown began is dropped. An exception from the action goes to
-    /// <see cref="Reactive.UnhandledException"/>. This scheduler does not honour timed scheduling yet:
-    /// <paramref name="ts"/> is ignored and the action is posted to run in its turn. See semantics-cs.md 6.3.</remarks>
-    /// <param name="ts">The delay requested for the action. It is ignored.</param>
+    /// <remarks>The action is queued at once and waits on a <c>System.Windows.Forms.Timer</c>, so the message loop
+    /// is not held while it waits. This scheduler honours timed scheduling: delayed triggers and suspensions of
+    /// reactions take effect at the times given as well. Work that arrives after the shutdown began is dropped,
+    /// and an action still waiting for its delay when the shutdown begins does not run. An exception from the
+    /// action goes to <see cref="Reactive.UnhandledException"/>. See semantics-cs.md 6.3.</remarks>
+    /// <param name="ts">How long the action waits. <see cref="TimeSpan.Zero"/> runs it in its turn.</param>
     /// <param name="action">The work to run on the UI thread. Null does nothing.</param>
     public override void Queue(TimeSpan ts, Action action)
     {
-        // TODO - ts is ignored
         if (action == null) return;
+        long when = Later(ts);
+        bool post;
         lock (this)
-            if (IsFinishing)
+        {
+            if (IsFinishing) return;
+            _queue.AddAction(action, when);
+            post = MarkQueueRun();
+        }
+        if (post)
+            syncContext.Post(_ => QueueRun(), null);
+    }
+
+    private bool queueRunQueued;
+
+    // Under lock (this): returns true when the caller has to post QueueRun.
+    private bool MarkQueueRun()
+    {
+        if (queueRunQueued) return false;
+        queueRunQueued = true;
+        return true;
+    }
+
+    // Runs on the UI thread, one item per posted message.
+    private void QueueRun()
+    {
+        Reaction reaction;
+        Action action;
+        if (IsFinished) return;   // a message posted before the shutdown finished; the timer is disposed
+        _timer.Stop();
+        lock (this)
+        {
+            queueRunQueued = false;
+            if (IsFinishing) return;
+            var now = Now;
+            if (!_queue.TryDequeueDue(now, out reaction, out action, out var nextDue))
+            {
+                ulong wait = ((ulong)nextDue) - (ulong)now;
+                if (!_queue.IsEmpty)
+                    WakeUpIn(wait);
                 return;
-        syncContext.Post(_ => RunWhenNotShuttingDown(action), null);
+            }
+        }
+
+        if (reaction != null)
+            Run(reaction);
+        else
+            RunWhenNotShuttingDown(action);
+
+        bool post;
+        lock (this)
+            post = !IsFinishing && !_queue.IsEmpty && MarkQueueRun();
+        if (post)
+            syncContext.Post(_ => QueueRun(), null);
+    }
+
+    private void WakeUp(object sender, EventArgs e)
+        => QueueRun();
+
+    private void WakeUpIn(ulong wait)
+    {
+        if (wait > 60000) wait = 60000;  // Every minute waking up just to check is not too wrong
+        if (wait < 1) wait = 1;          // A WinForms timer refuses an interval below 1 ms
+        _timer.Interval = (int)wait;
+        _timer.Start();
+    }
+
+    internal override void ModifyQueuePos(Reaction reaction, TimingChange change)
+    {
+        bool post;
+        lock (this)
+        {
+            if (IsFinishing) return;
+            if (!_queue.ModifyQueuePos(reaction, change)) return;
+            post = MarkQueueRun();
+        }
+        if (post)
+            syncContext.Post(_ => QueueRun(), null);
     }
         
     /// <summary>
@@ -123,6 +217,18 @@ public sealed class WinFormsScheduler : Scheduler
     /// </summary>
     protected override void CompleteShutdown()
     {
+        lock (this)
+        {
+            _queue.Clear();
+            queueRunQueued = false;
+        }
+        if (!_timerDisposed)
+        {
+            _timerDisposed = true;
+            _timer.Stop();
+            _timer.Tick -= WakeUp;
+            _timer.Dispose();
+        }
         if (IsCurrentScheduler)
             appContext?.ExitThread();
         base.CompleteShutdown();

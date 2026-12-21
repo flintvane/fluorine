@@ -17,6 +17,10 @@ The calling thread must have the WinForms `SynchronizationContext`; otherwise th
 
 `WinFormsScheduler.CreateNew(name)` behaves as `ThreadScheduler.CreateNew` (cs 4.2, 6.1), with a WinForms message loop in place of the event loop, on a single-threaded apartment thread. Create the form there with `scheduler.Run(() => ...)`.
 
+## Timed runs
+
+`WinFormsScheduler` honours timed scheduling: a delayed trigger, a suspension and a delayed action take effect at the times given ([Timed runs](timed-runs.md)). A delayed item waits on a `System.Windows.Forms.Timer` on the UI thread, so nothing on the message loop is held while it waits.
+
 ## Shutdown
 
 When shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7, [Shutting down](shutdown.md)).
