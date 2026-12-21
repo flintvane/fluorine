@@ -8,10 +8,8 @@ namespace TimingDemo;
 // approach (RunAfter) and the prohibitive approach (RunNotBefore); the
 // third shows the conditional timer, steered by the Run timer check box.
 //
-// The form does not attach or bind in its constructor. The WinForms
-// synchronisation context is installed when the message loop starts, so
-// OnLoad attaches the WinFormsScheduler, creates the model on it and binds
-// the labels. Each label is bound by a reaction of the FormsReactor, which
+// The constructor attaches WinFormsScheduler and creates the FormsReactor.
+// OnLoad creates the model on that scheduler and binds the labels. Each label is bound by a reaction of the FormsReactor, which
 // reads one property of the model and writes the label's text with
 // BindText.
 //
@@ -47,7 +45,6 @@ public sealed class TimingForm : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        WinFormsScheduler.AttachToCurrent();
         _data = new TimingData();
 
         _forms.BindText(_elapsed, () => "Seconds since start: " + _data.ElapsedSeconds);
