@@ -1,5 +1,3 @@
-using System.Drawing;
-using System.Windows.Forms;
 using Fluorine;
 
 namespace TimingDemo;
@@ -17,11 +15,11 @@ namespace TimingDemo;
 // reads one property of the model and writes the label's text with
 // BindText.
 //
-// Fetch increases Clicks, and both panel reactions read Clicks. The check
-// box writes Run, which the conditional timer reads.
+// Fetch increases Clicks, and both panel reactions read Clicks. The checkbox
+// writes Run, which the conditional timer reads.
 public sealed class TimingForm : Form
 {
-    readonly FormsReactor _forms = new();
+    readonly FormsReactor _forms;
     readonly Label _elapsed = new();
     readonly Label _clicks = new();
     readonly Label _permissiveSeconds = new();
@@ -36,6 +34,8 @@ public sealed class TimingForm : Form
 
     public TimingForm()
     {
+        WinFormsScheduler.AttachToCurrent();
+        _forms = new();
         Text = "Timed runs — WinForms";
         Font = new Font("Segoe UI", 10);
         ClientSize = new Size(1000, 480);
@@ -58,7 +58,7 @@ public sealed class TimingForm : Form
         _forms.BindText(_prohibitiveRuns, () => "Runs: " + _data.ProhibitiveRuns);
         _forms.BindText(_timerRuns, () => "Runs: " + _data.TimerRuns);
 
-        // The check box follows Run as well, so a change of Run from
+        // The checkbox follows Run as well, so a change of Run from
         // elsewhere shows up in it.
         _forms.Add(() =>
         {
