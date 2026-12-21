@@ -26,23 +26,17 @@ namespace TimingDemo;
 // reaction to its own run count.
 public partial class TimingData : AutoNotify
 {
-    [Reactive]
-    public partial int ElapsedSeconds { get; set; }
+    [Reactive] public partial int ElapsedSeconds { get; set; }
 
-    [Reactive]
-    public partial int PermissiveSeconds { get; set; }
+    [Reactive] public partial int PermissiveSeconds { get; set; }
 
-    [Reactive]
-    public partial int PermissiveRuns { get; set; }
+    [Reactive] public partial int PermissiveRuns { get; set; }
 
-    [Reactive]
-    public partial int ProhibitiveSeconds { get; set; }
+    [Reactive] public partial int ProhibitiveSeconds { get; set; }
 
-    [Reactive]
-    public partial int ProhibitiveRuns { get; set; }
+    [Reactive] public partial int ProhibitiveRuns { get; set; }
 
-    [Reactive]
-    public partial int Clicks { get; set; }
+    [Reactive] public partial int Clicks { get; set; }
 
     [Reactive]
     public void UpdateClock()
@@ -56,8 +50,8 @@ public partial class TimingData : AutoNotify
     {
         Reaction.RunAfter(TimeSpan.FromSeconds(5));
         _ = Clicks;
-        permissiveRuns++;
-        PermissiveRuns = permissiveRuns;
+        using (Reaction.Pause())
+            ++PermissiveRuns;
         PermissiveSeconds = SecondsSinceStart();
     }
 
@@ -66,19 +60,24 @@ public partial class TimingData : AutoNotify
     {
         Reaction.RunNotBefore(TimeSpan.FromSeconds(5));
         _ = Clicks;
-        prohibitiveRuns++;
-        ProhibitiveRuns = prohibitiveRuns;
+        using (Reaction.Pause())
+            ++ProhibitiveRuns;
         ProhibitiveSeconds = SecondsSinceStart();
     }
 
-    private readonly long startedAt;
-    private int permissiveRuns;
-    private int prohibitiveRuns;
-
-    internal TimingData()
+    [Reactive] public partial bool Run { get; set; }
+    [Reactive] public partial int TimerRuns { get; set; }
+    [Reactive] public void SimpleTimer()
     {
-        startedAt = Scheduler.Now;
+        using (Reaction.Pause())
+            TimerRuns++;
+        if (Run)
+            Reaction.RunAfter(TimeSpan.FromSeconds(0.25));
     }
+
+
+
+    private readonly long startedAt = Scheduler.Now;
 
     private int SecondsSinceStart() => (int)((Scheduler.Now - startedAt) / 1000);
 }

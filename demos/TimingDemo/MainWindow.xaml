@@ -36,6 +36,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column="0" Margin="0,0,6,0" Padding="12" BorderBrush="LightGray" BorderThickness="1">
@@ -67,6 +68,23 @@
                     <TextBlock Margin="0,8,0,0">
                         <Run Text="Runs:"/><Run Text="{Binding ProhibitiveRuns, Mode=OneWay}" FontWeight="SemiBold"/>
                     </TextBlock>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Margin="6,0,0,0" Padding="12" BorderBrush="LightGray" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock FontWeight="SemiBold" FontSize="16" Text="Conditional timer"/>
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,12" Foreground="DimGray"
+                               Text="The timer is steered by a single boolean. When set the reaction requeues. This stops and starts a timer automatically."/>
+     
+                    <CheckBox IsChecked="{Binding Run, Mode=TwoWay}" 
+                              Margin="0,8,0,0">
+                        <Run Text="Run timer"/>
+                    </CheckBox>
+                    
+                    <TextBlock Margin="0,8,0,0">
+                        <Run Text="Runs:"/><Run Text="{Binding TimerRuns, Mode=OneWay}" FontWeight="SemiBold"/>
+                    </TextBlock>
+
                 </StackPanel>
             </Border>
         </Grid>
