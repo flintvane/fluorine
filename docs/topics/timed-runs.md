@@ -64,7 +64,7 @@ The two combine. A reaction that calls both has its next run queued by `RunAfter
 
 ## TimingDemo: the two approaches side by side
 
-`demos/TimingDemo` is a small WPF window that puts the two approaches side by side. `App` attaches a `DispatcherScheduler`, which honours timed runs, and the model `TimingData` is created on that thread. The window shows the seconds since it started (a clock that ticks every second), the number of **Fetch** clicks, and two panels. Each panel shows one counter with the seconds since start as of its last run, and how often its reaction has run. Both panel reactions read `Clicks`, which **Fetch** increases. They differ only in the timing call they make.
+`demos/TimingDemo` is a small WPF window that puts the two approaches side by side, and `demos/TimingDemo.WinForms` is the same demo as a WinForms form. The WPF `App` attaches a `DispatcherScheduler`, and the WinForms form attaches a `WinFormsScheduler` in `OnLoad`; both honour timed runs, and the model `TimingData` is created on that thread. Both projects compile the same `TimingData.cs`. The window shows the seconds since it started (a clock that ticks every second), the number of **Fetch** clicks, and three panels. The first two panels each show one counter with the seconds since start as of its last run, and how often its reaction has run. Both panel reactions read `Clicks`, which **Fetch** increases. They differ only in the timing call they make. The third panel is a [conditional timer](#a-conditional-timer).
 
 ```csharp
 using Fluorine;
@@ -95,23 +95,17 @@ namespace TimingDemo;
 // reaction to its own run count.
 public partial class TimingData : AutoNotify
 {
-    [Reactive]
-    public partial int ElapsedSeconds { get; set; }
+    [Reactive] public partial int ElapsedSeconds { get; set; }
 
-    [Reactive]
-    public partial int PermissiveSeconds { get; set; }
+    [Reactive] public partial int PermissiveSeconds { get; set; }
 
-    [Reactive]
-    public partial int PermissiveRuns { get; set; }
+    [Reactive] public partial int PermissiveRuns { get; set; }
 
-    [Reactive]
-    public partial int ProhibitiveSeconds { get; set; }
+    [Reactive] public partial int ProhibitiveSeconds { get; set; }
 
-    [Reactive]
-    public partial int ProhibitiveRuns { get; set; }
+    [Reactive] public partial int ProhibitiveRuns { get; set; }
 
-    [Reactive]
-    public partial int Clicks { get; set; }
+    [Reactive] public partial int Clicks { get; set; }
 
     [Reactive]
     public void UpdateClock()
@@ -125,8 +119,8 @@ public partial class TimingData : AutoNotify
     {
         Reaction.RunAfter(TimeSpan.FromSeconds(5));
         _ = Clicks;
-        permissiveRuns++;
-        PermissiveRuns = permissiveRuns;
+        using (Reaction.Pause())
+            ++PermissiveRuns;
         PermissiveSeconds = SecondsSinceStart();
     }
 
@@ -135,19 +129,24 @@ public partial class TimingData : AutoNotify
     {
         Reaction.RunNotBefore(TimeSpan.FromSeconds(5));
         _ = Clicks;
-        prohibitiveRuns++;
-        ProhibitiveRuns = prohibitiveRuns;
+        using (Reaction.Pause())
+            ++ProhibitiveRuns;
         ProhibitiveSeconds = SecondsSinceStart();
     }
 
-    private readonly long startedAt;
-    private int permissiveRuns;
-    private int prohibitiveRuns;
-
-    internal TimingData()
+    [Reactive] public partial bool Run { get; set; }
+    [Reactive] public partial int TimerRuns { get; set; }
+    [Reactive] public void SimpleTimer()
     {
-        startedAt = Scheduler.Now;
+        using (Reaction.Pause())
+            TimerRuns++;
+        if (Run)
+            Reaction.RunAfter(TimeSpan.FromSeconds(0.25));
     }
+
+
+
+    private readonly long startedAt = Scheduler.Now;
 
     private int SecondsSinceStart() => (int)((Scheduler.Now - startedAt) / 1000);
 }
@@ -172,6 +171,33 @@ The `[Reactive]` methods are reactions ([The Reactive attribute](reactive-attrib
 The times are approximate: a run starts in its turn on the scheduler once its time has come.
 
 The demo shows why the two are separate calls. One line in each reaction decides whether the interval is a longest wait or a shortest gap, and the rest of the reaction stays the same. Because each call only moves one of the two times a reaction carries, its start time or its suspended-until time, a reaction can also use both.
+
+
+## A conditional timer
+
+A reaction that calls `RunAfter` on every run keeps running for as long as it lives. Put that call behind a condition, and one reactive value starts and stops the loop. In `TimingData`, the third panel of TimingDemo is such a timer:
+
+```csharp
+[Reactive] public partial bool Run { get; set; }
+[Reactive] public partial int TimerRuns { get; set; }
+[Reactive] public void SimpleTimer()
+{
+    using (Reaction.Pause())
+        TimerRuns++;
+    if (Run)
+        Reaction.RunAfter(TimeSpan.FromSeconds(0.25));
+}
+```
+
+`SimpleTimer` counts its runs in `TimerRuns`. The increment is inside `Reaction.Pause()`, so the reaction does not subscribe to its own run count. Then it reads `Run`. The **Run timer** check box in the window writes `Run`.
+
+- **While `Run` is true**, every run calls `RunAfter(0.25 seconds)`, which queues the next run a quarter of a second later. The reaction runs four times a second, like a timer.
+- **When `Run` becomes false**, the write triggers `SimpleTimer`, because the reaction read `Run`. That run counts itself, finds `Run` false, and skips `RunAfter`. Nothing queues the next run, so the loop stops. There is no timer to stop or dispose.
+- **When `Run` becomes true again**, the write triggers `SimpleTimer` once more. That run finds `Run` true and calls `RunAfter`, and the loop resumes.
+
+The reaction therefore runs only while `Run` is true, plus one run at the moment `Run` turns false. At the start, `Run` is false, so `SimpleTimer` runs once when the model is created and then waits.
+
+The condition can be any reactive expression, such as a flag, a comparison of registers, or a check on a collection. The reaction reads it on every run, and a change to it wakes the reaction. This makes a cooperative timer: the loop decides at the end of each run whether it continues, and outside code steers it by writing the condition. It also makes a polling loop without a separate timer to manage. The reaction checks whatever it polls, and it keeps polling only while the condition holds, for example while a connection is down or a job is unfinished. When the condition no longer holds, the loop ends by itself, and it starts again when the condition holds once more.
 
 
 ## Timing set during a run

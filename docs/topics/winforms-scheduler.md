@@ -21,6 +21,8 @@ The calling thread must have the WinForms `SynchronizationContext`; otherwise th
 
 `WinFormsScheduler` honours timed scheduling: a delayed trigger, a suspension and a delayed action take effect at the times given ([Timed runs](timed-runs.md)). A delayed item waits on a `System.Windows.Forms.Timer` on the UI thread, so nothing on the message loop is held while it waits.
 
+`demos/TimingDemo.WinForms` shows timed runs on a `WinFormsScheduler`: the permissive and prohibitive approaches side by side, and a conditional timer ([Timed runs](timed-runs.md)).
+
 ## Shutdown
 
 When shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7, [Shutting down](shutdown.md)).

@@ -28,7 +28,7 @@ Format, within each section: `N. [Title](topics/slug.md): description`
 16. [Async code inside a reaction](topics/async.md): What part of an `async` lambda belongs to the run, and how to write one safely.
 17. [Rules of thumb](topics/rules-of-thumb.md): One reaction per thread, one entry and one exit, and a short checklist.
 18. [The Reactive attribute and the source generator](topics/reactive-attribute.md): `AddReactiveMethods` turns marked methods into reactions; the generator writes registers for partial properties.
-19. [Timed runs](topics/timed-runs.md): `Reaction.Trigger(TimeSpan)`, `Reaction.Suspend(TimeSpan)`, `Reaction.RunAfter`, `Reaction.RunNotBefore` and delayed `Queue`: running later, holding a reaction back, and actions that wait for a delay. The TimingDemo shows the permissive and the prohibitive approach side by side.
+19. [Timed runs](topics/timed-runs.md): `Reaction.Trigger(TimeSpan)`, `Reaction.Suspend(TimeSpan)`, `Reaction.RunAfter`, `Reaction.RunNotBefore` and delayed `Queue`: running later, holding a reaction back, and actions that wait for a delay. The TimingDemo, available for WPF and WinForms, shows the permissive and the prohibitive approach side by side, and a conditional timer.
 20. [Synchronous calls](topics/synchronous-calls.md): `Scheduler.Run(Action)`, `Scheduler.Run<T>(Func<T>)` and `Reaction.Execute()` run work now and wait for it, for when you really insist on doing things synchronously.
 
 ## Collections
