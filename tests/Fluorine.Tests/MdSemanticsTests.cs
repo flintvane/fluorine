@@ -102,7 +102,7 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
     [Fact(DisplayName = "s1.8-02 Schedule exception passes unwrapped")]
     public void Rule_1_8_ScheduleExceptionPassesThrough()
     {
-        var scheduler = new ThrowingScheduler();
+        var scheduler = new ManualScheduler();
         Exception logged = null;
         Action<Exception> handler = e => logged = e;
         Reactive.UnhandledException += handler;
@@ -223,39 +223,6 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
         reg.Value = 1;
         Harness.Barrier(s1);
         Assert.Equal(after, Volatile.Read(ref runs));
-    }
-
-    sealed class ThrowingScheduler : Scheduler
-    {
-        readonly Queue<Action> _queue = new();
-
-        public Exception Bomb;
-            
-        public override void Queue(TimeSpan ts, Action action)
-        {
-            var bomb = Bomb;
-            if (bomb != null)
-                throw bomb;
-            if (action == null || IsFinishing)
-                return;
-            lock (_queue)
-                _queue.Enqueue(action);
-        }
-            
-        public void Pump()
-        {
-            while (true)
-            {
-                Action action;
-                lock (_queue)
-                {
-                    if (_queue.Count == 0)
-                        return;
-                    action = _queue.Dequeue();
-                }
-                action();
-            }
-        }
     }
 }
 

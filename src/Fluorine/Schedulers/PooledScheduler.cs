@@ -28,7 +28,6 @@ public class PooledScheduler : Scheduler
     static readonly TimerCallback Wakeup = state => ((PooledScheduler)state).OnTimer();
 
     // All queue, timer, and scheduling state below is guarded by lock (this).
-    readonly TimedQueue _timedQueue = new();
     readonly Timer _timer;
 
     // True while a pool task is queued or running for this scheduler. Guarantees one item at a time.
@@ -84,39 +83,10 @@ public class PooledScheduler : Scheduler
         ValidateSchedulerName(name);
         return new PooledScheduler(name);
     }
-    
-    /// <inheritdoc/>
-    public override void Queue(TimeSpan delay, Action action)
+
+    protected override void OnQueueModified()
     {
-        if (action == null)
-            return;
-        long now = Now;
-        long due = Later(now, delay);
-        bool startPump;
-        lock (this)
-        {
-            if (IsFinishing) return;
-            _timedQueue.AddAction(action, due);
-            startPump = ScheduleLocked(now);
-        }
-
-        if (startPump)
-            Start();
-    }
-
-    internal override void ModifyQueuePos(Reaction reaction, TimingChange change)
-    {
-        bool startPump;
-        lock (this)
-        {
-            if (IsFinishing)
-                return;
-            if (!_timedQueue.ModifyQueuePos(reaction, change))
-                return;
-            startPump = ScheduleLocked(Now);
-        }
-
-        if (startPump)
+        if (ScheduleLocked(Now))
             Start();
     }
 
@@ -127,7 +97,7 @@ public class PooledScheduler : Scheduler
         if (_scheduled)
             return false;
 
-        if (!_timedQueue.TryPeekDue(out long due))
+        if (!_queue.TryPeekDue(out long due))
         {
             if (!_timerDisposed)
                 _timer.Change(Timeout.Infinite, Timeout.Infinite);
@@ -184,7 +154,7 @@ public class PooledScheduler : Scheduler
             {
                 finishing = IsFinishing;
                 if (!finishing)
-                    _timedQueue.TryDequeueDue(Now, out reaction, out action, out _);
+                    _queue.TryDequeueDue(Now, out reaction, out action, out _);
             }
 
             if (!finishing)
@@ -192,7 +162,7 @@ public class PooledScheduler : Scheduler
                 if (reaction != null)
                     Run(reaction);
                 else if (action != null)
-                    RunWhenNotShuttingDown(action);
+                    Reactive.SafeInvoke(action);
             }
             else
                 CompleteShutdown(); // A shutdown was requested: finish it here, on the logical thread, after the item.
@@ -263,7 +233,7 @@ public class PooledScheduler : Scheduler
         lock (this)
         {
             _shutdownDone = true;
-            _timedQueue.Clear();
+            _queue.Clear();
             if (!_timerDisposed)
             {
                 _timerDisposed = true;

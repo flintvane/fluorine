@@ -8,7 +8,7 @@ namespace Fluorine;
 /// (unique sequence number). Not thread-safe on its own: the owning scheduler must guard every
 /// call with its own lock (<c>lock (this)</c>).
 /// </summary>
-internal sealed class TimedQueue
+public sealed class TimedQueue
 {
     readonly SortedSet<TimedItem> _items = new(TimedItemComparer.Instance);
 

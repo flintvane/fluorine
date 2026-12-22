@@ -47,7 +47,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
         Assert.Null(error);
         Assert.True(ran);
 
-        var probe = new ProbeScheduler();
+        var probe = new ManualScheduler();
         bool probeRan = false;
         var probeReaction = new Reactor(probe).Add(() => probeRan = true);
         Assert.False(probeRan);
@@ -228,7 +228,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
     [Fact(DisplayName = "cs3.4-02 Queue hands work to Schedule")]
     public void Rule_3_4_02_QueueHandsWorkToSchedule()
     {
-        var ts = new ProbeScheduler();
+        var ts = new ManualScheduler();
         var order = new Order();
         int runs = 0;
         var reaction = new Reactor(ts).Add(() =>

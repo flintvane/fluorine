@@ -2,7 +2,7 @@ using System;
 
 namespace Fluorine;
 
-readonly struct Timing
+public readonly struct Timing
 {
     /// <summary>
     /// long.MaxValue = don't start
@@ -32,7 +32,7 @@ readonly struct Timing
     }
 }
 
-struct TimingChange
+public struct TimingChange
 {
     internal readonly bool Merge;
     private long startAt=long.MaxValue;  

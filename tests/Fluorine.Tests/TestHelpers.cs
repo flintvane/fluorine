@@ -82,39 +82,6 @@ sealed class ThreadHost(Action initial = null) : IDisposable
     }
 }
 
-sealed class ManualScheduler : Scheduler
-{
-    readonly Queue<Action> _queue = new();
-        
-    public override void Queue(TimeSpan ts, Action action)
-    {
-        lock (this)
-        {
-            if (IsFinishing)
-                return;
-            _queue.Enqueue(action);
-        }
-    }
-
-    public void Pump()
-    {
-        while (true)
-        {
-            Action work;
-            lock (this)
-            {
-                if (_queue.Count == 0)
-                    return;
-                work = _queue.Dequeue();
-            }
-            work();
-        }
-    }
-
-    public void ForceRun(Reaction reaction) 
-        => Run(reaction);
-}
-
 sealed class WinFormsHost : IDisposable
 {
     readonly ManualResetEventSlim _ready = new(false);
@@ -568,49 +535,6 @@ public sealed class Order
     }
 }
 
-public sealed class ProbeScheduler : Scheduler
-{
-    readonly Queue<Action> _queue = new();
-
-    int _scheduleCalls;
-
-    public int ScheduleCalls
-    {
-        get { return Volatile.Read(ref _scheduleCalls); }
-    }
-        
-    public override void Queue(TimeSpan ts, Action action)
-    {
-        if (action == null)
-            return;
-        if (IsFinishing)
-            return;
-        Interlocked.Increment(ref _scheduleCalls);
-        lock (_queue)
-            _queue.Enqueue(action);
-    }
-        
-    public void Pump()
-    {
-        while (true)
-        {
-            Action action;
-            lock (_queue)
-            {
-                if (_queue.Count == 0)
-                    return;
-                action = _queue.Dequeue();
-            }
-            action();
-        }
-    }
-
-    public void RunDirect(Reaction reaction)
-    {
-        Run(reaction);
-    }
-}
-    
 sealed class DispatcherLoop : IDisposable
 {
     public Thread Thread;

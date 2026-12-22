@@ -69,6 +69,14 @@ public abstract class Scheduler
     internal Reaction CurrentReaction;
     internal int PauseCount;
 
+    protected readonly TimedQueue _queue = new();
+
+    // Called when the queue got a head modification
+    // this is called under lock and by default doesn't wake anything up
+    protected virtual void OnQueueModified()
+    {
+    }
+    
     /// <summary>
     /// Creates the scheduler and installs it on the calling thread, which becomes the thread it owns.
     /// Call it from that thread.
@@ -110,12 +118,9 @@ public abstract class Scheduler
     /// <returns>The scheduler of <paramref name="thread"/>, or null when it has none or its scheduler has shut down.</returns>
     public static Scheduler ForThread(Thread thread)
     {
-        if (thread == null)
-            return null;
+        if (thread == null) return null;
         lock (StaticLock)
-        {
             return ByThread.TryGetValue(thread, out var scheduler) ? scheduler : null;
-        }
     }
 
     /// <summary>
@@ -154,19 +159,6 @@ public abstract class Scheduler
     protected void Run(Reaction reaction)
         => reaction.Run();
 
-
-    /// <summary>
-    /// Runs <paramref name="action"/> on the calling thread unless a shutdown has been requested, and logs any
-    /// exception it throws through <see cref="Reactive.UnhandledException"/>. A derived scheduler uses it for
-    /// the items it takes from its loop, so queued work that is still waiting after the request does not run.
-    /// </summary>
-    /// <param name="action">The work to run. Null does nothing.</param>
-    protected void RunWhenNotShuttingDown(Action action)
-    {
-        if (!IsFinishing)
-            Reactive.SafeInvoke(action);
-    }
-
     /// <summary>
     /// Queues one run of <paramref name="reaction"/>. The library calls it when a reaction is triggered.
     /// </summary>
@@ -181,34 +173,10 @@ public abstract class Scheduler
     {
         lock (this)
         {
-            // Once Dispose() clears _lambda, Disposing stays true forever. Merge changes come from
-            // Trigger and Suspend: ignoring them here guarantees they can neither postpone a pending
-            // detaching run nor re-queue a reaction that has already detached. Non-merge changes
-            // (Immediate from Dispose itself, and Unschedule from Run/Execute) still have to go through.
-            if (reaction.Disposing && change.Merge)
-                return;
-            // The default behavior ignores delays and suspensions: a reaction that becomes queued is
-            // queued to run in its turn, as before.
-            Timing oldTiming = reaction._timing;
-            Timing newTiming = oldTiming % change;
-            bool shouldQueue = !oldTiming.Queued && newTiming.Queued;
-            reaction._timing = newTiming;
-            if (shouldQueue) Queue(() => CheckAndRun(reaction));
+            if (IsFinishing) return;
+            if (!_queue.ModifyQueuePos(reaction, change)) return;
+            OnQueueModified();
         }
-    }
-
-    private void CheckAndRun(Reaction reaction)
-    {
-        if (IsFinishing) return;
-        lock (this)
-        {
-            // A synchronous execute might have already executed the reaction
-            if (!reaction._timing.Queued) return;
-            // The reaction was already popped, but we didn't update the queue position yet.
-            ModifyQueuePos(reaction, TimingChange.Unschedule);
-        }
-
-        reaction.Run();
     }
 
     /// <summary>
@@ -217,11 +185,21 @@ public abstract class Scheduler
     /// </summary>
     /// <remarks>
     /// The action is queued at once. An action still waiting for its delay when the shutdown begins does not
-    /// run. All built-in schedulers honour the delay; a custom scheduler that only overrides <see cref="Scheduler.Queue(TimeSpan, Action)"/> without honouring delays and suspensions runs the action as if it had no delay. See semantics-cs.md 3.23.
+    /// run. All built-in schedulers honor the delay; a custom scheduler that only overrides <see cref="Scheduler.Queue(TimeSpan, Action)"/> without honouring delays and suspensions runs the action as if it had no delay. See semantics-cs.md 3.23.
     /// </remarks>
     /// <param name="delay">How long the action waits, a positive time span.</param>
     /// <param name="action">The work to execute on the scheduler's thread.</param>
-    public abstract void Queue(TimeSpan delay, Action action);
+    public void Queue(TimeSpan delay, Action action)
+    {
+        if (action == null) return;
+        var when = Later(delay);
+        lock (this)
+        {
+            if (IsFinishing) return;
+            _queue.AddAction(action, when);
+            OnQueueModified();
+        }  
+    }
 
     /// <summary>
     /// Requests the shutdown of this scheduler and returns without waiting for it to finish. Use

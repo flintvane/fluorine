@@ -21,9 +21,6 @@ namespace Fluorine;
 /// </example>
 public sealed class ThreadScheduler : Scheduler
 {
-    // Guarded by lock (this).
-    readonly TimedQueue _queue = new();
-
     /// <summary>
     /// Starts a new thread named <paramref name="name"/> with a running loop and a scheduler on it.
     /// </summary>
@@ -77,33 +74,12 @@ public sealed class ThreadScheduler : Scheduler
         r.Run(a);
         return r;
     }
-    
-    /// <inheritdoc/>
-    public override void Queue(TimeSpan delay, Action action)
+
+    protected override void OnQueueModified()
     {
-        if (action == null) return;
-        long due = Later(delay);
-        lock (this)
-        {
-            if (IsFinishing) return;
-            _queue.AddAction(action, due);
-            Monitor.Pulse(this);
-        }
+        Monitor.Pulse(this);
     }
 
-    internal override void ModifyQueuePos(Reaction reaction, TimingChange change)
-    {
-        lock (this)
-        {
-            if (IsFinishing)
-                return;
-            if (!_queue.ModifyQueuePos(reaction, change))
-                return;
-            // The loop may be waiting for a later item, or for an empty queue.
-            Monitor.Pulse(this);
-        }
-    }
-    
     /// <summary>
     /// Requests the shutdown of this scheduler and wakes its loop, which ends the thread once the item that is
     /// running has returned. It does not wait. See <see cref="Scheduler.Shutdown"/>.

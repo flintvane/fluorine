@@ -47,7 +47,6 @@ public sealed class DispatcherScheduler : Scheduler
 {
     readonly Dispatcher _dispatcher;
     readonly bool _ownsDispatcher;
-    readonly TimedQueue _queue = new();
     readonly DispatcherTimer _timer;
 
     internal DispatcherScheduler(Dispatcher dispatcher, bool ownsDispatcher)
@@ -153,28 +152,10 @@ public sealed class DispatcherScheduler : Scheduler
             throw new ReactiveException("This thread already has a scheduler of another type.");
         return new DispatcherScheduler(Dispatcher.CurrentDispatcher, false);
     }
-
-    /// <summary>
-    /// Queues <paramref name="action"/> to run on the dispatcher at normal priority, without blocking and without
-    /// running it inline. The action does not run before <paramref name="ts"/> has passed.
-    /// </summary>
-    /// <remarks>The action is queued at once and waits on a <c>DispatcherTimer</c>, so nothing on the dispatcher
-    /// is held while it waits. This scheduler honours timed scheduling: delayed triggers and suspensions of
-    /// reactions take effect at the times given as well. Work that arrives after the shutdown began is dropped,
-    /// and an action still waiting for its delay when the shutdown begins does not run. An exception from the
-    /// action goes to <see cref="Reactive.UnhandledException"/>. See semantics-cs.md 5.4.</remarks>
-    /// <param name="ts">How long the action waits. <see cref="TimeSpan.Zero"/> runs it in its turn.</param>
-    /// <param name="action">The work to run on the dispatcher thread. Null does nothing.</param>
-    public override void Queue(TimeSpan ts, Action action)
+    
+    protected override void OnQueueModified()
     {
-        if (action == null) return;
-        long when = Later(ts);
-        lock (this)
-        {
-            if (IsFinishing) return;
-            _queue.AddAction(action, when);
-            QueueQueueRun();
-        }
+        QueueQueueRun();
     }
 
     private bool queueRunQueued;
@@ -223,16 +204,6 @@ public sealed class DispatcherScheduler : Scheduler
         if (wait > 60000) wait = 60000;  // Every minute waking up just to check is not too wrong
         _timer.Interval = TimeSpan.FromMilliseconds(wait);
         _timer.Start();
-    }
-
-    internal override void ModifyQueuePos(Reaction reaction, TimingChange change)
-    {
-        lock (this)
-        {
-            if (IsFinishing) return;
-            if (!_queue.ModifyQueuePos(reaction, change)) return;
-            QueueQueueRun();
-        }
     }
 
     /// <summary>

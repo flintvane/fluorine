@@ -26,7 +26,6 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
                                                ?? throw new ReactiveException("A circuit scheduler must be created on the circuit's dispatcher; inject it into a component");
 
     // All queue, timer, and scheduling state below is guarded by lock (this).
-    readonly TimedQueue _timedQueue = new();
     readonly Timer _timer;
 
     // True while a pump is posted or running for this scheduler. Guarantees one item at a time.
@@ -65,38 +64,9 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
         }
     }
 
-    /// <inheritdoc/>
-    public override void Queue(TimeSpan delay, Action action)
+    protected override void OnQueueModified()
     {
-        if (action == null)
-            return;
-        long now = Now;
-        long due = Later(now, delay);
-        bool startPump;
-        lock (this)
-        {
-            if (IsFinishing) return;
-            _timedQueue.AddAction(action, due);
-            startPump = ScheduleLocked(now);
-        }
-
-        if (startPump)
-            Start();
-    }
-
-    internal override void ModifyQueuePos(Reaction reaction, TimingChange change)
-    {
-        bool startPump;
-        lock (this)
-        {
-            if (IsFinishing)
-                return;
-            if (!_timedQueue.ModifyQueuePos(reaction, change))
-                return;
-            startPump = ScheduleLocked(Now);
-        }
-
-        if (startPump)
+        if (ScheduleLocked(Now))
             Start();
     }
 
@@ -107,7 +77,7 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
         if (_scheduled)
             return false;
 
-        if (!_timedQueue.TryPeekDue(out long due))
+        if (!_queue.TryPeekDue(out long due))
         {
             if (!_timerDisposed)
                 _timer.Change(Timeout.Infinite, Timeout.Infinite);
@@ -141,8 +111,7 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
         bool startPump;
         lock (this)
         {
-            if (IsFinishing)
-                return;
+            if (IsFinishing) return;
             startPump = ScheduleLocked(Now);
         }
 
@@ -166,7 +135,7 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
             {
                 finishing = IsFinishing;
                 if (!finishing)
-                    _timedQueue.TryDequeueDue(Now, out reaction, out action, out _);
+                    _queue.TryDequeueDue(Now, out reaction, out action, out _);
             }
 
             if (!finishing)
@@ -174,7 +143,7 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
                 if (reaction != null)
                     Run(reaction);
                 else if (action != null)
-                    RunWhenNotShuttingDown(action);
+                    Reactive.SafeInvoke(action);
             }
             else
                 CompleteShutdown(); // A shutdown was requested: finish it here, on the logical thread, after the item.
@@ -242,7 +211,7 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
         lock (this)
         {
             _shutdownDone = true;
-            _timedQueue.Clear();
+            _queue.Clear();
             if (!_timerDisposed)
             {
                 _timerDisposed = true;
