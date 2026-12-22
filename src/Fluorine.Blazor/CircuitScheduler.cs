@@ -77,7 +77,7 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
         if (_scheduled)
             return false;
 
-        if (!_queue.TryPeekDue(out long due))
+        if (!HasQueued(out long due))
         {
             if (!_timerDisposed)
                 _timer.Change(Timeout.Infinite, Timeout.Infinite);
@@ -128,23 +128,17 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
         var previous = SwapCurrent(this);
         try
         {
-            Reaction reaction = null;
-            Action action = null;
+            object exe = null;
             bool finishing;
             lock (this)
             {
                 finishing = IsFinishing;
                 if (!finishing)
-                    _queue.TryDequeueDue(Now, out reaction, out action, out _);
+                    exe=Dequeue(Now, out _);
             }
 
             if (!finishing)
-            {
-                if (reaction != null)
-                    Run(reaction);
-                else if (action != null)
-                    Reactive.SafeInvoke(action);
-            }
+                RunObject(exe);
             else
                 CompleteShutdown(); // A shutdown was requested: finish it here, on the logical thread, after the item.
         }
@@ -211,7 +205,7 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
         lock (this)
         {
             _shutdownDone = true;
-            _queue.Clear();
+            QueueClear();
             if (!_timerDisposed)
             {
                 _timerDisposed = true;

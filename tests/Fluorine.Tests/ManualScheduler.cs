@@ -8,35 +8,31 @@ sealed class ManualScheduler : Scheduler
     int _scheduleCalls;
     public int ScheduleCalls => Volatile.Read(ref _scheduleCalls);
     public Exception Bomb;
-    
+
     protected override void OnQueueModified()
     {
         var bomb = Bomb;
         if (bomb != null) throw bomb;
         Interlocked.Increment(ref _scheduleCalls);
     }
-    
+
     public void Pump()
     {
         while (true)
         {
-            Reaction reaction;
-            Action action;
+            object exe;
             lock (this)
             {
-                if (!_queue.TryDequeueDue(Now, out reaction, out action, out _))
-                    return;
+                exe = Dequeue(Now, out _);
+                if (exe == null) return;
             }
 
             var previous = SwapCurrent(this);
-            if (reaction != null)
-                Run(reaction);
-            else if (action != null)
-                Reactive.SafeInvoke(action);
+            RunObject(exe);
             SwapCurrent(previous);
         }
     }
 
-    public void ForceRun(Reaction reaction) 
-        => Run(reaction);
+    public void ForceRun(Reaction reaction)
+        => RunObject(reaction);
 }

@@ -121,8 +121,7 @@ public sealed class WinFormsScheduler : Scheduler
     // Runs on the UI thread, one item per posted message.
     private void QueueRun()
     {
-        Reaction reaction;
-        Action action;
+        object exe;
         if (IsFinished) return; // a message posted before the shutdown finished; the timer is disposed
         _timer.Stop();
         lock (this)
@@ -130,23 +129,20 @@ public sealed class WinFormsScheduler : Scheduler
             queueRunQueued = false;
             if (IsFinishing) return;
             var now = Now;
-            if (!_queue.TryDequeueDue(now, out reaction, out action, out var nextDue))
+            exe = Dequeue(now, out var nextDue);
+            if (exe==null)
             {
                 ulong wait = ((ulong)nextDue) - (ulong)now;
-                if (!_queue.IsEmpty)
+                if (!QueueEmpty)
                     WakeUpIn(wait);
                 return;
             }
         }
 
-        if (reaction != null)
-            Run(reaction);
-        else
-            Reactive.SafeInvoke(action);
-
+        RunObject(exe);
         lock (this)
         {
-            if (!IsFinishing && !_queue.IsEmpty)
+            if (!IsFinishing && !QueueEmpty)
                 QueueQueueRun();
         }
     }
@@ -182,7 +178,7 @@ public sealed class WinFormsScheduler : Scheduler
     {
         lock (this)
         {
-            _queue.Clear();
+            QueueClear();
             queueRunQueued = false;
         }
 

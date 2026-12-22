@@ -22,7 +22,7 @@ namespace Fluorine;
 /// reaction.Dispose();    // stop: the reaction detaches from its registers
 /// </code>
 /// </example>
-public sealed class Reaction : IDisposable
+public sealed class Reaction : QueuedItem, IDisposable
 {
     /// <summary>
     /// The reaction running on the calling thread, paused or not, or null when none runs.

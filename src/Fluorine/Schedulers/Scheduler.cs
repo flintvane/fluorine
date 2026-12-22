@@ -69,14 +69,112 @@ public abstract class Scheduler
     internal Reaction CurrentReaction;
     internal int PauseCount;
 
-    protected readonly TimedQueue _queue = new();
+    #region Action/Reaction Queue
 
+    sealed class QueuedAction : QueuedItem
+    {
+        public Action Action;
+    }
+    
     // Called when the queue got a head modification
     // this is called under lock and by default doesn't wake anything up
     protected virtual void OnQueueModified()
     {
     }
+     
+    readonly SortedSet<QueuedItem> queue = new();
+    long _nextSequence;
+
+    protected bool QueueEmpty => queue.Count == 0;
+
+    protected bool HasQueued(out long due)
+    {
+        if (queue.Count == 0)
+        {
+            due = 0;
+            return false;
+        }
+        due = queue.Min.Due;
+        return true;
+    }
+
+
+    /// <summary>
+    /// Applies <paramref name="change"/> to <paramref name="reaction"/> and updates its position
+    /// in the queue. Returns false if the change was ignored (e.g. a merge change on a disposing reaction).
+    /// </summary>
+    /// <summary>
+    /// Queues one run of <paramref name="reaction"/>. The library calls it when a reaction is triggered.
+    /// </summary>
+    /// <remarks>
+    /// It never runs the reaction inline and raises no exception of its own. After the shutdown has begun,
+    /// the run is not queued. See semantics-cs.md 3.2.
+    /// </remarks>
+    /// <param name="reaction">The reaction to run.</param>
+    /// <param name="change">Computes the new timing from the current one. Called under the scheduler lock,
+    /// so it must not lock registers or reactors or run user code.</param>
+    internal virtual void Requeue(Reaction reaction, TimingChange change)
+    {
+        lock (this)
+        {
+            if (IsFinishing) return;
+
+            // Once Dispose() clears _lambda, Disposing stays true forever. Merge changes come from
+            // Trigger and Suspend: ignoring them here guarantees they can neither postpone a pending
+            // detaching run nor re-queue a reaction that has already detached. Non-merge changes
+            // (Immediate from Dispose itself, and Unschedule from Run/Execute) still have to go through.
+            if (reaction.Disposing && change.Merge)
+                return;
+
+            Timing oldTiming = reaction._timing;
+            queue.Remove(reaction);
+            Timing newTiming = oldTiming % change;
+            reaction._timing = newTiming;
+            reaction.Due = newTiming.EffectiveStart;
+            if (!oldTiming.Queued && newTiming.Queued)
+                reaction.Sequence = ++_nextSequence;
+            if (newTiming.Queued)
+                queue.Add(reaction);
+            OnQueueModified();
+        }
+    }
+
+    /// <summary>
+    /// Removes and returns the earliest item if its due time is at or before <paramref name="now"/>.
+    /// If the queue is non-empty but the earliest item is still in the future, sets <paramref name="nextDue"/>
+    /// to its due time and returns false.
+    /// </summary>
+    protected object Dequeue(long now, out long nextDue)
+    {
+        if (queue.Count == 0)
+        {
+            nextDue = long.MaxValue;
+            return null;
+        }
+
+        var item = queue.Min;
+        // First compare, not through the subtraction, as Due might be an extreme long, which would wrap around.
+        if (item.Due > now)
+        {
+            nextDue = item.Due;
+            return null;
+        }
+
+        queue.Remove(item);
+        nextDue = 0;
+        if (item is Reaction r)
+        {
+            r._timing = Timing.Unscheduled; // Reset at the start of the outermost run (semantics.md 16.9).
+            return r;
+        }
+        if (item is QueuedAction a)
+            return a.Action;
+        throw new InvalidOperationException("Inappropriate element in queue");
+    }
+
+    protected void QueueClear() => queue.Clear();
     
+    #endregion
     /// <summary>
     /// Creates the scheduler and installs it on the calling thread, which becomes the thread it owns.
     /// Call it from that thread.
@@ -147,36 +245,23 @@ public abstract class Scheduler
     /// <summary>
     /// Runs <paramref name="reaction"/> synchronously on the calling thread, with its reads recorded. This is the
     /// only way for a scheduler to run a reaction.
+    /// Or if an Action is passed, safely runs the action.
     /// </summary>
     /// <remarks>
     /// A reaction queues its runs by handing this call to <see cref="Queue(System.Action)"/>, so a derived
     /// scheduler rarely calls it directly. An exception from the reaction is logged.
     /// See semantics-cs.md 3.4 and 3.5.
     /// </remarks>
-    /// <param name="reaction">The reaction to run.</param>
+    /// <param name="obj">The reaction or action to run.</param>
     /// <exception cref="ReactiveException">Another reaction is running on this thread, which means the
     /// scheduler runs a nested message pump.</exception>
-    protected void Run(Reaction reaction)
-        => reaction.Run();
-
-    /// <summary>
-    /// Queues one run of <paramref name="reaction"/>. The library calls it when a reaction is triggered.
-    /// </summary>
-    /// <remarks>
-    /// It never runs the reaction inline and raises no exception of its own. After the shutdown has begun,
-    /// the run is not queued. See semantics-cs.md 3.2.
-    /// </remarks>
-    /// <param name="reaction">The reaction to run.</param>
-    /// <param name="change">Computes the new timing from the current one. Called under the scheduler lock,
-    /// so it must not lock registers or reactors or run user code.</param>
-    internal virtual void ModifyQueuePos(Reaction reaction, TimingChange change)
+    protected void RunObject(object obj)
     {
-        lock (this)
-        {
-            if (IsFinishing) return;
-            if (!_queue.ModifyQueuePos(reaction, change)) return;
-            OnQueueModified();
-        }
+        if (obj == null) return;
+        if (obj is Reaction r)
+            r.Run();
+        else 
+            Reactive.SafeInvoke((Action)obj);
     }
 
     /// <summary>
@@ -196,7 +281,7 @@ public abstract class Scheduler
         lock (this)
         {
             if (IsFinishing) return;
-            _queue.AddAction(action, when);
+            queue.Add(new QueuedAction() { Action = action, Due = when, Sequence = ++_nextSequence });
             OnQueueModified();
         }  
     }
@@ -523,10 +608,8 @@ public abstract class Scheduler
         try
         {
             var alreadyRunningInOuterScope = outerReactions.Contains(reaction);
-            if (!alreadyRunningInOuterScope)
-            {
-                ModifyQueuePos(reaction, TimingChange.Unschedule);
-            }
+            if (!alreadyRunningInOuterScope) 
+                Requeue(reaction, TimingChange.Unschedule);
 
             reaction.NestedRun(alreadyRunningInOuterScope);
         }

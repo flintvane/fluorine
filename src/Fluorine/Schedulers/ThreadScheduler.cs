@@ -96,7 +96,7 @@ public sealed class ThreadScheduler : Scheduler
     protected override void CompleteShutdown()
     {
         lock (this)
-            _queue.Clear();
+            QueueClear();
         base.CompleteShutdown();
     }
 
@@ -121,22 +121,22 @@ public sealed class ThreadScheduler : Scheduler
     [MethodImpl(MethodImplOptions.NoInlining)]
     bool RunNext()
     {
-        Reaction reaction;
-        Action action;
+        object exe;
         lock (this)
         {
             while (true)
             {
                 if (IsFinishing)
                     return false;
-                if (_queue.IsEmpty)
+                if (QueueEmpty)
                 {
                     Monitor.Wait(this);
                     continue;
                 }
 
                 long now = Now;
-                if (!_queue.TryDequeueDue(now, out reaction, out action, out long nextDue))
+                exe = Dequeue(now, out long nextDue);
+                if (exe==null)
                 {
                     // Not due yet. A pulse (a new or moved item, or shutdown) wakes the wait early.
                     ulong wait = unchecked((ulong)nextDue - (ulong)now);
@@ -147,10 +147,7 @@ public sealed class ThreadScheduler : Scheduler
             }
         }
 
-        if (reaction != null)
-            Run(reaction);
-        else
-            Reactive.SafeInvoke(action);
+        RunObject(exe);
         return true;
     }
 }

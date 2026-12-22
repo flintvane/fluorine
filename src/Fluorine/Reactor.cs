@@ -154,7 +154,7 @@ public class Reactor : IDisposable
     }
 
     internal void ModifyQueuePos(Reaction reaction, TimingChange change) 
-        => _scheduler.ModifyQueuePos(reaction, change);
+        => _scheduler.Requeue(reaction, change);
 
     /// <summary>
     /// Creates a reaction that runs <paramref name="lambda"/> now and again whenever a register it read changes.
