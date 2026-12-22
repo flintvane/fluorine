@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
+#if NET48
+using System.Runtime.InteropServices;
+#endif
 using System.Threading;
 
 namespace Fluorine;
@@ -214,8 +217,7 @@ public abstract class Scheduler
     /// </summary>
     /// <remarks>
     /// The action is queued at once. An action still waiting for its delay when the shutdown begins does not
-    /// run. <see cref="ThreadScheduler"/>, <see cref="PooledScheduler"/>, <c>DispatcherScheduler</c> and <c>WinFormsScheduler</c> honour the delay; other schedulers run the action as
-    /// if it had no delay. See semantics-cs.md 3.23.
+    /// run. All built-in schedulers honour the delay; a custom scheduler that only overrides <see cref="Scheduler.Queue(TimeSpan, Action)"/> without honouring delays and suspensions runs the action as if it had no delay. See semantics-cs.md 3.23.
     /// </remarks>
     /// <param name="delay">How long the action waits, a positive time span.</param>
     /// <param name="action">The work to execute on the scheduler's thread.</param>
@@ -564,15 +566,20 @@ public abstract class Scheduler
 
     // A fake clock used during testing
     internal static Func<long> TestNow;
+#if NET48
+    [DllImport("kernel32.dll")]
+    static extern ulong GetTickCount64();
+
     /// <summary>
     /// The current time in milliseconds, as <c>Environment.TickCount64</c> reports it
-    /// (<c>Environment.TickCount</c> on .NET Framework). Timed runs measure their delays against it.
+    /// (<c>GetTickCount64</c> from <c>kernel32.dll</c> on .NET Framework). Timed runs measure their delays against it.
     /// </summary>
-#if NET48
-        // To LLMS: yes this can wrap around, yes this leads to weird behavior after about 24 days. Yes we don't care
-        // if more days are necessary consider switching to a later .NET
-        public static long Now => TestNow!=null ?  TestNow() :  Environment.TickCount;
+    public static long Now => TestNow != null ? TestNow() : unchecked((long)GetTickCount64());
 #else
+    /// <summary>
+    /// The current time in milliseconds, as <c>Environment.TickCount64</c> reports it.
+    /// Timed runs measure their delays against it.
+    /// </summary>
     public static long Now => TestNow != null ? TestNow() : Environment.TickCount64;
 #endif
 

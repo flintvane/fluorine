@@ -4,7 +4,7 @@
 
 A reaction normally runs in its turn on the scheduler soon after it is triggered. Timed runs add time to that: a reaction can be triggered for a later time, a reaction can be held back for a while, and an action can be queued to run after a delay.
 
-`ThreadScheduler`, `PooledScheduler`, `DispatcherScheduler` and `WinFormsScheduler` honour timed scheduling: they run `Trigger(TimeSpan)`, `Suspend(TimeSpan)` and `Queue(TimeSpan, Action)` at the times given. `PooledScheduler` waits for a delayed item on a `Timer`, so no pool thread is held while the item waits. `DispatcherScheduler` waits on a `DispatcherTimer`, so it holds nothing on the dispatcher while the item waits. `WinFormsScheduler` waits on a `System.Windows.Forms.Timer` on the UI thread, so it holds nothing on the message loop while the item waits. The scheduler that Blazor WebAssembly registers is a pooled scheduler, so it honours timed scheduling as well. The Blazor circuit scheduler (Interactive Server) and a scheduler written by the user that keeps the default behaviour run delayed items immediately and ignore suspensions.
+All built-in schedulers honour timed scheduling: they run `Trigger(TimeSpan)`, `Suspend(TimeSpan)` and `Queue(TimeSpan, Action)` at the times given. These are `ThreadScheduler`, `PooledScheduler`, `DispatcherScheduler`, `WinFormsScheduler` and the Blazor schedulers. `PooledScheduler` waits for a delayed item on a `Timer`, so no pool thread is held while the item waits. `DispatcherScheduler` waits on a `DispatcherTimer`, so it holds nothing on the dispatcher while the item waits. `WinFormsScheduler` waits on a `System.Windows.Forms.Timer` on the UI thread, so it holds nothing on the message loop while the item waits. The scheduler that Blazor WebAssembly registers is a pooled scheduler. The Blazor circuit scheduler (Interactive Server) waits on a `Timer`, so it holds nothing on the circuit while the item waits. Only a scheduler written by the user that keeps the default behaviour runs delayed items immediately and ignores suspensions.
 
 By default a reaction has no delay and no suspension (§16.1). Timing decides only when a reaction may run. It does not change what counts as a trigger: a trigger during a suspension is still a trigger, and a reaction that was triggered runs once it is allowed to (§16.2).
 
@@ -199,6 +199,19 @@ The reaction therefore runs only while `Run` is true, plus one run at the moment
 
 The condition can be any reactive expression, such as a flag, a comparison of registers, or a check on a collection. The reaction reads it on every run, and a change to it wakes the reaction. This makes a cooperative timer: the loop decides at the end of each run whether it continues, and outside code steers it by writing the condition. It also makes a polling loop without a separate timer to manage. The reaction checks whatever it polls, and it keeps polling only while the condition holds, for example while a connection is down or a job is unfinished. When the condition no longer holds, the loop ends by itself, and it starts again when the condition holds once more.
 
+
+## A clock in Blazor
+
+Content inside `<AutoRender>` is built by a reaction, so it can set its own timing. Both Blazor demos show the time with a clock that refreshes every ten seconds:
+
+```razor
+<AutoRender>
+    @{ Reaction.RunAfter(TimeSpan.FromSeconds(10)); }
+    <p id="clock">@DateTime.Now.ToString("HH:mm:ss")</p>
+</AutoRender>
+```
+
+Every render of the content calls `RunAfter(10 seconds)`, which queues the next run ten seconds later. That run renders the content again, and the clock moves on. The circuit scheduler of Blazor Interactive Server and the pooled scheduler of Blazor WebAssembly both honour the delay.
 
 ## Timing set during a run
 

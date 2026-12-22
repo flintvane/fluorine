@@ -142,8 +142,7 @@ public class Reactor : IDisposable
     /// </summary>
     /// <remarks>
     /// On a disposed reactor the call does nothing. An action still waiting for its delay when the shutdown
-    /// begins does not run. <see cref="ThreadScheduler"/>, <see cref="PooledScheduler"/>, <c>DispatcherScheduler</c> and <c>WinFormsScheduler</c> honour the delay; other schedulers
-    /// run the action as if it had no delay. See semantics-cs.md 3.23.
+    /// begins does not run. All built-in schedulers honour the delay; a custom scheduler that only overrides <see cref="Scheduler.Queue(TimeSpan, Action)"/> without honouring delays and suspensions runs the action as if it had no delay. See semantics-cs.md 3.23.
     /// </remarks>
     /// <param name="delay">How long the action waits, a positive time span.</param>
     /// <param name="action">The work to run on the scheduler's thread.</param>

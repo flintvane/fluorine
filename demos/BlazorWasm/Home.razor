@@ -4,3 +4,9 @@
 <h1>Interactive WebAssembly</h1>
 <PersonEditor />
 <TagsEditor />
+
+<h2>Clock</h2>
+<AutoRender>
+    @{ Reaction.RunAfter(TimeSpan.FromSeconds(10)); }
+    <p id="clock">@DateTime.Now.ToString("HH:mm:ss")</p>
+</AutoRender>
