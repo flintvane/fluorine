@@ -80,6 +80,7 @@ After shutdown `Scheduler.Current` is null, so `new Reactor()` there throws (cs2
 - ES5. No public way to wait for one scheduler's shutdown to finish. Tests use `Reactive.Shutdown()` (cs3.11) or join the created thread (cs4.3). Is that intended?
 - ES6. `DispatcherScheduler.CreateNew(name, sta)`: the created thread is not a background thread (ThreadScheduler and WinForms threads are). Unspecified; a forgotten Shutdown keeps the process alive.
 - ES8. Base-class default `Scheduler.Shutdown()` (a user scheduler that does not override it) finishes immediately on the calling thread, even from another thread while the owner thread runs an item. Is that what a custom scheduler should get, given cs3.8 "the item that is running finishes" first?
+- ES9. **Shutdown called from inside a direct `Execute()` on `CircuitScheduler` / `PooledScheduler` (2026-12-22).** `CircuitScheduler.Shutdown()` and `PooledScheduler.Shutdown()` return early when `IsCurrentScheduler` is true, assuming a running pump (`RunOne`) will call `CompleteShutdown()` on return. When `Execute(reaction)` is called directly on the scheduler's logical thread outside any queued pump turn (as Blazor's `AutoRender.BuildRenderTree` does), `IsCurrentScheduler` is true even though no pump is active: if the reaction calls `Shutdown()` while no pump is pending, `CompleteShutdown()` never runs, `IsFinished` stays `false`, and subsequent work is dropped.
 
 ## Double-ended ReactiveQueue (2026-12-15, branch deque)
 
