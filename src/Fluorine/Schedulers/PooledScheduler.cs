@@ -84,6 +84,7 @@ public class PooledScheduler : Scheduler
         return new PooledScheduler(name);
     }
 
+    /// <inheritdoc />
     protected override void OnQueueModified()
     {
         if (ScheduleLocked(Now))

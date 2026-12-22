@@ -152,6 +152,7 @@ public sealed class DispatcherScheduler : Scheduler
         return new DispatcherScheduler(Dispatcher.CurrentDispatcher, false);
     }
     
+    /// <inheritdoc />
     protected override void OnQueueModified()
     {
         QueueQueueRun();

@@ -75,6 +75,7 @@ public sealed class ThreadScheduler : Scheduler
         return r;
     }
 
+    /// <inheritdoc />
     protected override void OnQueueModified()
     {
         Monitor.Pulse(this);

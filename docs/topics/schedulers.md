@@ -80,14 +80,14 @@ ui.Add(() => resultLabel.Text = result.Value);
 
 ## Writing your own scheduler
 
-`Scheduler` is abstract and can be derived from (cs 3.1). A custom scheduler:
+`Scheduler` is abstract and can be derived from (cs 3.1). The base class keeps the queue, with the due times of delayed and suspended items, so a custom scheduler honours timed runs like the built-in ones ([Timed runs](timed-runs.md)). A custom scheduler:
 
 - is constructed on the thread it owns: the protected constructor installs it there, so `Scheduler.Current` and `Scheduler.ForThread` find it;
-- implements `public abstract void Queue(TimeSpan delay, Action action)`, which places the work in the queue of its loop and never runs it inline. `Queue(Action)` calls it with no delay;
-- takes part in shutdown by overriding `Shutdown()`: it calls `RequestShutdown()`, which returns true for the first request, wakes its loop, and calls `CompleteShutdown()` on its own thread once the running item has returned. `IsFinishing` is true from the request on, `IsOwnerThread` tells whether the caller is the thread of the scheduler, and the loop takes no queued item once `IsFinishing` is true ([Shutting down](shutdown.md));
-- runs the items from its loop through `RunWhenNotShuttingDown(Action)`, which skips an item after the request and logs the exception of an item that throws.
+- overrides `protected virtual void OnQueueModified()`, which the base class calls, under `lock (this)`, whenever the queue changes: an item was added, a reaction moved to another due time, or a reaction was removed. The override wakes or posts its loop, so the loop looks at the queue again;
+- takes items from the queue in its loop, under `lock (this)`. `protected object Dequeue(long now, out long nextDue)` removes and returns the earliest item when it is due at `now` (usually `Scheduler.Now`): a `Reaction` or an `Action`. When nothing is due it returns null, and `nextDue` is the due time of the earliest item, or `long.MaxValue` when the queue is empty, so the loop can wait until then. `QueueEmpty` is true when nothing is queued, and `HasQueued(out long due)` tells whether anything is queued and gives the due time of the earliest item;
+- takes part in shutdown by overriding `Shutdown()`: it calls `RequestShutdown()`, which returns true for the first request, wakes its loop, and calls `CompleteShutdown()` on its own thread once the running item has returned. `IsFinishing` is true from the request on, `IsCurrentScheduler` tells whether the caller is running this scheduler's work, and the loop takes no queued item once `IsFinishing` is true ([Shutting down](shutdown.md)). `QueueClear()` empties the queue when the shutdown finishes.
 
-The scheduler runs a reaction through the protected `Run(Reaction)` of the base class, synchronously, on its own thread (cs 3.4). This is the only way for a scheduler to run a queued reaction. The loop of a scheduler created by `CreateNew` runs from its creation on. A scheduler that attaches to an existing loop uses that loop. When its shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7). `ThreadScheduler` in the source is a compact example of all of these.
+The scheduler runs each item it took through the protected `RunObject(object)` of the base class, synchronously, on its own thread, outside the lock. A reaction runs with its reads recorded, an action runs with its exception logged, and null does nothing. The loop of a scheduler created by `CreateNew` runs from its creation on. A scheduler that attaches to an existing loop uses that loop. When its shutdown has finished, a scheduler ends a loop it created and leaves a loop it attached to running (cs 3.7). `ThreadScheduler` in the source is a compact example of all of these.
 
 ---
 

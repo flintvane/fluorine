@@ -210,7 +210,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// by a register it reads or by <c>Trigger()</c>, its start moves to now and it runs in its turn. A
     /// suspension still holds it back. A reaction that calls it on every run therefore reruns at least once per
     /// <paramref name="ts"/>, and sooner when a dependency changes.</para>
-    /// <para>All built-in schedulers honour the delay; a custom scheduler that only overrides <see cref="Scheduler.Queue(TimeSpan, Action)"/> without honouring delays and suspensions queues the run to start now.</para>
+    /// <para>Every scheduler, built-in or written by the user, honours the delay.</para>
     /// </remarks>
     /// <param name="ts">How far in the future the next run may start. The default is no delay.</param>
     public static void RunAfter(TimeSpan ts = default) => Current?.Trigger(ts);
@@ -225,7 +225,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// reaction runs once when the hold ends. A reaction that calls it on every run therefore runs at most once
     /// per <paramref name="ts"/>, however often it is triggered. A new hold ends at the later of its own end and
     /// the end of the current hold.</para>
-    /// <para>All built-in schedulers honour the hold; a custom scheduler that only overrides <see cref="Scheduler.Queue(TimeSpan, Action)"/> without honouring delays and suspensions ignores it.</para>
+    /// <para>Every scheduler, built-in or written by the user, honours the hold.</para>
     /// </remarks>
     /// <param name="ts">How long the reaction is held back.</param>
     public static void RunNotBefore(TimeSpan ts) => Current?.Suspend(ts);
@@ -241,7 +241,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// time <paramref name="ts"/> from now, and does not run before then. If it is triggered again before
     /// that time, by a register, by <c>Trigger()</c> or by another delayed trigger, its start time
     /// becomes the earliest of now and the delays given, and it runs once. Several delayed triggers lead to
-    /// one run, at the earliest of their times. A suspension still holds the reaction back. All built-in schedulers honour a delay; a custom scheduler that only overrides <see cref="Scheduler.Queue(TimeSpan, Action)"/> without honouring delays and suspensions queues the run to start now.</para>
+    /// one run, at the earliest of their times. A suspension still holds the reaction back. Every scheduler, built-in or written by the user, honours a delay.</para>
     /// </remarks>
     /// <param name="ts">How far in the future the run may start, a positive time span. The default is no delay.</param>
     public void Trigger(TimeSpan ts=default)
@@ -257,8 +257,8 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// A new suspension ends at the later of its own end and the end of the current suspension. When the
     /// suspension ends, a reaction that is queued runs once; one that is not queued does not run.
     /// Suspending does not queue the reaction. It can be called from any thread, also from inside the
-    /// reaction itself, and does nothing on a disposed reaction. All built-in schedulers honour a suspension; a custom scheduler
-    /// that only overrides <see cref="Scheduler.Queue(TimeSpan, Action)"/> without honouring delays and suspensions ignores it. See semantics-cs.md 2.28-2.31.
+    /// reaction itself, and does nothing on a disposed reaction. Every scheduler, built-in or written by the user,
+    /// honours a suspension. See semantics-cs.md 2.28-2.31.
     /// </remarks>
     /// <param name="duration">How long the suspension lasts, a positive time span.</param>
     public void Suspend(TimeSpan duration)

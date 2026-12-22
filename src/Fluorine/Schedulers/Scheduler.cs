@@ -17,8 +17,10 @@ namespace Fluorine;
 /// thread lives. <see cref="Current"/> finds the scheduler of the calling thread. Schedulers never block
 /// or delay each other, and one scheduler can serve many reactors. Schedulers are meant to live as long as
 /// the application.</para>
-/// <para>To write your own, derive from this class, construct it on the thread it owns, and implement
-/// <see cref="Queue(TimeSpan, System.Action)"/>. <see cref="Queue(System.Action)"/> calls it with no delay. Take part in shutdown through <see cref="RequestShutdown"/>,
+/// <para>To write your own, derive from this class and construct it on the thread it owns. The base class keeps
+/// the queue, with its delays and suspensions, so every scheduler honours timed runs. Override
+/// <see cref="OnQueueModified"/> to wake your loop, take due items with <see cref="Dequeue"/> and run them with
+/// <see cref="RunObject"/>. Take part in shutdown through <see cref="RequestShutdown"/>,
 /// <see cref="IsFinishing"/> and <see cref="CompleteShutdown"/>. <see cref="ThreadScheduler"/> is a compact example.
 /// See semantics-cs.md 3.1–3.16.</para>
 /// </remarks>
@@ -76,6 +78,15 @@ public abstract class Scheduler
         public Action Action;
     }
     
+    /// <summary>
+    /// Called when the queue has changed: an item was added, a reaction moved to another due time, or a
+    /// reaction was removed. A derived scheduler overrides it to wake or post its loop, so the loop looks at
+    /// the queue again. The default implementation does nothing.
+    /// </summary>
+    /// <remarks>
+    /// It is called while the scheduler is locked (<c>lock (this)</c>), so it must not wait, and it should not
+    /// run items itself. It is also called when the change does not affect the head of the queue.
+    /// </remarks>
     // Called when the queue got a head modification
     // this is called under lock and by default doesn't wake anything up
     protected virtual void OnQueueModified()
@@ -85,8 +96,17 @@ public abstract class Scheduler
     readonly SortedSet<QueuedItem> queue = new();
     long _nextSequence;
 
+    /// <summary>
+    /// True when nothing is queued, neither a reaction nor an action. Read it under <c>lock (this)</c>.
+    /// </summary>
     protected bool QueueEmpty => queue.Count == 0;
 
+    /// <summary>
+    /// Tells whether anything is queued, and if so, when the earliest item is due. Call it under <c>lock (this)</c>.
+    /// </summary>
+    /// <param name="due">The due time of the earliest item, as <see cref="Now"/> measures time, possibly in the
+    /// future; 0 when nothing is queued.</param>
+    /// <returns>True when at least one item is queued.</returns>
     protected bool HasQueued(out long due)
     {
         if (queue.Count == 0)
@@ -100,15 +120,13 @@ public abstract class Scheduler
 
 
     /// <summary>
-    /// Applies <paramref name="change"/> to <paramref name="reaction"/> and updates its position
-    /// in the queue. Returns false if the change was ignored (e.g. a merge change on a disposing reaction).
-    /// </summary>
-    /// <summary>
-    /// Queues one run of <paramref name="reaction"/>. The library calls it when a reaction is triggered.
+    /// Applies <paramref name="change"/> to <paramref name="reaction"/> and updates its position in the queue.
+    /// The library calls it when a reaction is triggered, suspended, run or disposed.
     /// </summary>
     /// <remarks>
     /// It never runs the reaction inline and raises no exception of its own. After the shutdown has begun,
-    /// the run is not queued. See semantics-cs.md 3.2.
+    /// the run is not queued. A merge change (from a trigger or a suspension) is ignored on a reaction that
+    /// is being disposed. See semantics-cs.md 3.2.
     /// </remarks>
     /// <param name="reaction">The reaction to run.</param>
     /// <param name="change">Computes the new timing from the current one. Called under the scheduler lock,
@@ -141,9 +159,13 @@ public abstract class Scheduler
 
     /// <summary>
     /// Removes and returns the earliest item if its due time is at or before <paramref name="now"/>.
-    /// If the queue is non-empty but the earliest item is still in the future, sets <paramref name="nextDue"/>
-    /// to its due time and returns false.
+    /// Call it under <c>lock (this)</c>, and pass the result to <see cref="RunObject"/>.
     /// </summary>
+    /// <param name="now">The current time, usually <see cref="Now"/>.</param>
+    /// <param name="nextDue">When nothing is returned: the due time of the earliest item if it is still in the
+    /// future, or <see cref="long.MaxValue"/> when the queue is empty. Otherwise 0.</param>
+    /// <returns>The earliest item when it is due: a <see cref="Reaction"/> or an <see cref="System.Action"/>.
+    /// Null when the queue is empty or its earliest item is still in the future.</returns>
     protected object Dequeue(long now, out long nextDue)
     {
         if (queue.Count == 0)
@@ -172,6 +194,10 @@ public abstract class Scheduler
         throw new InvalidOperationException("Inappropriate element in queue");
     }
 
+    /// <summary>
+    /// Removes every queued item. A derived scheduler calls it, under <c>lock (this)</c>, when its shutdown
+    /// finishes, so that queued reactions and actions are released.
+    /// </summary>
     protected void QueueClear() => queue.Clear();
     
     #endregion
@@ -243,13 +269,13 @@ public abstract class Scheduler
     }
 
     /// <summary>
-    /// Runs <paramref name="reaction"/> synchronously on the calling thread, with its reads recorded. This is the
-    /// only way for a scheduler to run a reaction.
-    /// Or if an Action is passed, safely runs the action.
+    /// Runs an item taken from the queue with <see cref="Dequeue"/>, synchronously on the calling thread: a
+    /// <see cref="Reaction"/> runs with its reads recorded, and an <see cref="System.Action"/> runs with its
+    /// exception logged. This is the way for a scheduler to run its queued items.
     /// </summary>
     /// <remarks>
-    /// A reaction queues its runs by handing this call to <see cref="Queue(System.Action)"/>, so a derived
-    /// scheduler rarely calls it directly. An exception from the reaction is logged.
+    /// Call it on the scheduler's own thread, outside <c>lock (this)</c>. It does nothing for null. An exception
+    /// from the reaction or the action is logged.
     /// See semantics-cs.md 3.4 and 3.5.
     /// </remarks>
     /// <param name="obj">The reaction or action to run.</param>
@@ -270,7 +296,8 @@ public abstract class Scheduler
     /// </summary>
     /// <remarks>
     /// The action is queued at once. An action still waiting for its delay when the shutdown begins does not
-    /// run. All built-in schedulers honor the delay; a custom scheduler that only overrides <see cref="Scheduler.Queue(TimeSpan, Action)"/> without honouring delays and suspensions runs the action as if it had no delay. See semantics-cs.md 3.23.
+    /// run. The base <see cref="Scheduler"/> keeps the queue, so every scheduler, built-in or written by the user,
+    /// honours the delay. See semantics-cs.md 3.23.
     /// </remarks>
     /// <param name="delay">How long the action waits, a positive time span.</param>
     /// <param name="action">The work to execute on the scheduler's thread.</param>
@@ -367,8 +394,8 @@ public abstract class Scheduler
     /// </summary>
     /// <remarks>
     /// Never run the action inline, and never block. A reaction queues its runs through
-    /// this method. Check <see cref="IsFinishing"/> to drop work that arrives after the shutdown began, and
-    /// do not run queued items once it is true. See semantics-cs.md 3.2–3.4.
+    /// this method. Work that arrives after the shutdown began is dropped, and queued items no longer run
+    /// once it has begun. See semantics-cs.md 3.2–3.4.
     /// </remarks>
     /// <param name="action">The work to execute on the scheduler's thread.</param>
     public void Queue(Action action)
