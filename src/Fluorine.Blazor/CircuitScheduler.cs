@@ -176,7 +176,6 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
 
     protected override void InitiateShutdown()
     {
-        if (IsCurrentScheduler) return; // inside one of our items: RunOne completes it after the item
         if (!_timerDisposed)
             _timer.Change(Timeout.Infinite, Timeout.Infinite);
         if (!_scheduled && !_shutdownDone)
