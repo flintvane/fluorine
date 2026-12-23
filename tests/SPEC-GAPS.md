@@ -46,7 +46,3 @@ After shutdown `Scheduler.Current` is null, so `new Reactor()` there throws (cs2
 
 - ES5. No public way to wait for one scheduler's shutdown to finish. Tests use `Reactive.Shutdown()` (cs3.11) or join the created thread (cs4.3). Is that intended?
 - ES6. `DispatcherScheduler.CreateNew(name, sta)`: the created thread is not a background thread (ThreadScheduler and WinForms threads are). Unspecified; a forgotten Shutdown keeps the process alive.
-
-## Timed runs (2026-12-19, branch timing)
-
-- TR1. **Weak reactor lifetime under timed runs (s12.13 vs s16.10).** Open design question: should a queued future trigger (`Trigger(TimeSpan)`) or a suspension (`Suspend(TimeSpan)`) keep a weak reactor (`keepAlive: false`) alive until the time passes, or allow it to be collected if nothing else references it? Both have advantages (strong references keep timing from turning into GC-dependent silent drops and match s12.13 "its queued runs reference it"; weak references avoid a long-delayed trigger pinning an otherwise-unreferenced weak reactor). Needs one consistent rule across queued runs and suspensions. The sentence "A suspension or a future trigger does not keep a reaction alive" was dropped from s16.10 on `timing` in the meantime.

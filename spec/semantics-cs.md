@@ -46,7 +46,7 @@ The classes below are the standard realisation of a register. Other storage mode
 2.3 `Reactor(Scheduler scheduler)` creates a reactor on the given scheduler. Passing null throws `ReactiveException` (15.2).
 2.4 A reactor created on a scheduler that has started its shutdown or has shut down is created without an error, and it behaves as a disposed reactor: `Add` creates nothing and returns null (2.9, 11.15).
 2.5 `Reactor.Name` is a settable property, for logs and debugging.
-2.5a `Reactor(bool keepAlive)` and `Reactor(Scheduler scheduler, bool keepAlive)` create a reactor like 2.2 and 2.3. With `keepAlive: false` the scheduler holds the reactor weakly (12.13). The constructors without `keepAlive` keep the reactor alive.
+2.5a `Reactor(bool keepAlive)` and `Reactor(Scheduler scheduler, bool keepAlive)` create a reactor like 2.2 and 2.3. With `keepAlive: false` the scheduler holds the reactor weakly (12.13), and queued runs of its reactions, immediate or timed, do not keep it alive. The constructors without `keepAlive` keep the reactor alive.
 
 **Creating reactions**
 2.6 Reactions are only created through a reactor.
