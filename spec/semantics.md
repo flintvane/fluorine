@@ -145,7 +145,7 @@ Example: a label on screen shows a person's full name. `first` and `last` are re
 **Affinity**
 11.1 A reaction stays on the thread (scheduler) it started on, for its whole life. It never moves.
 11.2 By default a reactor uses the scheduler of the creating thread. That scheduler is captured when the reactor is created. An explicit scheduler may be given to use another loop. A reaction runs on the scheduler of its reactor (12.4).
-11.3 Every platform must supply the necessary schedulers. A scheduler can queue work, tell whether the current thread is its own, and report that it is shutting down. The user can also queue arbitrary work of their own on a scheduler. Such work is not a reaction: it records no reads, and an exception from it is logged as in 8.3. Platforms without a single loop must provide their own. How a thread finds its scheduler, and the types and members involved, are left to the platform.
+11.3 Every platform must supply the necessary schedulers. A scheduler can queue work and report that it is shutting down. The user can also queue arbitrary work of their own on a scheduler. Such work is not a reaction: it records no reads, and an exception from it is logged as in 8.3. Platforms without a single loop must provide their own. How a thread finds its scheduler, and the types and members involved, are left to the platform.
 11.4 Schedulers are created explicitly, never implicitly: if no scheduler was set up in advance, reactors, and therefore reactions, cannot be created. Creating a reactor on a thread without a scheduler, and without being given one, is a programming error, and an exception is thrown to the creator (15.2).
 
 **Start-up ordering**
