@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Xunit;
 
@@ -970,5 +971,79 @@ public class TimedRunsClockTests : AcceptanceTest
 
         AssertPromptShutdown();
         Assert.Equal(0, Volatile.Read(ref delayedRan));
+    }
+
+    // ---- s12.13 / cs2.5a: queued timed runs of weak reactors ----
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference MakeFutureTriggeredReactor(ThreadScheduler s, bool keepAlive, RunCounter counter)
+    {
+        var reactor = new Reactor(s, keepAlive);
+        var own = new Register<int>(0);
+        var r = reactor.Add(() =>
+        {
+            var unused = own.Value;
+            counter.Hit();
+        });
+        Harness.Barrier(s); // first run done
+        r.Trigger(TimeSpan.FromSeconds(5));
+        return new WeakReference(reactor);
+    }
+
+    [DebugOnlyFact(DisplayName = "s12.13-06 cs2.5a-01 Future trigger does not pin weak reactor")]
+    public void FutureTriggeredWeakReactorIsCollectedAndItsRunSkipped()
+    {
+        using var clock = new FakeClock();
+        var s = Harness.Create();
+
+        // Two weak reactors waiting for a future trigger, both dropped.
+        var deadA = new RunCounter();
+        var deadB = new RunCounter();
+        var weakA = MakeFutureTriggeredReactor(s, false, deadA);
+        var weakB = MakeFutureTriggeredReactor(s, false, deadB);
+        // A keepAlive reactor waiting for a future trigger stays alive and runs.
+        var kept = new RunCounter();
+        var strong = MakeFutureTriggeredReactor(s, true, kept);
+        // A weak reactor waiting for a future trigger, still held by its owner, runs when due.
+        var heldCounter = new RunCounter();
+        var held = new Reactor(s, false);
+        var heldOwn = new Register<int>(0);
+        var heldReaction = held.Add(() =>
+        {
+            var unused = heldOwn.Value;
+            heldCounter.Hit();
+        });
+        Harness.Barrier(s);
+        heldReaction.Trigger(TimeSpan.FromSeconds(5));
+        Assert.Equal(4, deadA.N + deadB.N + kept.N + heldCounter.N);
+
+        GcHelper.Collect();
+        Assert.False(weakA.IsAlive);
+        Assert.False(weakB.IsAlive);
+        Assert.True(strong.IsAlive);
+
+        // Immediate work still runs while the dead timed entries wait.
+        var immediate = 0;
+        s.Queue(() => immediate++);
+        Harness.Barrier(s);
+        Assert.Equal(1, immediate);
+
+        // A delayed action due after the dead entries.
+        var laterAction = 0;
+        s.Queue(TimeSpan.FromSeconds(6), () => laterAction++);
+
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Harness.Barrier(s);
+        Assert.Equal(1, deadA.N);
+        Assert.Equal(1, deadB.N);
+        Assert.Equal(2, kept.N);
+        Assert.Equal(2, heldCounter.N);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Harness.Barrier(s);
+        Assert.Equal(1, laterAction);
+        Assert.Equal(1, deadA.N);
+        Assert.Equal(1, deadB.N);
+        GC.KeepAlive(held);
     }
 }

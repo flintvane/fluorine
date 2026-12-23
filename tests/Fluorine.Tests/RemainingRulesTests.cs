@@ -153,23 +153,42 @@ public class Md12_MoreTests
         }
     }
 
-    [DebugOnlyFact(DisplayName = "s12.13-04 A queued run keeps a weak reactor alive")]
-    public void Rule_12_13_04_QueuedRunKeepsWeakReactorAliveUntilItRan()
+    [DebugOnlyFact(DisplayName = "s12.13-04 Queued run does not keep weak alive")]
+    public void Rule_12_13_04_QueuedRunDoesNotKeepWeakReactorAlive()
     {
         var scheduler = new ManualScheduler();
         try
         {
-            var counter = new RunCounter();
-            var weak = MakeReactor(scheduler, s => new Reactor(s, false), counter);
+            // Two weak reactors queued in a row, then an ordinary action behind them.
+            var deadA = new RunCounter();
+            var deadB = new RunCounter();
+            var weakA = MakeReactor(scheduler, s => new Reactor(s, false), deadA);
+            var weakB = MakeReactor(scheduler, s => new Reactor(s, false), deadB);
+            var later = 0;
+            scheduler.Queue(() => later++);
 
             GcHelper.Collect();
-            Assert.True(weak.IsAlive);
-            Assert.Equal(0, counter.N);
+            Assert.False(weakA.IsAlive);
+            Assert.False(weakB.IsAlive);
 
             scheduler.Pump();
-            Assert.Equal(1, counter.N);
+            Assert.Equal(0, deadA.N);
+            Assert.Equal(0, deadB.N);
+            Assert.Equal(1, later);
+
+            // A weak reactor still held by its owner runs its queued run as usual.
+            var heldCounter = new RunCounter();
+            var held = new Reactor(scheduler, false);
+            var own = new Register<int>(0);
+            held.Add(() =>
+            {
+                var unused = own.Value;
+                heldCounter.Hit();
+            });
             GcHelper.Collect();
-            Assert.False(weak.IsAlive);
+            scheduler.Pump();
+            Assert.Equal(1, heldCounter.N);
+            GC.KeepAlive(held);
         }
         finally
         {

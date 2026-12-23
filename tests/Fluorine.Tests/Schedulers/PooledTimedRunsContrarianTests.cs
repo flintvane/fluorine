@@ -804,5 +804,110 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         Reactive.Shutdown();
         Assert.Equal(0, Volatile.Read(ref dropped));
     }
+
+    // ---- s12.13 / cs2.5a: queued and timed runs of weak reactors on PooledScheduler ----
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference[] QueueWeakReactorsOnPooled(PooledScheduler s, bool timed, RunCounter[] counters, out Reactor held, out Hold gate)
+    {
+        var reactors = new Reactor[3];
+        var reactions = new Reaction[3];
+        for (int i = 0; i < 3; i++)
+        {
+            var counter = counters[i];
+            var own = new Register<int>(0);
+            reactors[i] = new Reactor(s, keepAlive: false);
+            reactions[i] = reactors[i].Add(() =>
+            {
+                var unused = own.Value;
+                counter.Hit();
+            });
+        }
+        Harness.Barrier(s);
+
+        // Queue a run of each while the scheduler is held, so none can run before the collection.
+        // The gate stays closed until the caller has collected.
+        gate = Harness.Gate(s);
+        foreach (var r in reactions)
+        {
+            if (timed) r.Trigger(TimeSpan.FromSeconds(5));
+            else r.Trigger();
+        }
+        held = reactors[2];
+        return [new WeakReference(reactors[0]), new WeakReference(reactors[1])];
+    }
+
+    [DebugOnlyFact(DisplayName = "pooled-time-32 s12.13 Queued weak run collected, skipped")]
+    public void FakeClock_QueuedAndTimedWeakReactorsAreCollectedAndSkippedOnPooled()
+    {
+        using var clock = new FakeClock();
+        foreach (var timed in new[] { false, true })
+        {
+            var s = PooledScheduler.CreateNew("pooled-weak");
+            Hold gate = null;
+            try
+            {
+                var counters = new[] { new RunCounter(), new RunCounter(), new RunCounter() };
+                var weak = QueueWeakReactorsOnPooled(s, timed, counters, out var held, out gate);
+                Assert.Equal(3, counters[0].N + counters[1].N + counters[2].N);
+
+                GcHelper.Collect();
+                Assert.False(weak[0].IsAlive);
+                Assert.False(weak[1].IsAlive);
+                gate.Dispose(); // let the scheduler dequeue
+
+                if (timed)
+                    clock.Advance(TimeSpan.FromSeconds(5));
+                var later = 0;
+                s.Queue(() => later++);
+                Harness.Barrier(s);
+
+                Assert.Equal(1, counters[0].N); // collected: the queued run did not happen
+                Assert.Equal(1, counters[1].N);
+                Assert.Equal(2, counters[2].N); // held by its owner: ran
+                Assert.Equal(1, later);
+                GC.KeepAlive(held);
+            }
+            finally
+            {
+                gate?.Dispose();
+                s.Shutdown();
+                Reactive.Shutdown();
+            }
+        }
+    }
+
+    // ---- ES9: Shutdown inside a direct Execute with no pump pending ----
+
+    [Fact(DisplayName = "pooled-time-33 ES9 Shutdown inside direct Execute")]
+    public void ShutdownInsideDirectExecuteOnPooledSchedulerFinishes()
+    {
+        var s = PooledScheduler.CreateNew("pooled-es9");
+        int runs = 0;
+        bool shutdown = false;
+        Scheduler seen = null;
+        Reaction r = null;
+        r = new Reactor(s).Add(() =>
+        {
+            Interlocked.Increment(ref runs);
+            if (!shutdown) return;
+            s.Shutdown();
+            seen = Scheduler.Current;
+        });
+        Harness.Barrier(s);
+        Assert.Equal(1, Volatile.Read(ref runs));
+
+        // Make this thread the scheduler's logical thread without a pump turn, and execute directly.
+        shutdown = true;
+        var previous = Scheduler.SwapCurrent(s);
+        try { r.Execute(); }
+        finally { Scheduler.SwapCurrent(previous); }
+        Assert.Equal(2, Volatile.Read(ref runs));
+        Assert.Same(s, seen);
+
+        s.WaitUntilFinished();
+        Assert.True(s.IsFinished);
+        Reactive.Shutdown();
+    }
 #endif
 }

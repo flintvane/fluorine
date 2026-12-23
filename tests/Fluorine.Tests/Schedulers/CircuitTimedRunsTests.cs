@@ -608,5 +608,35 @@ public class CircuitTimedRunsTests : AcceptanceTest
             Assert.Equal(0, afterRan);
         }
     }
+    // ---- ES9: Shutdown inside a direct Execute with no pump pending ----
+
+    [Fact(DisplayName = "circ-time-16 ES9 Shutdown inside direct Execute")]
+    public void ShutdownInsideDirectExecuteOnTheCircuitLoopFinishes()
+    {
+        using var loop = CircuitLoop.Start();
+        var s = loop.Scheduler;
+        int runs = 0;
+        bool shutdown = false;
+        Scheduler seen = null;
+        Reaction r = null;
+        r = new Reactor(s).Add(() =>
+        {
+            Interlocked.Increment(ref runs);
+            if (!shutdown) return;
+            s.Shutdown();
+            seen = Scheduler.Current;
+        });
+        Harness.Barrier(s);
+        Assert.Equal(1, Volatile.Read(ref runs));
+
+        // As AutoRender does: Execute straight from the circuit loop, outside any queued item.
+        shutdown = true;
+        loop.Invoke(() => s.Execute(r));
+        Assert.Equal(2, Volatile.Read(ref runs));
+        Assert.Same(s, seen);
+
+        s.WaitUntilFinished();
+        Assert.True(s.IsFinished);
+    }
 }
 #endif
