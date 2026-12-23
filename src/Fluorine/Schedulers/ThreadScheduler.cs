@@ -45,7 +45,7 @@ public sealed class ThreadScheduler : Scheduler
             catch (Exception ex)
             {
                 error = ex;
-                created?.CompleteShutdown();
+                created?.FinishShutdown();
                 ready.Set();
             }
         });
@@ -81,24 +81,10 @@ public sealed class ThreadScheduler : Scheduler
         Monitor.Pulse(this);
     }
 
-    /// <summary>
-    /// Requests the shutdown of this scheduler and wakes its loop, which ends the thread once the item that is
-    /// running has returned. It does not wait. See <see cref="Scheduler.Shutdown"/>.
-    /// </summary>
-    public override void Shutdown()
+    protected override void InitiateShutdown()
     {
-        if (RequestShutdown())
-            if (!IsCurrentScheduler)
-                lock (this)
-                    Monitor.PulseAll(this);
-    }
-
-    /// <inheritdoc/>
-    protected override void CompleteShutdown()
-    {
-        lock (this)
-            QueueClear();
-        base.CompleteShutdown();
+        if (IsCurrentScheduler) return;
+        Monitor.PulseAll(this);
     }
 
     void RunLoop()
@@ -112,7 +98,8 @@ public sealed class ThreadScheduler : Scheduler
         {
             Reactive.OnUnhandledException(ex);
         }
-        CompleteShutdown();
+
+        FinishShutdown();
     }
 
     // One item per call, in its own frame. While the loop waits for the next item, no stack
@@ -137,13 +124,14 @@ public sealed class ThreadScheduler : Scheduler
 
                 long now = Now;
                 exe = Dequeue(now, out long nextDue);
-                if (exe==null)
+                if (exe == null)
                 {
                     // Not due yet. A pulse (a new or moved item, or shutdown) wakes the wait early.
                     ulong wait = unchecked((ulong)nextDue - (ulong)now);
                     Monitor.Wait(this, (int)Math.Min(wait, int.MaxValue));
                     continue;
                 }
+
                 break;
             }
         }

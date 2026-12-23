@@ -140,7 +140,7 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
             if (!finishing)
                 RunObject(exe);
             else
-                CompleteShutdown(); // A shutdown was requested: finish it here, on the logical thread, after the item.
+                FinishShutdown(); // A shutdown was requested: finish it here, on the logical thread, after the item.
         }
         finally
         {
@@ -174,38 +174,24 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
         }
     }
 
-    /// <summary>Requests the shutdown and returns. The shutdown finishes in a posted turn on the dispatcher.</summary>
-    public override void Shutdown()
+    protected override void InitiateShutdown()
     {
-        if (!RequestShutdown()) return;
         if (IsCurrentScheduler) return; // inside one of our items: RunOne completes it after the item
-        bool startPump;
-        lock (this)
+        if (!_timerDisposed)
+            _timer.Change(Timeout.Infinite, Timeout.Infinite);
+        if (!_scheduled && !_shutdownDone)
         {
-            if (!_timerDisposed)
-                _timer.Change(Timeout.Infinite, Timeout.Infinite);
-            if (!_scheduled && !_shutdownDone)
-            {
-                _scheduled = true;
-                startPump = true;
-            }
-            else
-            {
-                startPump = false;
-            }
-        }
-
-        if (startPump)
+            _scheduled = true;
             Start();
+        }
     }
 
     /// <inheritdoc/>
-    protected override void CompleteShutdown()
+    protected override void FinishShutdown()
     {
         lock (this)
         {
             _shutdownDone = true;
-            QueueClear();
             if (!_timerDisposed)
             {
                 _timerDisposed = true;
@@ -213,7 +199,7 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
             }
         }
 
-        base.CompleteShutdown();
+        base.FinishShutdown();
     }
 
     /// <summary>Called when the circuit's scope is disposed. May be called more than once.</summary>

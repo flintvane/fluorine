@@ -94,7 +94,7 @@ public sealed class DispatcherScheduler : Scheduler
                 ready.Set();
             });
             Reactive.SafeInvoke(Dispatcher.Run);
-            scheduler.CompleteShutdown();
+            scheduler.FinishShutdown();
         }));
         if (sta.HasValue)
             thread.SetApartmentState(sta.Value);
@@ -151,7 +151,7 @@ public sealed class DispatcherScheduler : Scheduler
             throw new ReactiveException("This thread already has a scheduler of another type.");
         return new DispatcherScheduler(Dispatcher.CurrentDispatcher, false);
     }
-    
+
     /// <inheritdoc />
     protected override void OnQueueModified()
     {
@@ -178,7 +178,7 @@ public sealed class DispatcherScheduler : Scheduler
             if (IsFinishing) return;
             var now = Now;
             exe = Dequeue(now, out var nextDue);
-            if (exe==null)
+            if (exe == null)
             {
                 ulong wait = ((ulong)nextDue) - (ulong)now;
                 if (!QueueEmpty)
@@ -193,48 +193,33 @@ public sealed class DispatcherScheduler : Scheduler
                 QueueQueueRun();
     }
 
-    private void WakeUp(object sender, EventArgs e) 
+    private void WakeUp(object sender, EventArgs e)
         => QueueRun();
 
     private void WakeUpIn(ulong wait)
     {
-        if (wait > 60000) wait = 60000;  // Every minute waking up just to check is not too wrong
+        if (wait > 60000) wait = 60000; // Every minute waking up just to check is not too wrong
         _timer.Interval = TimeSpan.FromMilliseconds(wait);
         _timer.Start();
     }
 
-    /// <summary>
-    /// Requests the shutdown of this scheduler and returns without waiting. The cleanup runs on the
-    /// dispatcher thread once the item that is running has returned. A scheduler made by <c>CreateNew</c> then
-    /// ends its dispatcher; one attached with <see cref="AttachToCurrent"/> leaves it running.
-    /// See <see cref="Scheduler.Shutdown"/>.
-    /// </summary>
-    public override void Shutdown()
+    protected override void InitiateShutdown()
     {
-        if (!RequestShutdown()) return;
-
         if (_ownsDispatcher)
-        {
             // Invoke shutdown on the own thread will hang as the thread cannot finish
             _dispatcher.BeginInvokeShutdown(DispatcherPriority.Normal);
-        }
         else
-        {
             // If the dispatcher is on another thread and we don't own the dispatcher then 
             // we can only request the scheduler shutdown on the other one and do nothing else
-            _dispatcher.Queue(CompleteShutdown, DispatcherPriority.Send);
-        }
+            _dispatcher.Queue(FinishShutdown, DispatcherPriority.Send);
     }
-    
+
     /// <inheritdoc/>
-    protected override void CompleteShutdown()
+    protected override void FinishShutdown()
     {
-        lock (this)
-        {
-            QueueClear();
-            queueRunQueued = false;
-        }
+        lock (this) queueRunQueued = false;
+
         _timer.Stop();
-        base.CompleteShutdown();
+        base.FinishShutdown();
     }
 }

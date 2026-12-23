@@ -16,6 +16,8 @@ sealed class ManualScheduler : Scheduler
         Interlocked.Increment(ref _scheduleCalls);
     }
 
+    protected override void InitiateShutdown() => FinishShutdown();
+
     public void Pump()
     {
         while (true)

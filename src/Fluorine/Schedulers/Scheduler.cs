@@ -21,7 +21,7 @@ namespace Fluorine;
 /// the queue, with its delays and suspensions, so every scheduler honours timed runs. Override
 /// <see cref="OnQueueModified"/> to wake your loop, take due items with <see cref="Dequeue"/> and run them with
 /// <see cref="RunObject"/>. Take part in shutdown through <see cref="RequestShutdown"/>,
-/// <see cref="IsFinishing"/> and <see cref="CompleteShutdown"/>. <see cref="ThreadScheduler"/> is a compact example.
+/// <see cref="IsFinishing"/> and <see cref="FinishShutdown"/>. <see cref="ThreadScheduler"/> is a compact example.
 /// See semantics-cs.md 3.1–3.16.</para>
 /// </remarks>
 /// <example>
@@ -58,7 +58,7 @@ public abstract class Scheduler
     protected internal bool IsFinishing => _finishing;
 
     /// <summary>
-    /// Set when the shutdown has finished. <see cref="CompleteShutdown"/> sets it; code that waits for the
+    /// Set when the shutdown has finished. <see cref="FinishShutdown"/> sets it; code that waits for the
     /// end of the shutdown waits on it.
     /// </summary>
     protected readonly ManualResetEventSlim _finished = new(false);
@@ -77,7 +77,7 @@ public abstract class Scheduler
     {
         public Action Action;
     }
-    
+
     /// <summary>
     /// Called when the queue has changed: an item was added, a reaction moved to another due time, or a
     /// reaction was removed. A derived scheduler overrides it to wake or post its loop, so the loop looks at
@@ -92,7 +92,7 @@ public abstract class Scheduler
     protected virtual void OnQueueModified()
     {
     }
-     
+
     readonly SortedSet<QueuedItem> queue = new();
     long _nextSequence;
 
@@ -114,6 +114,7 @@ public abstract class Scheduler
             due = 0;
             return false;
         }
+
         due = queue.Min.Due;
         return true;
     }
@@ -199,8 +200,9 @@ public abstract class Scheduler
     /// finishes, so that queued reactions and actions are released.
     /// </summary>
     protected void QueueClear() => queue.Clear();
-    
+
     #endregion
+
     /// <summary>
     /// Creates the scheduler and installs it on the calling thread, which becomes the thread it owns.
     /// Call it from that thread.
@@ -253,21 +255,7 @@ public abstract class Scheduler
     /// posting it to the loop.
     /// </summary>
     protected bool IsCurrentScheduler => _tCurrent == this;
-
-    /// <summary>
-    /// Marks the shutdown as requested. Derived schedulers call it first in <see cref="Shutdown"/>.
-    /// </summary>
-    /// <returns>True for the first call; false when a shutdown was already requested.</returns>
-    protected bool RequestShutdown()
-    {
-        lock (this)
-        {
-            if (_finishing) return false;
-            _finishing = true;
-            return true;
-        }
-    }
-
+    
     /// <summary>
     /// Runs an item taken from the queue with <see cref="Dequeue"/>, synchronously on the calling thread: a
     /// <see cref="Reaction"/> runs with its reads recorded, and an <see cref="System.Action"/> runs with its
@@ -286,7 +274,7 @@ public abstract class Scheduler
         if (obj == null) return;
         if (obj is Reaction r)
             r.Run();
-        else 
+        else
             Reactive.SafeInvoke((Action)obj);
     }
 
@@ -310,7 +298,7 @@ public abstract class Scheduler
             if (IsFinishing) return;
             queue.Add(new QueuedAction() { Action = action, Due = when, Sequence = ++_nextSequence });
             OnQueueModified();
-        }  
+        }
     }
 
     /// <summary>
@@ -329,13 +317,19 @@ public abstract class Scheduler
     /// <c>CreateNew</c> then ends its loop; one attached to an existing loop leaves that loop running.
     /// See semantics-cs.md 3.6–3.8.</para>
     /// </remarks>
-    public virtual void Shutdown()
+    public void Shutdown()
     {
-        if (!IsCurrentScheduler)
-            Queue(CompleteShutdown);
-        else if (RequestShutdown())
-            CompleteShutdown();
+        lock (this)
+        {
+            if (_finishing) return;
+            _finishing = true;
+            InitiateShutdown();
+        }
     }
+
+    // Called when the shutdown should wake up whatever loop is waiting for a shutdown message
+    // Called only once, not necessarily on the scheduler its thread, but this will be locked
+    protected abstract void InitiateShutdown();
 
     internal static Scheduler[] SnapshotAll()
     {
@@ -409,7 +403,7 @@ public abstract class Scheduler
     /// <see cref="Reactive.Shutdown"/> and a <see cref="Run(System.Action)"/> whose action never ran.
     /// A derived scheduler calls it on its own thread, after the item that was running has returned.
     /// </summary>
-    protected virtual void CompleteShutdown()
+    protected virtual void FinishShutdown()
     {
         try
         {
@@ -418,6 +412,7 @@ public abstract class Scheduler
                 if (_completing) return;
                 _completing = true;
                 _finishing = true;
+                QueueClear();
             }
 
             DisposeAllReactors();
@@ -635,7 +630,7 @@ public abstract class Scheduler
         try
         {
             var alreadyRunningInOuterScope = outerReactions.Contains(reaction);
-            if (!alreadyRunningInOuterScope) 
+            if (!alreadyRunningInOuterScope)
                 Requeue(reaction, TimingChange.Unschedule);
 
             reaction.NestedRun(alreadyRunningInOuterScope);

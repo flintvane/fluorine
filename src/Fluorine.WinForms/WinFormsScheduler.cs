@@ -130,7 +130,7 @@ public sealed class WinFormsScheduler : Scheduler
             if (IsFinishing) return;
             var now = Now;
             exe = Dequeue(now, out var nextDue);
-            if (exe==null)
+            if (exe == null)
             {
                 ulong wait = ((ulong)nextDue) - (ulong)now;
                 if (!QueueEmpty)
@@ -158,27 +158,17 @@ public sealed class WinFormsScheduler : Scheduler
         _timer.Start();
     }
 
-    /// <summary>
-    /// Requests the shutdown of this scheduler and returns without waiting. The cleanup runs on the UI thread
-    /// once the item that is running has returned. A scheduler made by <c>CreateNew</c> then ends its message
-    /// loop; one attached with <see cref="AttachToCurrent"/> leaves the application's loop running.
-    /// See <see cref="Scheduler.Shutdown"/>.
-    /// </summary>
-    public override void Shutdown()
-    {
-        if (!RequestShutdown()) return;
-        syncContext.Post(d => CompleteShutdown(), null);
-    }
+    protected override void InitiateShutdown()
+        => syncContext.Post(d => FinishShutdown(), null);
 
     /// <summary>
-    /// Finishes the shutdown as <see cref="Scheduler.CompleteShutdown"/> does, and ends the message loop first
+    /// Finishes the shutdown as <see cref="Scheduler.FinishShutdown"/> does, and ends the message loop first
     /// when this scheduler created it.
     /// </summary>
-    protected override void CompleteShutdown()
+    protected override void FinishShutdown()
     {
         lock (this)
         {
-            QueueClear();
             queueRunQueued = false;
         }
 
@@ -192,7 +182,7 @@ public sealed class WinFormsScheduler : Scheduler
 
         if (IsCurrentScheduler)
             appContext?.ExitThread();
-        base.CompleteShutdown();
+        base.FinishShutdown();
     }
 
     /// <summary>
@@ -252,7 +242,7 @@ public sealed class WinFormsScheduler : Scheduler
                     error = ex;
                     try
                     {
-                        scheduler?.CompleteShutdown();
+                        scheduler?.FinishShutdown();
                     }
                     catch (Exception nested)
                     {
@@ -273,7 +263,7 @@ public sealed class WinFormsScheduler : Scheduler
                     try
                     {
                         if (!scheduler.IsFinished)
-                            scheduler.CompleteShutdown();
+                            scheduler.FinishShutdown();
                     }
                     catch (Exception e2)
                     {

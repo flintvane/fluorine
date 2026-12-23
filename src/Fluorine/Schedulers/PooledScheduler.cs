@@ -160,7 +160,7 @@ public class PooledScheduler : Scheduler
             if (!finishing)
                 RunObject(exe);
             else
-                CompleteShutdown(); // A shutdown was requested: finish it here, on the logical thread, after the item.
+                FinishShutdown(); // A shutdown was requested: finish it here, on the logical thread, after the item.
         }
         finally
         {
@@ -193,42 +193,23 @@ public class PooledScheduler : Scheduler
                 Start();
         }
     }
-
-    /// <summary>
-    /// Requests the shutdown of this scheduler and returns without waiting. Items that are still queued do not
-    /// run; the item that is running finishes, and the shutdown finishes after it. See <see cref="Scheduler.Shutdown"/>.
-    /// </summary>
-    public override void Shutdown()
+    
+    protected override void InitiateShutdown()
     {
-        if (!RequestShutdown()) return;
         if (IsCurrentScheduler) return; // inside one of our items: RunOne completes it after the item
-        bool startPump;
-        lock (this)
-        {
-            if (!_timerDisposed)
-                _timer.Change(Timeout.Infinite, Timeout.Infinite);
-            if (!_scheduled && !_shutdownDone)
-            {
-                _scheduled = true;
-                startPump = true;
-            }
-            else
-            {
-                startPump = false;
-            }
-        }
-
-        if (startPump)
-            Start();
+        if (!_timerDisposed)
+            _timer.Change(Timeout.Infinite, Timeout.Infinite);
+        if (_scheduled || _shutdownDone) return;
+        _scheduled = true;
+        Start();
     }
 
     /// <inheritdoc/>
-    protected override void CompleteShutdown()
+    protected override void FinishShutdown()
     {
         lock (this)
         {
             _shutdownDone = true;
-            QueueClear();
             if (!_timerDisposed)
             {
                 _timerDisposed = true;
@@ -236,6 +217,6 @@ public class PooledScheduler : Scheduler
             }
         }
 
-        base.CompleteShutdown();
+        base.FinishShutdown();
     }
 }
