@@ -50,7 +50,7 @@ public sealed class Reaction : QueuedItem, IDisposable
         }
     }
 
-    readonly Reactor _reactor;
+    internal readonly Reactor _reactor;
     readonly Dictionary<Register, int> _deps = new();
     Action _lambda;
     internal Timing _timing=Timing.Unscheduled;

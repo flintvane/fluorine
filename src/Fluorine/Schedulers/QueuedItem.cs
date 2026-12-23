@@ -16,6 +16,12 @@ public class QueuedItem : IComparable<QueuedItem>
     internal long Due;
     internal long Sequence;
 
+    internal void CopyFrom(QueuedItem from)
+    {
+        Due=from.Due;
+        Sequence=from.Sequence;
+    }
+
     /// <summary>
     /// Compares this item with <paramref name="other"/> by due time, and items with the same due time by the
     /// order in which they were queued.

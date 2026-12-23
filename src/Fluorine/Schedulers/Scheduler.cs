@@ -145,6 +145,8 @@ public abstract class Scheduler
             if (reaction.Disposing && change.Merge)
                 return;
 
+            bool weak = IsWeakReaction(reaction, out var weakReaction);
+
             Timing oldTiming = reaction._timing;
             queue.Remove(reaction);
             Timing newTiming = oldTiming % change;
@@ -153,9 +155,29 @@ public abstract class Scheduler
             if (!oldTiming.Queued && newTiming.Queued)
                 reaction.Sequence = ++_nextSequence;
             if (newTiming.Queued)
-                queue.Add(reaction);
+            {
+                if (weak)
+                {
+                    var wr = weakReaction ?? new WeakReaction(reaction);
+                    wr.CopyFrom(reaction);
+                    queue.Add(wr);
+                }
+                else
+                    queue.Add(reaction);
+            }
+
             OnQueueModified();
         }
+    }
+    
+    private bool IsWeakReaction(Reaction reaction, out WeakReaction weakReaction)
+    {
+        bool weak = reaction._reactor.WeakHandle != null;
+        weakReaction = null;
+        if (!weak) return false;
+        queue.TryGetValue(reaction, out var o);
+        weakReaction = o as WeakReaction;
+        return true;
     }
 
     /// <summary>
@@ -169,30 +191,36 @@ public abstract class Scheduler
     /// Null when the queue is empty or its earliest item is still in the future.</returns>
     protected object Dequeue(long now, out long nextDue)
     {
-        if (queue.Count == 0)
+        while(queue.Count > 0)
         {
-            nextDue = long.MaxValue;
-            return null;
-        }
+           var item = queue.Min;
+            // First compare, not through the subtraction, as Due might be an extreme long, which would wrap around.
+            if (item.Due > now)
+            {
+                nextDue = item.Due;
+                return null;
+            }
 
-        var item = queue.Min;
-        // First compare, not through the subtraction, as Due might be an extreme long, which would wrap around.
-        if (item.Due > now)
-        {
-            nextDue = item.Due;
-            return null;
+            queue.Remove(item);
+            nextDue = 0;
+            if (item is Reaction r)
+            {
+                r._timing = Timing.Unscheduled; // Reset at the start of the outermost run (semantics.md 16.9).
+                return r;
+            }
+            if (item is WeakReaction wr)
+            {
+                r = wr.Reaction;
+                if (r == null) continue;
+                r._timing = Timing.Unscheduled; // Reset at the start of the outermost run (semantics.md 16.9).
+                return r;
+            }
+            if (item is QueuedAction a)
+                return a.Action;
+            throw new InvalidOperationException("Inappropriate element in queue");
         }
-
-        queue.Remove(item);
-        nextDue = 0;
-        if (item is Reaction r)
-        {
-            r._timing = Timing.Unscheduled; // Reset at the start of the outermost run (semantics.md 16.9).
-            return r;
-        }
-        if (item is QueuedAction a)
-            return a.Action;
-        throw new InvalidOperationException("Inappropriate element in queue");
+        nextDue = long.MaxValue;
+        return null;
     }
 
     /// <summary>
@@ -255,7 +283,7 @@ public abstract class Scheduler
     /// posting it to the loop.
     /// </summary>
     protected bool IsCurrentScheduler => _tCurrent == this;
-    
+
     /// <summary>
     /// Runs an item taken from the queue with <see cref="Dequeue"/>, synchronously on the calling thread: a
     /// <see cref="Reaction"/> runs with its reads recorded, and an <see cref="System.Action"/> runs with its
