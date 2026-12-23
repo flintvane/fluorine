@@ -207,7 +207,7 @@ public sealed class DispatcherScheduler : Scheduler
     {
         if (_ownsDispatcher)
             // Invoke shutdown on the own thread will hang as the thread cannot finish
-            _dispatcher.BeginInvokeShutdown(DispatcherPriority.Normal);
+            _dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
         else
             // If the dispatcher is on another thread and we don't own the dispatcher then 
             // we can only request the scheduler shutdown on the other one and do nothing else
