@@ -35,7 +35,7 @@ Fluorine is a reactive programming library, to be provided in the same form on a
 ## 1. Assumed threading model
 
 1.1 The model assumes platforms with one or more **event loops**: a thread that processes queued work items one at a time (a UI thread, an event loop thread, or a dedicated loop thread). Each loop is a **scheduler**.
-1.2 A reaction is **pinned** to the scheduler of the thread that created it. All of its runs happen on that scheduler, one at a time, never in parallel with themselves.
+1.2 A reaction is **pinned** to the reactor that created it, and a reactor is pinned to one scheduler (11.2, 12.4). All runs of a reaction therefore happen on that scheduler, one at a time, never in parallel with themselves.
 1.3 Registers are **not** pinned. Any thread may read or write a register. This is why the ordering rules in section 7 matter.
 1.4 Triggering a reaction does not run it. It **queues** a run to the reaction's scheduler. A reaction that is already waiting for a run is not queued again until that run has started (coalescing).
 1.5 Different reactions on different schedulers run in parallel. Reactions on the same scheduler are interleaved with other work of that loop, one run at a time.

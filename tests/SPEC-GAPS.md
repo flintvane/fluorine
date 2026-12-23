@@ -7,9 +7,6 @@ Checked against semantics-cs.md draft 0.6 and semantics.md (draft 0.10). All the
 
 ## Conflicts between semantics.md and semantics-cs.md
 
-**G1. Reaction pinning (s1.2 vs s11.2, s12.4, cs2.3).**
-s1.2: "A reaction is pinned to the scheduler of the thread that created it." s11.2 and cs2.3 say an explicit scheduler can be given, and the reaction runs on its reactor's scheduler. These disagree when a reactor is created with `Reactor(S2)` on thread T1. Tests follow the reactor (cs2.3-01). s1.2 needs rewording.
-
 **G2. Scheduler shutdown status (s11.3 vs cs3).**
 s11.3: "A scheduler can queue work and report that it is shutting down." semantics-cs.md names no member for reporting that a scheduler is shutting down (not yet settled), so it has no test.
 
