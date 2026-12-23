@@ -20,7 +20,7 @@ namespace Fluorine;
 /// <para>To write your own, derive from this class and construct it on the thread it owns. The base class keeps
 /// the queue, with its delays and suspensions, so every scheduler honours timed runs. Override
 /// <see cref="OnQueueModified"/> to wake your loop, take due items with <see cref="Dequeue"/> and run them with
-/// <see cref="RunObject"/>. Take part in shutdown through <see cref="RequestShutdown"/>,
+/// <see cref="RunObject"/>. Take part in shutdown through <see cref="InitiateShutdown"/>,
 /// <see cref="IsFinishing"/> and <see cref="FinishShutdown"/>. <see cref="ThreadScheduler"/> is a compact example.
 /// See semantics-cs.md 3.1–3.16.</para>
 /// </remarks>
@@ -224,8 +224,8 @@ public abstract class Scheduler
     }
 
     /// <summary>
-    /// Removes every queued item. A derived scheduler calls it, under <c>lock (this)</c>, when its shutdown
-    /// finishes, so that queued reactions and actions are released.
+    /// Removes every queued item, so that queued reactions and actions are released.
+    /// <see cref="FinishShutdown"/> calls it, under <c>lock (this)</c>, when the shutdown finishes.
     /// </summary>
     protected void QueueClear() => queue.Clear();
 
@@ -355,6 +355,18 @@ public abstract class Scheduler
         }
     }
 
+    /// <summary>
+    /// Starts the shutdown of this scheduler by waking or posting its loop, so that
+    /// <see cref="FinishShutdown"/> runs on the scheduler's own thread once the item that is running
+    /// has returned.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Shutdown"/> calls it once, for the first request, under <c>lock (this)</c>. It can run on
+    /// any thread, not necessarily the scheduler's own, and while the lock is held, so it only signals or
+    /// posts and never waits. A scheduler whose loop is waiting uses <see cref="IsCurrentScheduler"/> to
+    /// tell whether the request came from inside one of its own items, which sees the request when it
+    /// returns.
+    /// </remarks>
     // Called when the shutdown should wake up whatever loop is waiting for a shutdown message
     // Called only once, not necessarily on the scheduler its thread, but this will be locked
     protected abstract void InitiateShutdown();
@@ -571,7 +583,7 @@ public abstract class Scheduler
             ExceptionDispatchInfo.Capture(error).Throw();
     }
 
-    // Waits until the queued item has run, or until the shutdown has finished. CompleteShutdown always runs after the
+    // Waits until the queued item has run, or until the shutdown has finished. FinishShutdown always runs after the
     // item that is running at that moment, so once _finished is set nothing can still set ready.
     private void WaitOrDie(ManualResetEventSlim ready)
     {

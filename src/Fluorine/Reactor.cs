@@ -21,8 +21,10 @@ namespace Fluorine;
 /// <see cref="Reactor(Scheduler)"/> keep the reactor alive until then, so dropping the last reference
 /// does not free it. A reactor that lives as long as the program needs no <see cref="Dispose"/>.
 /// <see cref="Reactor(bool)"/> and <see cref="Reactor(Scheduler, bool)"/> choose whether the scheduler
-/// keeps it alive. With <c>keepAlive: false</c> it lives only through its owner, the registers its
-/// reactions read and its queued runs, and it can be collected without being disposed. An
+/// keeps it alive. With <c>keepAlive: false</c> it lives only through its owner and the registers its
+/// reactions read, and it can be collected without being disposed. Queued runs of its reactions,
+/// immediate or timed, do not keep it alive, and a queued run whose reactor was collected before the
+/// run started does not happen. An
 /// <see cref="AutoNotify"/> object is created that way, so it needs no <see cref="Dispose"/> to be
 /// freed. <see cref="Dispose"/> is how to stop a reaction early. See semantics-cs.md 2.1–2.12.</para>
 /// </remarks>
@@ -66,8 +68,10 @@ public class Reactor : IDisposable
     /// </remarks>
     /// <param name="keepAlive">When true, the scheduler keeps the reactor alive until it is disposed or the
     /// scheduler shuts down. When false, the scheduler holds it weakly: the reactor lives only through its
-    /// owner, the registers its reactions read and its queued runs, and it can be collected without being
-    /// disposed. The choice is fixed for the life of the reactor.</param>
+    /// owner and the registers its reactions read, and it can be collected without being disposed. Queued
+    /// runs of its reactions, immediate or timed, do not keep it alive, and a queued run whose reactor was
+    /// collected before the run started does not happen. The choice is fixed for the life of the
+    /// reactor.</param>
     /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
     public Reactor(bool keepAlive) : this(Scheduler.Current, keepAlive)
     {
@@ -97,8 +101,10 @@ public class Reactor : IDisposable
     /// <param name="scheduler">The scheduler that runs the reactions of this reactor.</param>
     /// <param name="keepAlive">When true, the scheduler keeps the reactor alive until it is disposed or the
     /// scheduler shuts down. When false, the scheduler holds it weakly: the reactor lives only through its
-    /// owner, the registers its reactions read and its queued runs, and it can be collected without being
-    /// disposed. The choice is fixed for the life of the reactor.</param>
+    /// owner and the registers its reactions read, and it can be collected without being disposed. Queued
+    /// runs of its reactions, immediate or timed, do not keep it alive, and a queued run whose reactor was
+    /// collected before the run started does not happen. The choice is fixed for the life of the
+    /// reactor.</param>
     /// <exception cref="ReactiveException"><paramref name="scheduler"/> is null.</exception>
     public Reactor(Scheduler scheduler, bool keepAlive)
     {

@@ -203,6 +203,7 @@ public sealed class DispatcherScheduler : Scheduler
         _timer.Start();
     }
 
+    /// <inheritdoc/>
     protected override void InitiateShutdown()
     {
         if (_ownsDispatcher)

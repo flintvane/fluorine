@@ -158,6 +158,7 @@ public sealed class WinFormsScheduler : Scheduler
         _timer.Start();
     }
 
+    /// <inheritdoc/>
     protected override void InitiateShutdown()
         => syncContext.Post(d => FinishShutdown(), null);
 

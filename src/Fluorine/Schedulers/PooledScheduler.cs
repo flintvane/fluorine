@@ -171,7 +171,7 @@ public class PooledScheduler : Scheduler
                 _scheduled = false;
                 if (IsFinishing)
                 {
-                    // If Shutdown() raced in after the check in try above, CompleteShutdown()
+                    // If Shutdown() raced in after the check in try above, FinishShutdown()
                     // has not run yet; schedule one more pump to complete it on the logical thread.
                     if (!_shutdownDone)
                     {
@@ -194,6 +194,7 @@ public class PooledScheduler : Scheduler
         }
     }
     
+    /// <inheritdoc/>
     protected override void InitiateShutdown()
     {
         if (!_timerDisposed)

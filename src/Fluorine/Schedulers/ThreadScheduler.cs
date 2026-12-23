@@ -81,6 +81,7 @@ public sealed class ThreadScheduler : Scheduler
         Monitor.Pulse(this);
     }
 
+    /// <inheritdoc/>
     protected override void InitiateShutdown()
     {
         if (IsCurrentScheduler) return;
