@@ -161,7 +161,7 @@ static class Program
     static Cell RunCell(Scenario scenario, SchedulerHost? host, Options opt)
     {
         string schedulerName = host?.Name ?? "baseline";
-        Console.Write($"  {scenario.Id,-8} {scenario.Name,-44} ");
+        Console.Write($"  {scenario.Id,-8} {scenario.Name,-46} ");
         Console.Out.Flush();
         Work? work = null;
         try
@@ -324,7 +324,26 @@ static class Program
             ["A3", "A4", "B1", "B2-10", "B2-100", "B3-10", "B4", "B6"]);
         PrintCross(results, "Reconfigured reactions and their static twins (median per update)",
             ["C1", "C4a", "C2", "C4b", "C3", "C4c"]);
-        PrintDeltas(results);
+        PrintDeltas(results,
+            "Reconfiguration minus static twin (median per update)",
+            "C3 alternates 1 and 11 reads (average 6). C4c always reads 6.",
+            [
+                ("C1", "C4a", "C1-C4a"),
+                ("C2", "C4b", "C2-C4b"),
+                ("C3", "C4c", "C3-C4c")
+            ]);
+        PrintCross(results, "Batched reactions (median per update)",
+            ["T-B1", "T-B2-10", "T-B2-100", "T-B3-10", "T-B4"]);
+        PrintCross(results, "Batched reconfigured reactions and their static twins (median per update)",
+            ["T-C1", "T-C4a", "T-C2", "T-C4b", "T-C3", "T-C4c"]);
+        PrintDeltas(results,
+            "Batched reconfiguration minus batched static twin (median per update)",
+            "T-C3 alternates 1 and 11 reads (average 6). T-C4c always reads 6. Same widths as C3 and C4c.",
+            [
+                ("T-C1", "T-C4a", "T-C1-T-C4a"),
+                ("T-C2", "T-C4b", "T-C2-T-C4b"),
+                ("T-C3", "T-C4c", "T-C3-T-C4c")
+            ]);
 
         var bad = results.Where(r => r.Status != "ok").ToList();
         if (bad.Count > 0)
@@ -372,7 +391,7 @@ static class Program
 
     static void PrintCross(List<Cell> results, string title, string[] ids)
     {
-        var schedulers = results.Select(r => r.Scheduler).Distinct().ToList();
+        var schedulers = results.Select(r => r.Scheduler).Where(s => s != "baseline").Distinct().ToList();
         if (schedulers.Count == 0)
             return;
         Console.WriteLine("=== " + title + " ===");
@@ -398,20 +417,18 @@ static class Program
         Console.WriteLine();
     }
 
-    static void PrintDeltas(List<Cell> results)
+    static void PrintDeltas(
+        List<Cell> results,
+        string title,
+        string note,
+        (string Reconfig, string Static, string Label)[] pairs)
     {
-        (string Reconfig, string Static, string Label)[] pairs =
-        [
-            ("C1", "C4a", "C1-C4a"),
-            ("C2", "C4b", "C2-C4b"),
-            ("C3", "C4c", "C3-C4c")
-        ];
         var schedulers = results.Where(r => r.Scheduler != "baseline").Select(r => r.Scheduler).Distinct().ToList();
         if (schedulers.Count == 0)
             return;
 
-        Console.WriteLine("=== Reconfiguration minus static twin (median per update) ===");
-        Console.WriteLine("  C3 reads 1 register on half its runs and 10 on the other half. C4c always reads 10.");
+        Console.WriteLine("=== " + title + " ===");
+        Console.WriteLine("  " + note);
         var rows = new List<string[]>();
         foreach (var scheduler in schedulers)
         {
@@ -436,7 +453,11 @@ static class Program
             rows.Add(row);
         }
 
-        PrintTable(["Scheduler", "C1-C4a", "C2-C4b", "C3-C4c"], rows, leftColumns: 1);
+        var headers = new string[pairs.Length + 1];
+        headers[0] = "Scheduler";
+        for (int i = 0; i < pairs.Length; i++)
+            headers[i + 1] = pairs[i].Label;
+        PrintTable(headers, rows, leftColumns: 1);
         Console.WriteLine();
     }
 
@@ -584,7 +605,7 @@ static class Program
             if (!opt.Matches(scenario))
                 continue;
             string where = scenario.UsesScheduler ? "each scheduler" : "once, no scheduler";
-            Console.WriteLine($"  {scenario.Id,-8} {scenario.Name,-44} {where}");
+            Console.WriteLine($"  {scenario.Id,-8} {scenario.Name,-46} {where}");
         }
     }
 
@@ -602,7 +623,9 @@ static class Program
               --scheduler <list>   Comma-separated schedulers to run:
                                    thread, pooled, dispatcher, winforms, puddle, circuit
               --filter <list>      Comma-separated substrings matched against the benchmark
-                                   id and name. Example: --filter B2,C1
+                                   id and name. Example: --filter B2,T-C1
+                                   --filter T- selects the batched rows. --filter B1 also
+                                   matches T-B1, and --filter B2 also matches T-B2-10.
               --quick              Smoke run: 2 measured rounds, 1 warmup, 15 ms target
               --rounds <n>         Measured rounds per cell (default 7, or 2 with --quick)
               --csv <path>         CSV file, or a directory (default perf/results/fluorine-benchmarks.csv)

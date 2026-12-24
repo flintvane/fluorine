@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Reflection;
 using Fluorine;
 
 namespace Fluorine.Benchmarks;
@@ -80,7 +79,7 @@ sealed class SchedulerHost : IDisposable
         new("winforms", "WinFormsScheduler", WinFormsScheduler.CreateNew("bench-winforms"), true, () => { });
 
     public static SchedulerHost Puddle() =>
-        new("puddle", "PuddleScheduler", InternalSchedulers.CreatePuddle("bench-puddle"), false, () => { });
+        new("puddle", "PuddleScheduler", PuddleScheduler.CreateNew("bench-puddle"), false, () => { });
 
     public static SchedulerHost Circuit()
     {
@@ -93,7 +92,7 @@ sealed class SchedulerHost : IDisposable
             SynchronizationContext.SetSynchronizationContext(context);
             try
             {
-                scheduler = InternalSchedulers.CreateCircuit();
+                scheduler = new CircuitScheduler();
             }
             catch (Exception ex)
             {
@@ -138,7 +137,7 @@ sealed class SchedulerHost : IDisposable
             try
             {
                 scheduler.Shutdown();
-                InternalSchedulers.WaitUntilFinished(scheduler);
+                scheduler.WaitUntilFinished();
             }
             catch (Exception ex)
             {
@@ -259,62 +258,6 @@ sealed class SchedulerKind
         if (error != null)
             throw error;
         return host!;
-    }
-}
-
-/// <summary>
-/// PuddleScheduler and CircuitScheduler are internal. The benchmark reaches them by reflection
-/// so the library surface stays unchanged.
-/// </summary>
-static class InternalSchedulers
-{
-    static readonly Assembly Blazor = typeof(FluorineServiceCollectionExtensions).Assembly;
-    static readonly MethodInfo WaitMethod = typeof(Scheduler).GetMethod(
-        "WaitUntilFinished",
-        BindingFlags.Instance | BindingFlags.NonPublic)
-        ?? throw new InvalidOperationException("Scheduler.WaitUntilFinished is missing.");
-
-    public static void WaitUntilFinished(Scheduler scheduler) => WaitMethod.Invoke(scheduler, null);
-
-    public static Scheduler CreatePuddle(string name)
-    {
-        var type = Blazor.GetType("Fluorine.PuddleScheduler")
-            ?? throw new InvalidOperationException("Fluorine.PuddleScheduler was not found in Fluorine.Blazor.");
-        var method = type.GetMethod(
-            "CreateNew",
-            BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly,
-            null,
-            [typeof(string)],
-            null)
-            ?? throw new InvalidOperationException("PuddleScheduler.CreateNew(string) was not found.");
-        try
-        {
-            return (Scheduler)method.Invoke(null, [name])!;
-        }
-        catch (TargetInvocationException ex)
-        {
-            throw Wait.Unwrap(ex);
-        }
-    }
-
-    public static Scheduler CreateCircuit()
-    {
-        var type = Blazor.GetType("Fluorine.CircuitScheduler")
-            ?? throw new InvalidOperationException("Fluorine.CircuitScheduler was not found in Fluorine.Blazor.");
-        var ctor = type.GetConstructor(
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-            null,
-            Type.EmptyTypes,
-            null)
-            ?? throw new InvalidOperationException("CircuitScheduler's constructor was not found.");
-        try
-        {
-            return (Scheduler)ctor.Invoke(null)!;
-        }
-        catch (TargetInvocationException ex)
-        {
-            throw Wait.Unwrap(ex);
-        }
     }
 }
 

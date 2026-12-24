@@ -19,5 +19,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fluorine.Tests" />
+    <InternalsVisibleTo Include="Fluorine.Benchmarks" />
   </ItemGroup>
 </Project>
