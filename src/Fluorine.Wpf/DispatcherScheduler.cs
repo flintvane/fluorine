@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows.Threading;
 
@@ -17,9 +16,7 @@ namespace Fluorine;
 /// thread lives. <see cref="Reactor()"/> picks it up through <see cref="Scheduler.Current"/> when created on that
 /// thread.</para>
 /// <para><see cref="Scheduler.Queue(Action)"/> hands the work to the dispatcher at normal priority and returns
-/// at once; it never blocks. One dispatcher turn runs the due items that fit in a few milliseconds, then yields
-/// so input and rendering stay responsive. A reaction runs when the dispatcher reaches it, in order with the
-/// other queued work.
+/// at once; it never blocks. A reaction runs when the dispatcher reaches it, in order with the other queued work.
 /// Work that throws is logged through <see cref="Reactive.UnhandledException"/> and the dispatcher keeps going.</para>
 /// <para>After <see cref="Scheduler.Shutdown"/> or <see cref="Reactive.Shutdown"/> has finished, a scheduler
 /// made by <see cref="CreateNew(string, ApartmentState?)"/> ends the dispatcher thread it created, and one attached with
@@ -48,30 +45,11 @@ namespace Fluorine;
 /// </example>
 public sealed class DispatcherScheduler : Scheduler
 {
-    // A few milliseconds of due work, then the dispatcher turn ends so input and rendering can run.
-    // Stopwatch, not Now: TickCount64 often moves in ~15 ms steps, which is coarser than this budget.
-    const long SliceMs = 3;
-    static readonly long SliceTicks = Math.Max(1, Stopwatch.Frequency * SliceMs / 1000);
-
-    // One delegate for every posted turn. BeginInvoke still allocates the operation; this avoids a closure on top.
-    static readonly Action<object> PostedRun = RunPosted;
+    const long SliceMs = 15;
 
     readonly Dispatcher _dispatcher;
     readonly bool _ownsDispatcher;
     readonly DispatcherTimer _timer;
-
-    // Dispatcher thread only. True from Start until Stop. QueueRun, the tick and FinishShutdown all run there.
-    bool _timerRunning;
-
-    // "A QueueRun operation is waiting in the dispatcher queue." Guarded by lock (this).
-    bool _queueRunQueued;
-
-    // QueueRun frames on this thread, minus a plain action currently inside RunObject.
-    // Guarded by lock (this). While > 0 the drain loop sees new items itself, so a reaction
-    // chain posts no extra turn. An action drops the count: it may open a modal pump
-    // (ShowDialog, PushFrame), and work queued while that pump runs has to be posted for the
-    // pump to see it. The count is restored when the action returns.
-    int _queueRunDepth;
 
     internal DispatcherScheduler(Dispatcher dispatcher, bool ownsDispatcher)
     {
@@ -180,146 +158,66 @@ public sealed class DispatcherScheduler : Scheduler
     /// <inheritdoc />
     protected override void OnQueueModified()
     {
-        // Called under lock (this), on whichever thread queued the item.
-        // A live drain runs the new item itself. Depth is zero for a plain action, so a modal
-        // pump opened from that action gets a posted turn and can run the item.
-        if (_queueRunDepth > 0)
-            return;
-
         QueueQueueRun();
     }
 
-    // Caller holds lock (this).
-    void QueueQueueRun()
-    {
-        if (_queueRunQueued || IsFinishing)
-            return;
-        _queueRunQueued = true;
-        _dispatcher.BeginInvoke(DispatcherPriority.Normal, PostedRun, this);
-    }
+    private bool queueRunQueued;
 
+    static readonly Action<object> PostedRun = RunPosted;
     static void RunPosted(object state) => Reactive.SafeInvoke(((DispatcherScheduler)state).QueueRun);
 
-    void QueueRun()
+    private void QueueQueueRun()
     {
-        StopTimer();
-        long sliceStart = Stopwatch.GetTimestamp();
-        lock (this)
-        {
-            // This turn is running now. A later post has to set the flag again.
-            // A nested turn, from a modal pump inside a plain action, clears its own post the same way.
-            _queueRunQueued = false;
-            _queueRunDepth++;
-        }
-
-        try
-        {
-            while (RunOne())
-            {
-                if (unchecked(Stopwatch.GetTimestamp() - sliceStart) >= SliceTicks)
-                    break;
-            }
-        }
-        finally
-        {
-            // RunObject swallows action and reaction failures. The re-entrancy check in Reaction.Run
-            // still throws; schedule whatever is left so that throw does not strand the queue.
-            // This also runs for a turn that was entered from a modal pump. The outer turn is still
-            // on the stack: it continues its own loop, or schedules here, after the action returns.
-            lock (this)
-            {
-                _queueRunDepth--;
-                if (!IsFinishing)
-                    ScheduleAfterDrain();
-            }
-        }
+        if (queueRunQueued) return;
+        queueRunQueued = true;
+        _dispatcher.BeginInvoke(DispatcherPriority.Normal, PostedRun, this);
     }
-
-    // One item per call, in its own frame. While the drain waits, or moves on to the next item, no stack
-    // slot still refers to the previous one, so a finished run does not keep its reaction and that
-    // reaction's reactor reachable (semantics.md 12.13). A local in QueueRun itself can stay reported
-    // live by the JIT, in Debug builds, even after it is set to null.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    bool RunOne()
+    
+    private void QueueRun()
     {
         object exe;
-        bool action;
-        lock (this)
-        {
-            if (IsFinishing)
-                return false;
-            exe = Dequeue(Now, out _);
-            if (exe == null)
-                return false;
-
-            // Reactions stay inside the drain, so R1 -> R2 -> R3 posts nothing. A plain action may
-            // open a modal pump; drop the count around RunObject so OnQueueModified posts for it.
-            action = exe is Action;
-            if (action)
-                _queueRunDepth--;
-        }
-
-        try
-        {
-            RunObject(exe);
-            return true;
-        }
-        finally
-        {
-            if (action)
-            {
-                lock (this)
-                    _queueRunDepth++;
-            }
-        }
-    }
-
-    // Caller holds lock (this). Runs on the dispatcher thread.
-    void ScheduleAfterDrain()
-    {
-        if (IsFinishing || _queueRunQueued)
-            return;
-        if (!HasQueued(out long due))
-            return;
-
-        long now = Now;
-        if (due <= now)
-        {
-            QueueQueueRun();
-            return;
-        }
-
-        ulong wait = unchecked((ulong)due - (ulong)now);
-        WakeUpIn(wait);
-    }
-
-    void WakeUp(object sender, EventArgs e)
-    {
-        // The tick has fired. DispatcherTimer keeps going until Stop.
-        StopTimer();
-        QueueRun();
-    }
-
-    void WakeUpIn(ulong wait)
-    {
-        if (wait > 60000)
-            wait = 60000; // Every minute waking up just to check is not too wrong
-        var interval = TimeSpan.FromMilliseconds(wait);
-        if (_timerRunning && _timer.Interval == interval)
-            return;
-        if (_timerRunning)
-            StopTimer();
-        _timer.Interval = interval;
-        _timer.Start();
-        _timerRunning = true;
-    }
-
-    void StopTimer()
-    {
-        if (!_timerRunning)
-            return;
-        _timerRunning = false;
         _timer.Stop();
+        long stop = Scheduler.Now + SliceMs;
+        bool willContinueAfterwards=true;
+        while (willContinueAfterwards)
+        {
+            lock (this)
+            {
+                // Only at the last one do we decide to clear the flag
+                if (IsFinishing)
+                {
+                    queueRunQueued = false;
+                    return;
+                }
+                var now = Now;
+                exe = Dequeue(now, out var nextDue);
+                if (exe == null)
+                {
+                    ulong wait = ((ulong)nextDue) - (ulong)now;
+                    queueRunQueued = false;
+                    if (!QueueEmpty) WakeUpIn(wait);
+                    return;
+                }
+                willContinueAfterwards = Scheduler.Now < stop;
+                if (!willContinueAfterwards)
+                    queueRunQueued = false;
+            }
+            RunObject(exe);
+        }
+
+        lock (this)
+            if (!QueueEmpty)
+                QueueQueueRun();
+    }
+
+    private void WakeUp(object sender, EventArgs e)
+        => QueueRun();
+
+    private void WakeUpIn(ulong wait)
+    {
+        if (wait > 60000) wait = 60000; // Every minute waking up just to check is not too wrong
+        _timer.Interval = TimeSpan.FromMilliseconds(wait);
+        _timer.Start();
     }
 
     /// <inheritdoc/>
@@ -329,7 +227,7 @@ public sealed class DispatcherScheduler : Scheduler
             // Invoke shutdown on the own thread will hang as the thread cannot finish
             _dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
         else
-            // If the dispatcher is on another thread and we don't own the dispatcher then
+            // If the dispatcher is on another thread and we don't own the dispatcher then 
             // we can only request the scheduler shutdown on the other one and do nothing else
             _dispatcher.Queue(FinishShutdown, DispatcherPriority.Send);
     }
@@ -337,11 +235,8 @@ public sealed class DispatcherScheduler : Scheduler
     /// <inheritdoc/>
     protected override void FinishShutdown()
     {
-        lock (this)
-            _queueRunQueued = false;
+        lock (this) queueRunQueued = false;
 
-        // One stop on the way out, even when the flag is already clear: a tick must not land after this.
-        _timerRunning = false;
         _timer.Stop();
         base.FinishShutdown();
     }

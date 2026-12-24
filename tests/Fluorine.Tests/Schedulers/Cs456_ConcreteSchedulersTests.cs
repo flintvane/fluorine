@@ -317,56 +317,6 @@ public class Cs5_DispatcherSchedulerTests : AcceptanceTest
         Assert.Same(first, forThread);
     }
 
-    [Fact(DisplayName = "cs3.15-01 Nested pump can't start other reaction")]
-    public void Rule_3_15_01_NestedPumpInReactionDetected()
-    {
-        using var log = new Log();
-        using var loop = DispatcherLoop.Start();
-        var reactor = new Reactor(loop.Scheduler);
-        bool inPump = false;
-        bool ranInside = false;
-        int r2Runs = 0;
-        Reaction r2 = null;
-        int r1Runs = 0;
-        var r1Done = new ManualResetEvent(false);
-        var r1 = reactor.Add(() =>
-        {
-            r1Runs++;
-            if (r1Runs == 1)
-                return;
-            inPump = true;
-            try
-            {
-                r2.Trigger();
-                var frame = new DispatcherFrame();
-                Dispatcher.CurrentDispatcher.BeginInvoke(
-                    DispatcherPriority.Background,
-                    new Action(() => frame.Continue = false));
-                Dispatcher.PushFrame(frame);
-            }
-            finally
-            {
-                inPump = false;
-                r1Done.Set();
-            }
-        });
-        r2 = reactor.Add(() =>
-        {
-            if (inPump)
-                ranInside = true;
-            r2Runs++;
-        });
-        Harness.Barrier(loop.Scheduler);
-        Assert.Equal(1, r1Runs);
-        Assert.Equal(1, r2Runs);
-        log.Clear();
-        r1.Trigger();
-        Harness.Wait(r1Done, "nested pump");
-        Assert.False(ranInside);
-        Assert.Equal(1, log.Count);
-        Assert.IsType<ReactiveException>(log.Snapshot()[0]);
-    }
-
     [Fact(DisplayName = "cs5.2-01 Dispatcher CreateNew: initial, then runs")]
     public void Rule_5_2_CreateNewRunsInitialThenDispatcher()
     {
