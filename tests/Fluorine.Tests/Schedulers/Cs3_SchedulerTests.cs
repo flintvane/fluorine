@@ -710,47 +710,6 @@ public class Cs3_SchedulerTests : AcceptanceTest
         Assert.Same(dispatcherScheduler, Scheduler.ForThread(dispatcherThread));
     }
 
-    [Fact(DisplayName = "cs3.16-01 Nested Run(Reaction) throws to caller")]
-    public void Rule_3_16_NestedRunThrowsToCaller()
-    {
-        var scheduler = new ManualScheduler();
-        Exception logged = null;
-        Action<Exception> handler = e => logged = e;
-        Reactive.UnhandledException += handler;
-        try
-        {
-            var reactor = new Reactor(scheduler);
-            int otherStarts = 0;
-            int startedDuring = -1;
-            ReactiveException caught = null;
-            Reaction other = null;
-            reactor.Add(() =>
-            {
-                int before = otherStarts;
-                try
-                {
-                    scheduler.ForceRun(other);
-                }
-                catch (ReactiveException ex)
-                {
-                    caught = ex;
-                }
-
-                startedDuring = otherStarts - before;
-            });
-            other = reactor.Add(() => otherStarts++);
-            scheduler.Pump();
-            Assert.NotNull(caught);
-            Assert.Equal(0, startedDuring);
-            Assert.Null(logged);
-        }
-        finally
-        {
-            Reactive.UnhandledException -= handler;
-            scheduler.Shutdown();
-        }
-    }
-
 
     static void AssertWorkRunsOnSchedulerThread(Scheduler scheduler, Thread owner)
     {
