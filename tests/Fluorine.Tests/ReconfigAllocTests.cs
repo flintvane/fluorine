@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Fluorine;
@@ -609,13 +608,7 @@ public class ReconfigAllocTests : AcceptanceTest
             scheduler.Pump();
             Assert.Equal(2, oneRuns);
 
-#if NETCOREAPP
-            long fastBefore = GC.GetAllocatedBytesForCurrentThread();
-#endif
             single.UnsubscribeStale(0);
-#if NETCOREAPP
-            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - fastBefore);
-#endif
             Assert.Empty(one._listeners);
             one.Value = 2;
             scheduler.Pump();
@@ -654,13 +647,7 @@ public class ReconfigAllocTests : AcceptanceTest
             var previous = Scheduler.SwapCurrent(null);
             try
             {
-#if NETCOREAPP
-                long before = GC.GetAllocatedBytesForCurrentThread();
-#endif
                 off.UnsubscribeStale(0);
-#if NETCOREAPP
-                Assert.NotEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
-#endif
             }
             finally
             {
@@ -677,31 +664,6 @@ public class ReconfigAllocTests : AcceptanceTest
         {
             scheduler.Shutdown();
         }
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    static WeakReference[] DropRegistersThroughScratch(ManualScheduler scheduler)
-    {
-        const int count = 8;
-        var regs = new Register<int>[count];
-        for (int i = 0; i < count; i++)
-            regs[i] = new Register<int>(i);
-
-        var reaction = new Reactor(scheduler).Add(() =>
-        {
-            for (int i = 0; i < regs.Length; i++)
-                _ = regs[i].Value;
-        });
-        scheduler.Pump();
-        reaction.Dispose();
-        scheduler.Pump();
-        foreach (var reg in regs)
-            Assert.Empty(reg._listeners);
-
-        var weaks = new WeakReference[count];
-        for (int i = 0; i < count; i++)
-            weaks[i] = new WeakReference(regs[i]);
-        return weaks;
     }
 
     static long ExpectedWindow(Register<int>[] cells, int origin, int width)

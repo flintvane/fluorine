@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+#if NET48
 using System.Linq;
+#endif
 #if NET6_0_OR_GREATER
 using System.Runtime.InteropServices;
 #endif
@@ -409,7 +411,7 @@ public sealed class Reaction : QueuedItem, IDisposable
         if (keep == _executionCount && _seenCount == count)  return;
 
 #if NET48
-        var d = _deps.ToList().AsReadOnly();
+        var d = _deps.ToList();
 #else
         var d = _deps;
 #endif
