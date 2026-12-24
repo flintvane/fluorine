@@ -394,8 +394,8 @@ public sealed class Reaction : QueuedItem, IDisposable
         }
         finally
         {
-            UnsubscribeStale(_executionCount);
             Recording = null;
+            UnsubscribeStale(_executionCount);
             scheduler.PauseCount = 0;
             scheduler.CurrentReaction = null;
         }
