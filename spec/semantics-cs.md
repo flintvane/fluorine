@@ -68,12 +68,11 @@ The classes below are the standard realisation of a register. Other storage mode
 2.18 `Reaction.Current` is a public static property. It returns the reaction that is running on this thread, whether it is paused or not, or null when none is running. Reads are attributed to it while `Reaction.IsRecording` is true (1.3).
 
 **Pause**
-2.19 `Reaction.PauseRecording()` increments the pause count of the running reaction on this thread. While the count is above zero, the reaction is paused and reads on that thread are not recorded (1.3, 9.1).
-2.20 `Reaction.ContinueRecording()` decrements the count. Recording resumes when the count is zero again. Calling it while the count is zero throws `ReactiveException` and leaves the count at zero (9.3, 15.4).
-2.21 The pause count is logically associated with a reaction. Outside a running reaction there is no pause count, so `PauseRecording()` and `ContinueRecording()` have no effect there.
-2.22 `Reaction.IsRecording` is a public static property. It returns true when a reaction is running on this thread and its pause count is zero, that is, when a read on this thread is recorded now. It returns false outside a reaction and while the pause count is above zero.
-2.23 The count ends with the running reaction (9.3).
-2.24 The count is wrapped in the following forms: `Reaction.Pause()` returns an `IDisposable` that continues recording when disposed; `Reaction.Pause(Action)` and `Reaction.Pause<T>(Func<T>)` pause, run the delegate and continue in a `finally` block. Pauses are reentrant (9.2).
+2.19 Pausing stops recording reads of the running reaction on this thread (1.3, 9.1). There are no standalone `PauseRecording` or `ContinueRecording` methods; pausing is scoped through `Reaction.Pause` (2.24).
+2.21 Pausing is logically associated with the running reaction. Outside a running reaction, pausing has no effect (2.24).
+2.22 `Reaction.IsRecording` is a public static property. It returns true when a reaction is running on this thread and is not paused, that is, when a read on this thread is recorded now. It returns false outside a reaction and while the running reaction is paused.
+2.23 Any unended pause ends with the running reaction (9.3), so an undisposed handle from `Reaction.Pause()` never leaves a later reaction paused.
+2.24 Pausing is offered in three forms: `Reaction.Pause()` pauses recording and returns an `IDisposable` that resumes recording when disposed, or `null` when no reaction is running on this thread or the running reaction is already paused (so `using (Reaction.Pause())` handles both, and disposing a handle more than once has no further effect); `Reaction.Pause(Action)` and `Reaction.Pause<T>(Func<T>)` pause, run the delegate, and resume in a `finally` block. Pauses are reentrant (9.2).
 
 **Timed runs**
 
@@ -195,7 +194,6 @@ The continuation resumes on the captured synchronisation context, usually the UI
 |---|---|---|
 | Creating a reactor on a thread without a scheduler | `Reactor()` | 2.2 |
 | Passing a null scheduler to a reactor | `Reactor(Scheduler)` | 2.3 |
-| Ending a pause that was not started | `Reaction.ContinueRecording()` at a pause count of zero | 2.20 |
 | Attempting to create a second scheduler on a thread | `CreateNew`, `AttachToCurrent` of another type | 3.13 |
 | Starting a reaction while another one runs on the same thread | `Reaction.Run()`, through a nested pump | 3.16 |
 | Executing a reaction inline off the logical thread of its scheduler, or while a reaction records | `Reaction.Execute()` | 3.20 |
