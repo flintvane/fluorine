@@ -66,20 +66,12 @@ public sealed class DispatcherScheduler : Scheduler
     // "A QueueRun operation is waiting in the dispatcher queue." Guarded by lock (this).
     bool _queueRunQueued;
 
-    // QueueRun frames on this thread. Guarded by lock (this). While > 0, the drain sees new items itself.
+    // QueueRun frames on this thread, minus a plain action currently inside RunObject.
+    // Guarded by lock (this). While > 0 the drain loop sees new items itself, so a reaction
+    // chain posts no extra turn. An action drops the count: it may open a modal pump
+    // (ShowDialog, PushFrame), and work queued while that pump runs has to be posted for the
+    // pump to see it. The count is restored when the action returns.
     int _queueRunDepth;
-
-    // RunObject frames on this thread. Volatile so the dispatcher hook can skip the lock when it is zero.
-    volatile int _insideRunObject;
-
-    // A nested dispatcher pump has posted or started work while an item is running. Guarded by lock (this).
-    bool _nestedPump;
-
-    // An item queued further work and no pump has asked for it yet. The drain runs it after the item returns.
-    // Guarded by lock (this).
-    bool _deferredPump;
-
-    bool _hooked;
 
     internal DispatcherScheduler(Dispatcher dispatcher, bool ownsDispatcher)
     {
@@ -87,9 +79,6 @@ public sealed class DispatcherScheduler : Scheduler
         _ownsDispatcher = ownsDispatcher;
         _timer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher);
         _timer.Tick += WakeUp;
-        // Constructor runs on the dispatcher thread (CreateNew posts it, AttachToCurrent is called there).
-        _dispatcher.Hooks.OperationPosted += OnOperationPosted;
-        _hooked = true;
     }
 
     /// <summary>
@@ -192,40 +181,12 @@ public sealed class DispatcherScheduler : Scheduler
     protected override void OnQueueModified()
     {
         // Called under lock (this), on whichever thread queued the item.
-        if (_insideRunObject > 0)
-        {
-            // The running item might be inside a nested pump (a modal dialog, DoEvents, PushFrame).
-            // That pump only sees work that has been posted. A plain chain has no pump: the drain
-            // runs the new item when this one returns, and posting now would allocate a turn per link.
-            if (_nestedPump)
-                QueueQueueRun();
-            else
-                _deferredPump = true;
-            return;
-        }
-
+        // A live drain runs the new item itself. Depth is zero for a plain action, so a modal
+        // pump opened from that action gets a posted turn and can run the item.
         if (_queueRunDepth > 0)
             return;
 
         QueueQueueRun();
-    }
-
-    // Raised on the thread that posted, outside the dispatcher's own lock.
-    void OnOperationPosted(object sender, DispatcherHookEventArgs e)
-    {
-        if (_insideRunObject == 0)
-            return;
-
-        lock (this)
-        {
-            if (_insideRunObject == 0)
-                return;
-            _nestedPump = true;
-            if (!_deferredPump)
-                return;
-            _deferredPump = false;
-            QueueQueueRun();
-        }
     }
 
     // Caller holds lock (this).
@@ -242,10 +203,11 @@ public sealed class DispatcherScheduler : Scheduler
     void QueueRun()
     {
         StopTimer();
-        long sliceEnd = Stopwatch.GetTimestamp() + SliceTicks;
+        long sliceStart = Stopwatch.GetTimestamp();
         lock (this)
         {
             // This turn is running now. A later post has to set the flag again.
+            // A nested turn, from a modal pump inside a plain action, clears its own post the same way.
             _queueRunQueued = false;
             _queueRunDepth++;
         }
@@ -254,7 +216,7 @@ public sealed class DispatcherScheduler : Scheduler
         {
             while (RunOne())
             {
-                if (unchecked(Stopwatch.GetTimestamp() - sliceEnd) >= 0)
+                if (unchecked(Stopwatch.GetTimestamp() - sliceStart) >= SliceTicks)
                     break;
             }
         }
@@ -262,6 +224,8 @@ public sealed class DispatcherScheduler : Scheduler
         {
             // RunObject swallows action and reaction failures. The re-entrancy check in Reaction.Run
             // still throws; schedule whatever is left so that throw does not strand the queue.
+            // This also runs for a turn that was entered from a modal pump. The outer turn is still
+            // on the stack: it continues its own loop, or schedules here, after the action returns.
             lock (this)
             {
                 _queueRunDepth--;
@@ -279,6 +243,7 @@ public sealed class DispatcherScheduler : Scheduler
     bool RunOne()
     {
         object exe;
+        bool action;
         lock (this)
         {
             if (IsFinishing)
@@ -286,7 +251,12 @@ public sealed class DispatcherScheduler : Scheduler
             exe = Dequeue(Now, out _);
             if (exe == null)
                 return false;
-            _insideRunObject++;
+
+            // Reactions stay inside the drain, so R1 -> R2 -> R3 posts nothing. A plain action may
+            // open a modal pump; drop the count around RunObject so OnQueueModified posts for it.
+            action = exe is Action;
+            if (action)
+                _queueRunDepth--;
         }
 
         try
@@ -296,14 +266,10 @@ public sealed class DispatcherScheduler : Scheduler
         }
         finally
         {
-            lock (this)
+            if (action)
             {
-                _insideRunObject--;
-                if (_insideRunObject == 0)
-                {
-                    _nestedPump = false;
-                    _deferredPump = false;
-                }
+                lock (this)
+                    _queueRunDepth++;
             }
         }
     }
@@ -377,18 +343,6 @@ public sealed class DispatcherScheduler : Scheduler
         // One stop on the way out, even when the flag is already clear: a tick must not land after this.
         _timerRunning = false;
         _timer.Stop();
-        Unhook();
         base.FinishShutdown();
-    }
-
-    void Unhook()
-    {
-        if (!_hooked)
-            return;
-        _hooked = false;
-        // CreateNew calls FinishShutdown after Dispatcher.Run has returned.
-        if (_dispatcher.HasShutdownStarted)
-            return;
-        _dispatcher.Hooks.OperationPosted -= OnOperationPosted;
     }
 }
