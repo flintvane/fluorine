@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 #if NET48
 using System.Linq;
 #endif
@@ -54,10 +55,20 @@ public sealed class Reaction : QueuedItem, IDisposable
     Action _lambda;
     internal Timing _timing = Timing.Unscheduled;
 
+    private static readonly ConditionalWeakTable<Reaction, WeakReaction> weakReactions = new ConditionalWeakTable<Reaction, WeakReaction>();
+
     // Reused queue node for a keepAlive: false reactor. The scheduler heap stores this
     // WeakReaction, and it holds only a WeakReference, so a queued run does not keep the
     // reaction or its reactor alive (semantics.md 12.13).
-    internal WeakReaction _weakEntry;
+    internal WeakReaction _weakEntry
+    {
+        get
+        {
+            weakReactions.TryGetValue(this, out WeakReaction r);
+            return r;
+        }
+        set => weakReactions.Add(this, value);
+    }
 
     int _executionCount;
 
@@ -109,7 +120,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// <exception cref="ReactiveException">Called off the logical thread of the reaction's scheduler, or
     /// while a reaction is recording, before the shutdown of the scheduler began.</exception>
     public void Execute() => _reactor.Execute(this);
-    
+
     /// <summary>
     /// Pauses recording until the returned scope is disposed. Use it in a <c>using</c> block around code
     /// whose reads must not subscribe the reaction, such as assigning a control that raises events.
@@ -141,7 +152,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// <param name="action">The code whose reads must not be recorded.</param>
     public static void Pause(Action action)
     {
-        var s=Scheduler.Current?.PauseRecording();
+        var s = Scheduler.Current?.PauseRecording();
         try
         {
             action?.Invoke();
@@ -167,7 +178,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// </example>
     public static T Pause<T>(Func<T> func)
     {
-        var s=Scheduler.Current?.PauseRecording();
+        var s = Scheduler.Current?.PauseRecording();
         try
         {
             return func();

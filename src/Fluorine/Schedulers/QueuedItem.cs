@@ -11,7 +11,7 @@ namespace Fluorine;
 /// The scheduler keeps its items ordered by due time, and items with the same due time in the order in which
 /// they were queued. A derived scheduler takes items from the queue through <see cref="Scheduler.Dequeue"/>.
 /// </remarks>
-public class QueuedItem : IComparable<QueuedItem>
+public class QueuedItem
 {
     internal long Due;
     internal long Sequence;
