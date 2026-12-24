@@ -824,6 +824,7 @@ public abstract class Scheduler
         {
             CurrentReaction = beforeR;
             PauseCount = beforeP;
+            Reaction.Recording = beforeP == 0 ? beforeR : null;
             if (added) outerReactions.Remove(beforeR);
         }
     }
