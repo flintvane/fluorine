@@ -54,6 +54,12 @@ public sealed class Reaction : QueuedItem, IDisposable
     readonly Dictionary<Register, int> _deps = new();
     Action _lambda;
     internal Timing _timing=Timing.Unscheduled;
+
+    // Reused queue node for a keepAlive: false reactor. The scheduler heap stores this
+    // WeakReaction, and it holds only a WeakReference, so a queued run does not keep the
+    // reaction or its reactor alive (semantics.md 12.13).
+    internal WeakReaction _weakEntry;
+
     int _executionCount;
 
     internal Reaction(Reactor reactor, string name, Action lambda)

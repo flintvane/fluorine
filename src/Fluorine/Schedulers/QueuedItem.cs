@@ -16,6 +16,10 @@ public class QueuedItem : IComparable<QueuedItem>
     internal long Due;
     internal long Sequence;
 
+    // Slot in the scheduler's heap, or -1 when this item is not queued. The heap clears the
+    // slot and sets this back to -1 on remove, so a finished item is not retained by the array.
+    internal int HeapIndex = -1;
+
     internal void CopyFrom(QueuedItem from)
     {
         Due=from.Due;

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Fluorine;
@@ -75,10 +76,13 @@ public class Register
     {
         lock (SyncRoot)
         {
-            var snapshot = new Reaction[_listeners.Count];
-            _listeners.CopyTo(snapshot);
-            for (var i = 0; i < snapshot.Length; i++)
-                snapshot[i].Trigger();
+            if (_listeners.Count == 0)
+                return;
+
+            // Trigger only requeues: it never runs a reaction, and every listener add or
+            // remove takes this same lock, so the set cannot change during the loop.
+            foreach (var listener in _listeners)
+                listener.Trigger();
         }
     }
 
@@ -243,13 +247,37 @@ public class Register<T>(T initial) : Register
         return Write(newValue, oldValue);
     }
 
+    // EqualityComparer<T>.Default matches object.Equals for these value types, and it does
+    // not box. A struct with its own Equals(object) or IEquatable<T> stays on object.Equals
+    // (semantics-cs.md 1.16): the two can disagree, and the register must follow object.Equals.
+    static readonly bool UseDefaultComparer = ComparerMatchesObjectEquals();
+
+    static bool ComparerMatchesObjectEquals()
+    {
+        var type = typeof(T);
+        return type.IsPrimitive
+            || type.IsEnum
+            || type == typeof(decimal)
+            || type == typeof(Guid)
+            || type == typeof(DateTime)
+            || type == typeof(DateTimeOffset)
+            || type == typeof(TimeSpan);
+    }
+
     private bool Write(T newValue, T snapshot)
     {
-        if (Equals(newValue, snapshot))
+        if (ValuesEqual(newValue, snapshot))
             return false;
         lock (this)
             _value = newValue;
         TriggerReactions();
         return true;
+    }
+
+    static bool ValuesEqual(T newValue, T snapshot)
+    {
+        if (UseDefaultComparer)
+            return EqualityComparer<T>.Default.Equals(newValue, snapshot);
+        return object.Equals(newValue, snapshot);
     }
 }
