@@ -177,8 +177,9 @@ static class Program
             ForceGc();
             work = scenario.Create(host);
             OpPlan plan = ChooseOps(work, scenario, opt, estimates, schedulerName);
+            int warmupOps = WarmupOps(plan, opt);
             for (int i = 0; i < opt.Warmup; i++)
-                work.Run(plan.Ops);
+                work.Run(warmupOps);
 
             var samples = new Sample[opt.Rounds];
             for (int r = 0; r < opt.Rounds; r++)
@@ -245,7 +246,7 @@ static class Program
     static OpPlan Plan(double opsPerSecond, Scenario scenario, Options opt, string source)
     {
         long cap = SafetyCap(scenario, opt);
-        double raw = opsPerSecond * (opt.TargetSeconds / opt.Rounds);
+        double raw = opsPerSecond * opt.RoundSeconds;
         if (double.IsNaN(raw) || raw < 0)
             raw = 0;
 
@@ -275,6 +276,21 @@ static class Program
         }
 
         return new OpPlan((int)ops, chosen);
+    }
+
+    /// <summary>
+    /// Warmup uses the same code path as a measured round, with fewer iterations.
+    /// A full one-second warmup on every cell would dominate the run.
+    /// </summary>
+    static int WarmupOps(OpPlan plan, Options opt)
+    {
+        double budget = Math.Min(Options.WarmupSeconds, opt.RoundSeconds);
+        double scaled = plan.Ops * (budget / opt.RoundSeconds);
+        if (double.IsNaN(scaled) || scaled < 1)
+            return 1;
+        if (scaled >= plan.Ops)
+            return plan.Ops;
+        return (int)Math.Round(scaled, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>
@@ -373,9 +389,9 @@ static class Program
         Console.WriteLine(
             $"Runtime {Environment.Version} | {Environment.ProcessorCount} processors | {gc} GC | {IntPtr.Size * 8}-bit");
         string mode = opt.Quick ? "quick" : "default";
-        double roundMs = opt.TargetSeconds / opt.Rounds * 1000.0;
+        double warmupMs = Math.Min(Options.WarmupSeconds, opt.RoundSeconds) * 1000.0;
         Console.WriteLine(
-            $"Mode {mode} | rounds {opt.Rounds.ToString(CultureInfo.InvariantCulture)} | warmup {opt.Warmup.ToString(CultureInfo.InvariantCulture)} | target {opt.TargetSeconds.ToString("0.###", CultureInfo.InvariantCulture)} s/cell ({roundMs.ToString("0.#", CultureInfo.InvariantCulture)} ms/round)");
+            $"Mode {mode} | rounds {opt.Rounds.ToString(CultureInfo.InvariantCulture)} | warmup {opt.Warmup.ToString(CultureInfo.InvariantCulture)} x {warmupMs.ToString("0.#", CultureInfo.InvariantCulture)} ms | round {opt.RoundSeconds.ToString("0.###", CultureInfo.InvariantCulture)} s");
         if (estimates.Loaded)
         {
             string ignored = estimates.SkippedLines > 0
@@ -479,7 +495,7 @@ static class Program
         if (ok.Count == 0)
             return;
 
-        double budget = opt.TargetSeconds / opt.Rounds * 1000.0;
+        double budget = opt.RoundSeconds * 1000.0;
         double[] rounds = ok.Select(c => c.RoundMs).OrderBy(v => v).ToArray();
         double median = rounds.Length % 2 == 1
             ? rounds[rounds.Length / 2]
@@ -782,10 +798,10 @@ static class Program
                                    id and name. Example: --filter B2,T-C1
                                    --filter T- selects the batched rows. --filter B1 also
                                    matches T-B1, and --filter B2 also matches T-B2-10.
-              --quick              Smoke run: 2 measured rounds, 1 warmup, 0.15 s per cell
-              --rounds <n>         Measured rounds per cell (default 5, or 2 with --quick)
-              --target-seconds <s> Total measured seconds per cell, split across rounds
-                                   (default 1, or 0.15 with --quick)
+              --quick              Smoke run: 3 measured rounds of 0.25 s, 1 short warmup
+              --rounds <n>         Measured rounds per cell (default 5, or 3 with --quick)
+              --round-seconds <s>  Target seconds for each measured round
+                                   (default 1, or 0.25 with --quick)
               --estimates <path>   Ops/second estimates CSV
                                    (default perf/results/ops-estimates.csv)
               --no-save-estimates  Read estimates and do not write them
@@ -915,9 +931,12 @@ sealed class Options
     public bool Help { get; private init; }
     public bool List { get; private init; }
     public bool Quick { get; private init; }
+    /// <summary>Upper bound on one warmup round. Shorter than a default measured round.</summary>
+    public const double WarmupSeconds = 0.05;
+
     public int Rounds { get; private init; }
     public int Warmup { get; private init; }
-    public double TargetSeconds { get; private init; }
+    public double RoundSeconds { get; private init; }
     public bool SaveEstimates { get; private init; }
     public string EstimatesPath { get; private init; } = "";
     public string CsvPath { get; private init; } = "";
@@ -953,7 +972,7 @@ sealed class Options
         bool quick = false;
         bool saveEstimates = true;
         int? rounds = null;
-        double? targetSeconds = null;
+        double? roundSeconds = null;
         string csv = DefaultCsv;
         string estimates = DefaultEstimates;
         var filters = new List<string>();
@@ -974,10 +993,10 @@ sealed class Options
                 rounds = ParseInt(Require(args, ref i, "--rounds"), "--rounds");
             else if (arg.StartsWith("--rounds=", StringComparison.Ordinal))
                 rounds = ParseInt(arg["--rounds=".Length..], "--rounds");
-            else if (arg == "--target-seconds")
-                targetSeconds = ParseDouble(Require(args, ref i, "--target-seconds"), "--target-seconds");
-            else if (arg.StartsWith("--target-seconds=", StringComparison.Ordinal))
-                targetSeconds = ParseDouble(arg["--target-seconds=".Length..], "--target-seconds");
+            else if (arg == "--round-seconds")
+                roundSeconds = ParseDouble(Require(args, ref i, "--round-seconds"), "--round-seconds");
+            else if (arg.StartsWith("--round-seconds=", StringComparison.Ordinal))
+                roundSeconds = ParseDouble(arg["--round-seconds=".Length..], "--round-seconds");
             else if (arg == "--estimates")
                 estimates = Require(args, ref i, "--estimates");
             else if (arg.StartsWith("--estimates=", StringComparison.Ordinal))
@@ -1000,8 +1019,8 @@ sealed class Options
 
         if (rounds is < 1)
             throw new OptionsException("--rounds must be at least 1.");
-        if (targetSeconds is double seconds && (seconds <= 0 || double.IsNaN(seconds) || double.IsInfinity(seconds)))
-            throw new OptionsException("--target-seconds must be a positive number.");
+        if (roundSeconds is double seconds && (seconds <= 0 || double.IsNaN(seconds) || double.IsInfinity(seconds)))
+            throw new OptionsException("--round-seconds must be a positive number.");
         if (string.IsNullOrWhiteSpace(estimates))
             throw new OptionsException("--estimates needs a path.");
 
@@ -1017,9 +1036,9 @@ sealed class Options
             Help = help,
             List = list,
             Quick = quick,
-            Rounds = rounds ?? (quick ? 2 : 5),
+            Rounds = rounds ?? (quick ? 3 : 5),
             Warmup = warmup,
-            TargetSeconds = targetSeconds ?? (quick ? 0.15 : 1.0),
+            RoundSeconds = roundSeconds ?? (quick ? 0.25 : 1.0),
             SaveEstimates = saveEstimates,
             EstimatesPath = estimates,
             CsvPath = string.IsNullOrWhiteSpace(csv) ? DefaultCsv : csv,

@@ -16,9 +16,9 @@ The project targets `net10.0-windows` and references `Fluorine`, `Fluorine.Wpf`,
 | --- | --- |
 | `--scheduler <list>` | Comma-separated schedulers. Names: `thread`, `pooled`, `dispatcher` (alias `wpf`), `winforms` (alias `forms`), `puddle` (alias `wasm`), `circuit` (alias `blazor-server`). Default: all of them. This filter does not apply to A1 and A2. |
 | `--filter <list>` | Comma-separated tokens. A benchmark runs when its id or its name contains any token (case-insensitive). `B2` matches `B2-10`, `B2-100`, `T-B2-10`, and `T-B2-100`. `B1` matches `B1` and `T-B1`, and does not match `B2`. `T-` matches every batched id. `T-B2` matches only the batched fan-out rows. |
-| `--quick` | Smoke run: 2 measured rounds, 1 warmup round, 0.15 s total measured time per cell (about 75 ms per round). |
-| `--rounds <n>` | Measured rounds (default 5, or 2 with `--quick`). Warmup stays 2, or 1 with `--quick`. |
-| `--target-seconds <s>` | Total measured time per cell, split evenly across the rounds. Default 1 second, or 0.15 seconds with `--quick`. An explicit value overrides the quick default. |
+| `--quick` | Smoke run: 3 measured rounds of 0.25 s, and 1 warmup round of at most 50 ms. An explicit `--rounds` or `--round-seconds` overrides that one setting. |
+| `--rounds <n>` | Measured rounds (default 5, or 3 with `--quick`). Warmup stays 2, or 1 with `--quick`. |
+| `--round-seconds <s>` | Target measured duration of each measured round. Default 1 second, or 0.25 seconds with `--quick`. |
 | `--estimates <path>` | CSV of saved operations-per-second estimates. Default: `perf/results/ops-estimates.csv` (relative to the current directory). |
 | `--no-save-estimates` | Read the estimates file and do not write it back. Cells still run. |
 | `--csv <path>` | CSV file, or a directory that receives `fluorine-benchmarks.csv`. Default: `perf/results/fluorine-benchmarks.csv` (relative to the current directory). |
@@ -33,12 +33,16 @@ An unknown option exits with code 2. A cell whose run count or observed value is
 
 Before each benchmark the harness calls `GC.Collect`, `GC.WaitForPendingFinalizers`, and `GC.Collect` once. It does not collect between rounds.
 
-One cell's measured work lasts about `--target-seconds` (default 1 second, or 0.15 seconds with `--quick`). That budget is split evenly across the measured rounds. The default is 5 rounds, so each round is about 200 ms. `--quick` uses 2 rounds, about 75 ms each. Warmup rounds use the same iteration count and are discarded: 2 by default, 1 with `--quick`.
+Each measured round lasts about `--round-seconds` (default 1 second, or 0.25 seconds with `--quick`). The default is 5 rounds, so the reported median is the middle of five one-second samples. Rounds of a few hundred milliseconds get swallowed by GC and OS hiccups; a full second leaves that noise as a fraction of the sample. `--quick` uses 3 rounds.
+
+A default run measures 5 seconds per cell. The catalog is about 180 cells, so the timed work is about 15 minutes. Startup, the forced collection before each cell, and warmup add to the wall clock. The first time a cell is seen, calibration adds more timed passes, so that run is longer. `--quick` measures 0.75 seconds per cell.
+
+Warmup rounds are discarded. There are 2 by default and 1 with `--quick`. Each one runs at most 50 ms of iterations (or the whole round, when `--round-seconds` is shorter than that), so warmup does not add seconds per cell.
 
 The iteration count comes from a saved operations-per-second estimate for that scenario and scheduler:
 
 ```text
-opsPerRound = max(minOps, round(opsPerSecond * targetSeconds / rounds))
+opsPerRound = max(minOps, round(opsPerSecond * roundSeconds))
 ```
 
 The hot loop does not read the clock. It runs exactly `opsPerRound` operations. Reported latency, throughput, and allocations are measured from those rounds. The estimate is never copied into the result.
@@ -73,7 +77,7 @@ There is no per-scenario cap whose job is to keep a default run short. Two bound
 
 The run counter and the integers written into registers are 32-bit. Each round is capped so one calibration pass, the warmup passes, and the measured rounds stay under half of `int.MaxValue`. The cap is `int.MaxValue / 2 / passes / max(1, reactionsPerOp)`, where `passes` is `1 + warmup + rounds`. With the default 2 warmup rounds and 5 measured rounds that is about 134 million operations for a one-reaction row, about 13 million for a chain of 10, and about 1.3 million for a 100-reaction fan-out.
 
-`B5` creates a reaction on every operation and disposes it before the next add, so only one reaction is live. A bad estimate must not ask one round to allocate millions of those objects, so `B5` is also capped at 1,000,000 operations per round. At rates this suite has measured, a 200 ms round is a few tens of thousands of operations, well under either cap. Other per-operation allocations (queue nodes, the listener snapshot taken by a write) are released as the round runs and have no separate cap. The overflow guard still limits them.
+`B5` creates a reaction on every operation and disposes it before the next add, so only one reaction is live. A bad estimate must not ask one round to allocate millions of those objects, so `B5` is also capped at 1,000,000 operations per round. At rates this suite has measured, a one-second round is tens of thousands of operations on `ThreadScheduler` and about 500,000 on `CircuitScheduler`, under that cap. Other per-operation allocations (queue nodes, the listener snapshot taken by a write) are released as the round runs and have no separate cap. The overflow guard still limits them. Warmup is shorter than a measured round, so the guard, which counts each warmup as a full pass, is a little tighter than the iterations a cell actually runs.
 
 ## Waiting for a reaction
 
@@ -202,8 +206,8 @@ Dispatcher and WinForms times include the UI message pump: one posted turn per q
 - Build with `-c Release`. A Debug build of this project measures the debug library.
 - UI schedulers keep a foreground or message-loop thread. Shutdown has a 30 second timeout. A failed dispatcher shutdown can keep the process alive because that thread is not a background thread.
 - Round-trip rows include waking a scheduler that is parked between items. Action batch rows (`A3b`, `A3rb`) let the scheduler run while later items are still being queued, so they are lower per item. Reaction batch rows (`T-`) do every update inside one queued action and run each reaction inline, so the per-update figure drops the wake-up.
-- Reconfiguration allocates on the scheduler thread when a dependency stamp is stale. On a round-trip row the time delta against the static twin can be smaller than the noise of a thread wake-up, and the scheduler-byte column is the more stable signal. On a batched row the wake-up is paid once per batch, so the time delta is easier to see. Compare medians from a default run (5 rounds, about 1 second measured per cell), not from `--quick`.
-- `--quick` writes the same estimates file as a default run. A short round can read slightly slower because fixed per-round work is spread over fewer operations, so the moving average can nudge the next default round a little above 200 ms until a default run pulls it back.
+- Reconfiguration allocates on the scheduler thread when a dependency stamp is stale. On a round-trip row the time delta against the static twin can be smaller than the noise of a thread wake-up, and the scheduler-byte column is the more stable signal. On a batched row the wake-up is paid once per batch, so the time delta is easier to see. Compare medians from a default run (5 rounds of about 1 second), not from `--quick`.
+- `--quick` writes the same estimates file as a default run. A 0.25 s round can read slightly slower because fixed per-round work is spread over fewer operations, so the moving average can nudge the next default round a little above 1 second until a default run pulls it back.
 - Filter tokens are substrings. `--filter A3` also selects `A3b`, `A3r`, and `A3rb`. `--filter B1` also selects `T-B1`. `--filter T-` selects every batched row.
 - `B5` includes the barrier that waits for the detaching run, so it is slower than `Reactor.Add` alone.
 - `A1` still allocates the listener snapshot on the writing thread when nothing is listening.

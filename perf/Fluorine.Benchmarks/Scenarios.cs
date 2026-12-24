@@ -69,7 +69,8 @@ static class Scenarios
 
     // B5 constructs a reaction on every operation and disposes it before the next add,
     // so the live set stays at one. The cap stops a bad estimate from allocating
-    // millions of those objects in a single round. It sits far above a 200 ms round.
+    // millions of those objects in a single round. A one-second round at the rates
+    // measured so far stays under it.
     const int CreateDisposeOpsCap = 1_000_000;
 
     public static readonly Scenario[] All = Build();
