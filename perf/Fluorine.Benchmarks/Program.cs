@@ -47,8 +47,9 @@ static class Program
         }
 
         Faults.Hook();
+        var estimates = OpsEstimates.Load(opt.EstimatesPath);
         var started = Stopwatch.StartNew();
-        PrintHeader(opt);
+        PrintHeader(opt, estimates);
 
         var selected = Scenarios.All.Where(opt.Matches).ToList();
         var baselines = selected.Where(s => !s.UsesScheduler).ToList();
@@ -59,7 +60,7 @@ static class Program
         {
             Console.WriteLine("Baseline (no scheduler)");
             foreach (var scenario in baselines)
-                results.Add(RunCell(scenario, null, opt));
+                results.Add(RunCell(scenario, null, opt, estimates));
             Console.WriteLine();
         }
 
@@ -101,17 +102,24 @@ static class Program
                         continue;
                     }
 
-                    results.Add(RunCell(scenario, host, opt));
+                    results.Add(RunCell(scenario, host, opt, estimates));
                 }
             }
 
             Console.WriteLine();
         }
 
-        PrintReport(results);
+        foreach (var cell in results)
+        {
+            if (cell.Status == "ok")
+                estimates.Update(cell.Id, cell.Scheduler, cell.OpsPerSec);
+        }
+
+        PrintReport(results, opt);
         string csv = WriteCsv(opt.CsvPath, opt, results);
         Console.WriteLine();
         Console.WriteLine("CSV: " + csv);
+        SaveEstimates(opt, estimates);
         Console.WriteLine("Sink last value: " + Sink.Last + " (kept so reads and writes stay live)");
         Console.WriteLine($"Finished in {started.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s");
 
@@ -158,7 +166,7 @@ static class Program
             throw primary;
     }
 
-    static Cell RunCell(Scenario scenario, SchedulerHost? host, Options opt)
+    static Cell RunCell(Scenario scenario, SchedulerHost? host, Options opt, OpsEstimates estimates)
     {
         string schedulerName = host?.Name ?? "baseline";
         Console.Write($"  {scenario.Id,-8} {scenario.Name,-46} ");
@@ -168,16 +176,17 @@ static class Program
         {
             ForceGc();
             work = scenario.Create(host);
-            int ops = Calibrate(work, scenario, opt);
+            OpPlan plan = ChooseOps(work, scenario, opt, estimates, schedulerName);
             for (int i = 0; i < opt.Warmup; i++)
-                work.Run(ops);
+                work.Run(plan.Ops);
 
             var samples = new Sample[opt.Rounds];
             for (int r = 0; r < opt.Rounds; r++)
-                samples[r] = MeasureRound(work, host, ops, scenario.Id);
+                samples[r] = MeasureRound(work, host, plan.Ops, scenario.Id);
 
-            var cell = Cell.FromSamples(schedulerName, scenario, samples, opt.Rounds);
-            Console.WriteLine($"{FormatTime(cell.MedianNs)}   {FormatRate(cell.OpsPerSec)}   n={cell.OpsPerRound.ToString(CultureInfo.InvariantCulture)}");
+            var cell = Cell.FromSamples(schedulerName, scenario, samples, opt.Rounds, plan.Source);
+            Console.WriteLine(
+                $"{FormatTime(cell.MedianNs)}   {FormatRate(cell.OpsPerSec)}   n={cell.OpsPerRound.ToString(CultureInfo.InvariantCulture)}   round {cell.RoundMs.ToString("0.0", CultureInfo.InvariantCulture)} ms   {plan.Source}");
             return cell;
         }
         catch (Exception ex)
@@ -207,14 +216,85 @@ static class Program
         }
     }
 
-    static int Calibrate(Work work, Scenario scenario, Options opt)
+    static OpPlan ChooseOps(Work work, Scenario scenario, Options opt, OpsEstimates estimates, string scheduler)
     {
-        int probe = scenario.ProbeOps;
-        work.Run(probe);
-        int ops = Scale(Time(work, probe), probe, scenario, opt);
-        // The first probe can be colder than a steady round, which would leave the measured
-        // rounds far below the target. Time the scaled count once and adjust.
-        return Scale(Time(work, ops), ops, scenario, opt);
+        if (estimates.TryGet(scenario.Id, scheduler, out double known))
+            return Plan(known, scenario, opt, "estimate");
+
+        // No saved rate yet. An untimed probe lets the JIT settle. Timed probes then
+        // scale toward the round budget. A tiny or cold sample is timed again, up to
+        // three times, and a pass already within 10% is kept. The hot loop itself
+        // never reads the clock.
+        int ops = Math.Max(scenario.ProbeOps, scenario.MinOps);
+        work.Run(ops);
+        OpPlan plan = new OpPlan(ops, "calibrated");
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            plan = Plan(MeasureRate(work, ops), scenario, opt, "calibrated");
+            if (plan.Ops == ops)
+                return plan;
+            double ratio = plan.Ops / (double)ops;
+            ops = plan.Ops;
+            if (ratio is >= 0.9 and <= 1.1)
+                return plan;
+        }
+
+        return plan;
+    }
+
+    static OpPlan Plan(double opsPerSecond, Scenario scenario, Options opt, string source)
+    {
+        long cap = SafetyCap(scenario, opt);
+        double raw = opsPerSecond * (opt.TargetSeconds / opt.Rounds);
+        if (double.IsNaN(raw) || raw < 0)
+            raw = 0;
+
+        string chosen = source;
+        long ops;
+        if (double.IsPositiveInfinity(raw) || raw > cap)
+        {
+            ops = cap;
+            chosen = "capped";
+        }
+        else
+        {
+            ops = (long)Math.Round(raw, MidpointRounding.AwayFromZero);
+            if (ops < scenario.MinOps)
+            {
+                ops = scenario.MinOps;
+                chosen = "min";
+            }
+        }
+
+        if (ops < 1)
+            ops = 1;
+        if (ops > cap)
+        {
+            ops = cap;
+            chosen = "capped";
+        }
+
+        return new OpPlan((int)ops, chosen);
+    }
+
+    /// <summary>
+    /// The run counter and the integers written into registers are 32-bit. Budget one
+    /// calibration pass plus warmup and measured rounds, and stay under half of
+    /// <see cref="int.MaxValue"/> so a cell cannot wrap those counters. Scenarios that
+    /// allocate per operation can set a tighter <see cref="Scenario.MemoryCap"/>.
+    /// </summary>
+    static long SafetyCap(Scenario scenario, Options opt)
+    {
+        int reactions = Math.Max(1, scenario.ReactionsPerOp);
+        int passes = 1 + opt.Warmup + opt.Rounds;
+        long cap = (long)int.MaxValue / 2 / reactions / passes;
+        if (scenario.MemoryCap > 0 && scenario.MemoryCap < cap)
+            cap = scenario.MemoryCap;
+        if (cap < scenario.MinOps)
+            cap = scenario.MinOps;
+        if (cap > int.MaxValue)
+            cap = int.MaxValue;
+        return cap;
     }
 
     static long Time(Work work, int ops)
@@ -225,15 +305,12 @@ static class Program
         return sw.ElapsedTicks;
     }
 
-    static int Scale(long ticks, int completed, Scenario scenario, Options opt)
+    static double MeasureRate(Work work, int ops)
     {
-        double perOpNs = Math.Max(TicksToNs(ticks) / completed, 0.1);
-        long ops = (long)Math.Ceiling(opt.TargetMs * 1_000_000.0 / perOpNs);
-        if (ops < scenario.MinOps)
-            ops = scenario.MinOps;
-        if (ops > scenario.MaxOps)
-            ops = scenario.MaxOps;
-        return (int)ops;
+        double seconds = Time(work, ops) / (double)Stopwatch.Frequency;
+        if (seconds <= 0)
+            seconds = 1.0 / Stopwatch.Frequency;
+        return ops / seconds;
     }
 
     static Sample MeasureRound(Work work, SchedulerHost? host, int ops, string id)
@@ -289,21 +366,60 @@ static class Program
         GC.Collect();
     }
 
-    static double TicksToNs(long ticks) => ticks * (1_000_000_000.0 / Stopwatch.Frequency);
-
-    static void PrintHeader(Options opt)
+    static void PrintHeader(Options opt, OpsEstimates estimates)
     {
         string gc = GCSettings.IsServerGC ? "server" : "workstation";
         Console.WriteLine("Fluorine benchmarks");
         Console.WriteLine(
             $"Runtime {Environment.Version} | {Environment.ProcessorCount} processors | {gc} GC | {IntPtr.Size * 8}-bit");
         string mode = opt.Quick ? "quick" : "default";
+        double roundMs = opt.TargetSeconds / opt.Rounds * 1000.0;
         Console.WriteLine(
-            $"Mode {mode} | rounds {opt.Rounds.ToString(CultureInfo.InvariantCulture)} | warmup {opt.Warmup.ToString(CultureInfo.InvariantCulture)} | target {opt.TargetMs.ToString("0", CultureInfo.InvariantCulture)} ms");
+            $"Mode {mode} | rounds {opt.Rounds.ToString(CultureInfo.InvariantCulture)} | warmup {opt.Warmup.ToString(CultureInfo.InvariantCulture)} | target {opt.TargetSeconds.ToString("0.###", CultureInfo.InvariantCulture)} s/cell ({roundMs.ToString("0.#", CultureInfo.InvariantCulture)} ms/round)");
+        if (estimates.Loaded)
+        {
+            string ignored = estimates.SkippedLines > 0
+                ? $", ignored {estimates.SkippedLines.ToString(CultureInfo.InvariantCulture)} bad line(s)"
+                : "";
+            Console.WriteLine(
+                $"Estimates: loaded {estimates.Count.ToString(CultureInfo.InvariantCulture)} from {opt.EstimatesPath}{ignored}");
+        }
+        else
+        {
+            Console.WriteLine("Estimates: " + estimates.LoadNote + " (" + opt.EstimatesPath + ")");
+        }
+
+        if (!opt.SaveEstimates)
+            Console.WriteLine("Estimates will not be saved.");
         Console.WriteLine();
     }
 
-    static void PrintReport(List<Cell> results)
+    static void SaveEstimates(Options opt, OpsEstimates estimates)
+    {
+        if (!opt.SaveEstimates)
+        {
+            Console.WriteLine("Estimates were not written (--no-save-estimates).");
+            return;
+        }
+
+        if (estimates.Count == 0)
+        {
+            Console.WriteLine("Estimates: nothing to write.");
+            return;
+        }
+
+        try
+        {
+            estimates.Save(opt.EstimatesPath);
+            Console.WriteLine("Estimates: " + Path.GetFullPath(opt.EstimatesPath));
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Estimates were not written: " + ex.Message);
+        }
+    }
+
+    static void PrintReport(List<Cell> results, Options opt)
     {
         var baselines = results.Where(r => r.Scheduler == "baseline").ToList();
         if (baselines.Count > 0)
@@ -353,6 +469,46 @@ static class Program
                 Console.WriteLine($"  {cell.Scheduler,-20} {cell.Id,-8} {cell.Status}: {cell.Note}");
             Console.WriteLine();
         }
+
+        PrintBudget(results, opt);
+    }
+
+    static void PrintBudget(List<Cell> results, Options opt)
+    {
+        var ok = results.Where(r => r.Status == "ok").ToList();
+        if (ok.Count == 0)
+            return;
+
+        double budget = opt.TargetSeconds / opt.Rounds * 1000.0;
+        double[] rounds = ok.Select(c => c.RoundMs).OrderBy(v => v).ToArray();
+        double median = rounds.Length % 2 == 1
+            ? rounds[rounds.Length / 2]
+            : (rounds[rounds.Length / 2 - 1] + rounds[rounds.Length / 2]) / 2.0;
+        int within = ok.Count(c => Math.Abs(c.RoundMs - budget) <= 0.25 * budget);
+        int capped = ok.Count(c => c.OpsSource == "capped");
+        int atMin = ok.Count(c => c.OpsSource == "min");
+        Console.WriteLine(
+            $"Round budget {budget.ToString("0.0", CultureInfo.InvariantCulture)} ms | median round {median.ToString("0.0", CultureInfo.InvariantCulture)} ms | {within.ToString(CultureInfo.InvariantCulture)}/{ok.Count.ToString(CultureInfo.InvariantCulture)} within 25% | {capped.ToString(CultureInfo.InvariantCulture)} capped | {atMin.ToString(CultureInfo.InvariantCulture)} at minimum");
+
+        var far = ok.Where(c => Math.Abs(c.RoundMs - budget) > 0.25 * budget).ToList();
+        if (far.Count == 0)
+        {
+            Console.WriteLine();
+            return;
+        }
+
+        Console.WriteLine("Rounds outside 25% of the budget:");
+        int shown = Math.Min(far.Count, 20);
+        for (int i = 0; i < shown; i++)
+        {
+            var cell = far[i];
+            Console.WriteLine(
+                $"  {cell.Scheduler,-20} {cell.Id,-8} {cell.RoundMs.ToString("0.0", CultureInfo.InvariantCulture)} ms  {cell.OpsSource}");
+        }
+
+        if (far.Count > shown)
+            Console.WriteLine($"  ... {(far.Count - shown).ToString(CultureInfo.InvariantCulture)} more");
+        Console.WriteLine();
     }
 
     static void PrintCells(List<Cell> cells)
@@ -626,8 +782,13 @@ static class Program
                                    id and name. Example: --filter B2,T-C1
                                    --filter T- selects the batched rows. --filter B1 also
                                    matches T-B1, and --filter B2 also matches T-B2-10.
-              --quick              Smoke run: 2 measured rounds, 1 warmup, 15 ms target
-              --rounds <n>         Measured rounds per cell (default 7, or 2 with --quick)
+              --quick              Smoke run: 2 measured rounds, 1 warmup, 0.15 s per cell
+              --rounds <n>         Measured rounds per cell (default 5, or 2 with --quick)
+              --target-seconds <s> Total measured seconds per cell, split across rounds
+                                   (default 1, or 0.15 with --quick)
+              --estimates <path>   Ops/second estimates CSV
+                                   (default perf/results/ops-estimates.csv)
+              --no-save-estimates  Read estimates and do not write them
               --csv <path>         CSV file, or a directory (default perf/results/fluorine-benchmarks.csv)
               --list               List benchmarks and schedulers, then exit
               --help               Show this text
@@ -639,6 +800,8 @@ static class Program
 }
 
 readonly record struct Sample(long Ticks, long CallerBytes, long SchedBytes, int Ops);
+
+readonly record struct OpPlan(int Ops, string Source);
 
 sealed class Cell
 {
@@ -658,6 +821,8 @@ sealed class Cell
     public int ReactionsPerOp { get; private init; }
     public int OpsPerRound { get; private init; }
     public int Rounds { get; private init; }
+    public string OpsSource { get; private init; } = "";
+    public double RoundMs { get; private init; }
 
     public string Brief()
     {
@@ -668,7 +833,7 @@ sealed class Cell
             $"{MedianNs:0.0} ns   {OpsPerSec:0}/s   n={OpsPerRound}{per}");
     }
 
-    public static Cell FromSamples(string scheduler, Scenario scenario, Sample[] samples, int rounds)
+    public static Cell FromSamples(string scheduler, Scenario scenario, Sample[] samples, int rounds, string opsSource)
     {
         double[] ns = samples.Select(s => s.Ticks * (1_000_000_000.0 / Stopwatch.Frequency) / s.Ops).ToArray();
         Array.Sort(ns);
@@ -699,7 +864,9 @@ sealed class Cell
             BytesSched = bytesSched,
             ReactionsPerOp = scenario.ReactionsPerOp,
             OpsPerRound = samples[0].Ops,
-            Rounds = rounds
+            Rounds = rounds,
+            OpsSource = opsSource,
+            RoundMs = median * samples[0].Ops / 1_000_000.0
         };
     }
 
@@ -743,13 +910,16 @@ sealed class Cell
 sealed class Options
 {
     const string DefaultCsv = "perf/results/fluorine-benchmarks.csv";
+    const string DefaultEstimates = "perf/results/ops-estimates.csv";
 
     public bool Help { get; private init; }
     public bool List { get; private init; }
     public bool Quick { get; private init; }
     public int Rounds { get; private init; }
     public int Warmup { get; private init; }
-    public double TargetMs { get; private init; }
+    public double TargetSeconds { get; private init; }
+    public bool SaveEstimates { get; private init; }
+    public string EstimatesPath { get; private init; } = "";
     public string CsvPath { get; private init; } = "";
     public List<string> Filters { get; private init; } = [];
     public List<string> Schedulers { get; private init; } = [];
@@ -781,8 +951,11 @@ sealed class Options
         bool help = false;
         bool list = false;
         bool quick = false;
+        bool saveEstimates = true;
         int? rounds = null;
+        double? targetSeconds = null;
         string csv = DefaultCsv;
+        string estimates = DefaultEstimates;
         var filters = new List<string>();
         var schedulers = new List<string>();
 
@@ -795,10 +968,20 @@ sealed class Options
                 list = true;
             else if (arg == "--quick")
                 quick = true;
+            else if (arg == "--no-save-estimates")
+                saveEstimates = false;
             else if (arg == "--rounds")
                 rounds = ParseInt(Require(args, ref i, "--rounds"), "--rounds");
             else if (arg.StartsWith("--rounds=", StringComparison.Ordinal))
                 rounds = ParseInt(arg["--rounds=".Length..], "--rounds");
+            else if (arg == "--target-seconds")
+                targetSeconds = ParseDouble(Require(args, ref i, "--target-seconds"), "--target-seconds");
+            else if (arg.StartsWith("--target-seconds=", StringComparison.Ordinal))
+                targetSeconds = ParseDouble(arg["--target-seconds=".Length..], "--target-seconds");
+            else if (arg == "--estimates")
+                estimates = Require(args, ref i, "--estimates");
+            else if (arg.StartsWith("--estimates=", StringComparison.Ordinal))
+                estimates = arg["--estimates=".Length..];
             else if (arg == "--csv")
                 csv = Require(args, ref i, "--csv");
             else if (arg.StartsWith("--csv=", StringComparison.Ordinal))
@@ -817,6 +1000,10 @@ sealed class Options
 
         if (rounds is < 1)
             throw new OptionsException("--rounds must be at least 1.");
+        if (targetSeconds is double seconds && (seconds <= 0 || double.IsNaN(seconds) || double.IsInfinity(seconds)))
+            throw new OptionsException("--target-seconds must be a positive number.");
+        if (string.IsNullOrWhiteSpace(estimates))
+            throw new OptionsException("--estimates needs a path.");
 
         foreach (string token in schedulers)
         {
@@ -830,13 +1017,22 @@ sealed class Options
             Help = help,
             List = list,
             Quick = quick,
-            Rounds = rounds ?? (quick ? 2 : 7),
+            Rounds = rounds ?? (quick ? 2 : 5),
             Warmup = warmup,
-            TargetMs = quick ? 15 : 50,
+            TargetSeconds = targetSeconds ?? (quick ? 0.15 : 1.0),
+            SaveEstimates = saveEstimates,
+            EstimatesPath = estimates,
             CsvPath = string.IsNullOrWhiteSpace(csv) ? DefaultCsv : csv,
             Filters = filters,
             Schedulers = schedulers
         };
+    }
+
+    static double ParseDouble(string text, string name)
+    {
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+            throw new OptionsException(name + " needs a number.");
+        return value;
     }
 
     static string Require(string[] args, ref int index, string name)

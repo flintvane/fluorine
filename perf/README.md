@@ -16,8 +16,11 @@ The project targets `net10.0-windows` and references `Fluorine`, `Fluorine.Wpf`,
 | --- | --- |
 | `--scheduler <list>` | Comma-separated schedulers. Names: `thread`, `pooled`, `dispatcher` (alias `wpf`), `winforms` (alias `forms`), `puddle` (alias `wasm`), `circuit` (alias `blazor-server`). Default: all of them. This filter does not apply to A1 and A2. |
 | `--filter <list>` | Comma-separated tokens. A benchmark runs when its id or its name contains any token (case-insensitive). `B2` matches `B2-10`, `B2-100`, `T-B2-10`, and `T-B2-100`. `B1` matches `B1` and `T-B1`, and does not match `B2`. `T-` matches every batched id. `T-B2` matches only the batched fan-out rows. |
-| `--quick` | Smoke run: 2 measured rounds, 1 warmup round, about 15 ms per round. |
-| `--rounds <n>` | Measured rounds (default 7, or 2 with `--quick`). Warmup stays 2, or 1 with `--quick`. |
+| `--quick` | Smoke run: 2 measured rounds, 1 warmup round, 0.15 s total measured time per cell (about 75 ms per round). |
+| `--rounds <n>` | Measured rounds (default 5, or 2 with `--quick`). Warmup stays 2, or 1 with `--quick`. |
+| `--target-seconds <s>` | Total measured time per cell, split evenly across the rounds. Default 1 second, or 0.15 seconds with `--quick`. An explicit value overrides the quick default. |
+| `--estimates <path>` | CSV of saved operations-per-second estimates. Default: `perf/results/ops-estimates.csv` (relative to the current directory). |
+| `--no-save-estimates` | Read the estimates file and do not write it back. Cells still run. |
 | `--csv <path>` | CSV file, or a directory that receives `fluorine-benchmarks.csv`. Default: `perf/results/fluorine-benchmarks.csv` (relative to the current directory). |
 | `--list` | Print the catalog and exit. |
 | `--help` | Print usage and exit. |
@@ -30,11 +33,47 @@ An unknown option exits with code 2. A cell whose run count or observed value is
 
 Before each benchmark the harness calls `GC.Collect`, `GC.WaitForPendingFinalizers`, and `GC.Collect` once. It does not collect between rounds.
 
-Each benchmark is calibrated on the live scheduler. One untimed probe run lets the JIT settle. A second probe is timed and scaled toward 50 ms (15 ms with `--quick`). That scaled count is timed once more and scaled again, because the first probe is often colder than a steady round. The count is clamped per benchmark so a round cannot be tiny or huge. `B6` always walks at least 1000 registers, one full pass of the set. A clamp, or a scheduler that slows down after calibration, can leave a round shorter or longer than the target.
+One cell's measured work lasts about `--target-seconds` (default 1 second, or 0.15 seconds with `--quick`). That budget is split evenly across the measured rounds. The default is 5 rounds, so each round is about 200 ms. `--quick` uses 2 rounds, about 75 ms each. Warmup rounds use the same iteration count and are discarded: 2 by default, 1 with `--quick`.
 
-Warmup rounds are discarded. The reported time is the median of the measured rounds. The spread column is the minimum and maximum of those rounds. The CSV also has the first and third quartiles. Throughput is `1e9 / median nanoseconds`.
+The iteration count comes from a saved operations-per-second estimate for that scenario and scheduler:
+
+```text
+opsPerRound = max(minOps, round(opsPerSecond * targetSeconds / rounds))
+```
+
+The hot loop does not read the clock. It runs exactly `opsPerRound` operations. Reported latency, throughput, and allocations are measured from those rounds. The estimate is never copied into the result.
+
+`B6` always walks at least 1000 registers, one full pass of the set. A round that hits a safety cap, or a scheduler that slows down after the count was chosen, can finish shorter or longer than the budget. The progress line prints the median round duration and how the count was chosen: `estimate` (saved rate), `calibrated` (this run probed), `capped` (a safety cap reduced the count), or `min` (the scenario minimum raised it). The report ends with how many measured rounds landed within 25% of the budget.
+
+The reported time is the median of the measured rounds. The spread column is the minimum and maximum of those rounds. The CSV also has the first and third quartiles. Throughput is `1e9 / median nanoseconds`.
 
 Values read and written are stored in `Sink.Last`, which is printed at the end, so a release build cannot delete the work.
+
+## Ops/second estimates
+
+`perf/results/ops-estimates.csv` stores one row per scenario and scheduler. `perf/results/.gitignore` ignores `*.csv`, so this file is not committed. Default and `--quick` runs share it. The rate does not depend on the time budget: `--quick` only changes how many operations that rate is multiplied by.
+
+```text
+scenario,scheduler,ops_per_second
+A1,baseline,16809245.36
+B1,ThreadScheduler,137083.25
+```
+
+The scheduler column is the host name printed in the report (`baseline`, `ThreadScheduler`, `PooledScheduler`, `DispatcherScheduler`, `WinFormsScheduler`, `PuddleScheduler`, `CircuitScheduler`). `--estimates <path>` reads and writes a different file. `--no-save-estimates` reads the file and leaves it unchanged.
+
+A missing file, an empty file, or a file with no usable rows is treated as no estimates. The run continues and calibrates. Lines that are not valid rows are skipped. A positive finite number is required. Rows for cells that `--filter` or `--scheduler` left out are kept. The file is rewritten at the end of the run.
+
+On the first run of a cell there is no estimate. The harness runs a short untimed probe so the JIT settles, then times a probe and turns that rate into an iteration count. It repeats that timed scale up to three times, and stops early when the next count is within 10% of the count just timed, because the short probe is often colder than a steady round. Measured rounds use the corrected count. There is still no clock check inside the hot loop.
+
+After a cell finishes with status `ok`, its saved rate becomes the measured operations per second. When a rate was already saved, the update is `0.5 * old + 0.5 * measured`. Failed and skipped cells do not update the file. The measured rate is `1e9 / median nanoseconds` from the rounds just run, which is the rate that predicts the median round duration.
+
+## Safety caps
+
+There is no per-scenario cap whose job is to keep a default run short. Two bounds remain.
+
+The run counter and the integers written into registers are 32-bit. Each round is capped so one calibration pass, the warmup passes, and the measured rounds stay under half of `int.MaxValue`. The cap is `int.MaxValue / 2 / passes / max(1, reactionsPerOp)`, where `passes` is `1 + warmup + rounds`. With the default 2 warmup rounds and 5 measured rounds that is about 134 million operations for a one-reaction row, about 13 million for a chain of 10, and about 1.3 million for a 100-reaction fan-out.
+
+`B5` creates a reaction on every operation and disposes it before the next add, so only one reaction is live. A bad estimate must not ask one round to allocate millions of those objects, so `B5` is also capped at 1,000,000 operations per round. At rates this suite has measured, a 200 ms round is a few tens of thousands of operations, well under either cap. Other per-operation allocations (queue nodes, the listener snapshot taken by a write) are released as the round runs and have no separate cap. The overflow guard still limits them.
 
 ## Waiting for a reaction
 
@@ -118,7 +157,7 @@ On `ThreadScheduler`, `PooledScheduler`, `DispatcherScheduler`, `WinFormsSchedul
 
 `PuddleScheduler.Execute` accepts only the thread that created the scheduler. Queued items run on the thread pool, so `Execute` would throw there. The puddle batch drops that queued run with `Requeue` and calls `Reaction.Run`, which is the run the pool pump would have performed, still inside the one pool turn. `Fluorine` and `Fluorine.Blazor` grant `InternalsVisibleTo` to `Fluorine.Benchmarks` for this, and for constructing the internal schedulers. The benchmark does not use reflection.
 
-The median is per update. Fan-out and the chain also report `/reaction`, the median divided by the runs that update caused. A round is capped (`T-B1` at 8,000 updates, `T-B2-100` at 800, and the others in between) so a default run stays short.
+The median is per update. Fan-out and the chain also report `/reaction`, the median divided by the runs that update caused. The iteration count is the shared estimate sized to the round budget, same as the other rows. Batched rows are fast, so a round contains many more updates than the round-trip row of the same scenario.
 
 | Id | What is timed | Round-trip twin |
 | --- | --- | --- |
@@ -163,7 +202,8 @@ Dispatcher and WinForms times include the UI message pump: one posted turn per q
 - Build with `-c Release`. A Debug build of this project measures the debug library.
 - UI schedulers keep a foreground or message-loop thread. Shutdown has a 30 second timeout. A failed dispatcher shutdown can keep the process alive because that thread is not a background thread.
 - Round-trip rows include waking a scheduler that is parked between items. Action batch rows (`A3b`, `A3rb`) let the scheduler run while later items are still being queued, so they are lower per item. Reaction batch rows (`T-`) do every update inside one queued action and run each reaction inline, so the per-update figure drops the wake-up.
-- Reconfiguration allocates on the scheduler thread when a dependency stamp is stale. On a round-trip row the time delta against the static twin can be smaller than the noise of a thread wake-up, and the scheduler-byte column is the more stable signal. On a batched row the wake-up is paid once per batch, so the time delta is easier to see. Compare medians from a default run (7 rounds), not from `--quick`.
+- Reconfiguration allocates on the scheduler thread when a dependency stamp is stale. On a round-trip row the time delta against the static twin can be smaller than the noise of a thread wake-up, and the scheduler-byte column is the more stable signal. On a batched row the wake-up is paid once per batch, so the time delta is easier to see. Compare medians from a default run (5 rounds, about 1 second measured per cell), not from `--quick`.
+- `--quick` writes the same estimates file as a default run. A short round can read slightly slower because fixed per-round work is spread over fewer operations, so the moving average can nudge the next default round a little above 200 ms until a default run pulls it back.
 - Filter tokens are substrings. `--filter A3` also selects `A3b`, `A3r`, and `A3rb`. `--filter B1` also selects `T-B1`. `--filter T-` selects every batched row.
 - `B5` includes the barrier that waits for the detaching run, so it is slower than `Reactor.Add` alone.
 - `A1` still allocates the listener snapshot on the writing thread when nothing is listening.

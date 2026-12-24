@@ -36,7 +36,13 @@ sealed class Scenario
     public int ReactionsPerOp { get; init; } = 1;
     public int ProbeOps { get; init; } = 32;
     public int MinOps { get; init; } = 8;
-    public int MaxOps { get; init; } = 200_000;
+
+    /// <summary>
+    /// Extra cap on operations per round for a scenario that allocates per operation.
+    /// 0 means only the shared overflow guard applies. This is not a time budget.
+    /// </summary>
+    public int MemoryCap { get; init; }
+
     public required Func<SchedulerHost?, Work> Create { get; init; }
 }
 
@@ -61,6 +67,11 @@ static class Scenarios
     const int GrowWide = 11;
     const int GrowStatic = 6;
 
+    // B5 constructs a reaction on every operation and disposes it before the next add,
+    // so the live set stays at one. The cap stops a bad estimate from allocating
+    // millions of those objects in a single round. It sits far above a 200 ms round.
+    const int CreateDisposeOpsCap = 1_000_000;
+
     public static readonly Scenario[] All = Build();
 
     static Scenario[] Build()
@@ -70,38 +81,38 @@ static class Scenarios
 
         return
     [
-        S("A1", "Register write, no listeners", false, 0, 4_000, 1_000, 5_000_000, _ => Writes()),
-        S("A2", "Register read, outside a reaction", false, 0, 4_000, 1_000, 5_000_000, _ => Reads()),
-        S("A3", "Scheduler.Queue round trip", true, 0, 40, 20, 100_000, h => QueueRound(h, "A3", false)),
-        S("A3b", "Scheduler.Queue batch", true, 0, 64, 32, 200_000, h => QueueBatch(h, "A3b", false)),
-        S("A3r", "Reactor.Queue round trip", true, 0, 40, 20, 100_000, h => QueueRound(h, "A3r", true)),
-        S("A3rb", "Reactor.Queue batch", true, 0, 64, 32, 200_000, h => QueueBatch(h, "A3rb", true)),
-        S("A4", "Scheduler.Run round trip", true, 0, 20, 10, 50_000, h => RunRound(h, "A4")),
-        S("B1", "1 register -> 1 reaction", true, 1, 40, 20, 200_000, h => FanOut(h, "B1", 1, false)),
-        S("B2-10", "Fan-out, 1 register -> 10 reactions", true, 10, 20, 8, 50_000, h => FanOut(h, "B2-10", 10, false)),
-        S("B2-100", "Fan-out, 1 register -> 100 reactions", true, 100, 4, 4, 5_000, h => FanOut(h, "B2-100", 100, false)),
-        S("B3-10", "Fan-in, 1 reaction reads 10 registers", true, 1, 20, 8, 50_000, h => FanIn(h, "B3-10", 10, true, false)),
-        S("B3-100", "Fan-in, 1 reaction reads 100 registers", true, 1, 8, 4, 10_000, h => FanIn(h, "B3-100", 100, true, false)),
-        S("B4", "Chain of 10 reactions", true, ChainDepth, 10, 8, 20_000, h => Chain(h, "B4", false)),
-        S("B5", "Create, first run, dispose", true, 1, 10, 8, 10_000, h => CreateDispose(h, "B5")),
-        S("B6", "1000 independent pairs, round robin", true, 1, 100, ManyCount, 50_000, h => Many(h, "B6")),
-        S("C1", "Switch, K=8, dependencies change", true, 1, 20, 8, 50_000, h => Switch(h, "C1", true, false)),
-        S("C4a", "Static 2 reads (switch twin)", true, 1, 20, 8, 50_000, h => Switch(h, "C4a", false, false)),
-        S("C2", "Sliding window W=10 of 32", true, 1, 20, 8, 50_000, h => Window(h, "C2", true, false)),
-        S("C4b", "Static window W=10", true, 1, 20, 8, 50_000, h => Window(h, "C4b", false, false)),
-        S("C3", "Grow/shrink 1 vs 11 reads", true, 1, 20, 8, 50_000, h => Grow(h, "C3", false)),
-        S("C4c", "Static 6 reads (wide twin)", true, 1, 20, 8, 50_000, h => FanIn(h, "C4c", GrowStatic, false, false)),
-        S("T-B1", "Batched 1 register -> 1 reaction", true, 1, 128, 32, 8_000, h => FanOut(h, "T-B1", 1, true)),
-        S("T-B2-10", "Batched fan-out, 10 reactions", true, 10, 32, 16, 4_000, h => FanOut(h, "T-B2-10", 10, true)),
-        S("T-B2-100", "Batched fan-out, 100 reactions", true, 100, 8, 4, 800, h => FanOut(h, "T-B2-100", 100, true)),
-        S("T-B3-10", "Batched fan-in, 10 registers", true, 1, 32, 16, 6_000, h => FanIn(h, "T-B3-10", 10, true, true)),
-        S("T-B4", "Batched chain of 10 reactions", true, ChainDepth, 16, 8, 3_000, h => Chain(h, "T-B4", true)),
-        S("T-C1", "Batched switch, K=8, dependencies change", true, 1, 32, 16, 4_000, h => Switch(h, "T-C1", true, true)),
-        S("T-C4a", "Batched static 2 reads (switch twin)", true, 1, 32, 16, 4_000, h => Switch(h, "T-C4a", false, true)),
-        S("T-C2", "Batched sliding window W=10 of 32", true, 1, 32, 16, 4_000, h => Window(h, "T-C2", true, true)),
-        S("T-C4b", "Batched static window W=10", true, 1, 32, 16, 4_000, h => Window(h, "T-C4b", false, true)),
-        S("T-C3", "Batched grow/shrink 1 vs 11 reads", true, 1, 32, 16, 4_000, h => Grow(h, "T-C3", true)),
-        S("T-C4c", "Batched static 6 reads (wide twin)", true, 1, 32, 16, 4_000, h => FanIn(h, "T-C4c", GrowStatic, false, true))
+        S("A1", "Register write, no listeners", false, 0, 4_000, 1_000, _ => Writes()),
+        S("A2", "Register read, outside a reaction", false, 0, 4_000, 1_000, _ => Reads()),
+        S("A3", "Scheduler.Queue round trip", true, 0, 40, 20, h => QueueRound(h, "A3", false)),
+        S("A3b", "Scheduler.Queue batch", true, 0, 64, 32, h => QueueBatch(h, "A3b", false)),
+        S("A3r", "Reactor.Queue round trip", true, 0, 40, 20, h => QueueRound(h, "A3r", true)),
+        S("A3rb", "Reactor.Queue batch", true, 0, 64, 32, h => QueueBatch(h, "A3rb", true)),
+        S("A4", "Scheduler.Run round trip", true, 0, 20, 10, h => RunRound(h, "A4")),
+        S("B1", "1 register -> 1 reaction", true, 1, 40, 20, h => FanOut(h, "B1", 1, false)),
+        S("B2-10", "Fan-out, 1 register -> 10 reactions", true, 10, 20, 8, h => FanOut(h, "B2-10", 10, false)),
+        S("B2-100", "Fan-out, 1 register -> 100 reactions", true, 100, 4, 4, h => FanOut(h, "B2-100", 100, false)),
+        S("B3-10", "Fan-in, 1 reaction reads 10 registers", true, 1, 20, 8, h => FanIn(h, "B3-10", 10, true, false)),
+        S("B3-100", "Fan-in, 1 reaction reads 100 registers", true, 1, 8, 4, h => FanIn(h, "B3-100", 100, true, false)),
+        S("B4", "Chain of 10 reactions", true, ChainDepth, 10, 8, h => Chain(h, "B4", false)),
+        S("B5", "Create, first run, dispose", true, 1, 10, 8, h => CreateDispose(h, "B5"), CreateDisposeOpsCap),
+        S("B6", "1000 independent pairs, round robin", true, 1, 100, ManyCount, h => Many(h, "B6")),
+        S("C1", "Switch, K=8, dependencies change", true, 1, 20, 8, h => Switch(h, "C1", true, false)),
+        S("C4a", "Static 2 reads (switch twin)", true, 1, 20, 8, h => Switch(h, "C4a", false, false)),
+        S("C2", "Sliding window W=10 of 32", true, 1, 20, 8, h => Window(h, "C2", true, false)),
+        S("C4b", "Static window W=10", true, 1, 20, 8, h => Window(h, "C4b", false, false)),
+        S("C3", "Grow/shrink 1 vs 11 reads", true, 1, 20, 8, h => Grow(h, "C3", false)),
+        S("C4c", "Static 6 reads (wide twin)", true, 1, 20, 8, h => FanIn(h, "C4c", GrowStatic, false, false)),
+        S("T-B1", "Batched 1 register -> 1 reaction", true, 1, 128, 32, h => FanOut(h, "T-B1", 1, true)),
+        S("T-B2-10", "Batched fan-out, 10 reactions", true, 10, 32, 16, h => FanOut(h, "T-B2-10", 10, true)),
+        S("T-B2-100", "Batched fan-out, 100 reactions", true, 100, 8, 4, h => FanOut(h, "T-B2-100", 100, true)),
+        S("T-B3-10", "Batched fan-in, 10 registers", true, 1, 32, 16, h => FanIn(h, "T-B3-10", 10, true, true)),
+        S("T-B4", "Batched chain of 10 reactions", true, ChainDepth, 16, 8, h => Chain(h, "T-B4", true)),
+        S("T-C1", "Batched switch, K=8, dependencies change", true, 1, 32, 16, h => Switch(h, "T-C1", true, true)),
+        S("T-C4a", "Batched static 2 reads (switch twin)", true, 1, 32, 16, h => Switch(h, "T-C4a", false, true)),
+        S("T-C2", "Batched sliding window W=10 of 32", true, 1, 32, 16, h => Window(h, "T-C2", true, true)),
+        S("T-C4b", "Batched static window W=10", true, 1, 32, 16, h => Window(h, "T-C4b", false, true)),
+        S("T-C3", "Batched grow/shrink 1 vs 11 reads", true, 1, 32, 16, h => Grow(h, "T-C3", true)),
+        S("T-C4c", "Batched static 6 reads (wide twin)", true, 1, 32, 16, h => FanIn(h, "T-C4c", GrowStatic, false, true))
     ];
     }
 
@@ -112,8 +123,8 @@ static class Scenarios
         int reactions,
         int probe,
         int min,
-        int max,
-        Func<SchedulerHost?, Work> create) => new()
+        Func<SchedulerHost?, Work> create,
+        int memoryCap = 0) => new()
     {
         Id = id,
         Name = name,
@@ -121,7 +132,7 @@ static class Scenarios
         ReactionsPerOp = reactions,
         ProbeOps = probe,
         MinOps = min,
-        MaxOps = max,
+        MemoryCap = memoryCap,
         Create = create
     };
 
