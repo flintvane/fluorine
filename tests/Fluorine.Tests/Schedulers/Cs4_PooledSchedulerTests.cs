@@ -258,7 +258,7 @@ public class Cs4_PooledSchedulerTests : AcceptanceTest
         var actionRecording = true;
         new Reactor(s).Add(() =>
         {
-            Reaction.PauseRecording();
+            Reaction.Pause();  // No dispose
             first.Set();
         });
         first.Wait();

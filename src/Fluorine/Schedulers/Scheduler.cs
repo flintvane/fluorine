@@ -69,8 +69,15 @@ public abstract class Scheduler
 
     // The reaction running on this scheduler, and its pause count. Reached through Scheduler.Current.
     internal Reaction CurrentReaction;
-    internal int PauseCount;
     internal Reaction Recording;
+    internal void ContinueRecording() => Recording = CurrentReaction;
+
+    internal Scheduler PauseRecording()
+    {
+        if (Recording == null) return null;
+        Recording = null;
+        return this;
+    }
     
     #region Action/Reaction Queue
 
@@ -813,7 +820,7 @@ public abstract class Scheduler
             throw new ReactiveException("Cannot execute a reaction when another one is running");
         var beforeR = CurrentReaction;
         var added = beforeR != null && outerReactions.Add(beforeR);
-        var beforeP = PauseCount;
+        var beforeP = Recording;
         try
         {
             var alreadyRunningInOuterScope = outerReactions.Contains(reaction);
@@ -825,8 +832,7 @@ public abstract class Scheduler
         finally
         {
             CurrentReaction = beforeR;
-            PauseCount = beforeP;
-            Recording = beforeP == 0 ? beforeR : null;
+            Recording = beforeP;
             if (added) outerReactions.Remove(beforeR);
         }
     }
@@ -859,5 +865,5 @@ public abstract class Scheduler
     internal static long Later(long now, TimeSpan ts) => (long)(now + ts.TotalMilliseconds);
 
     #endregion
-
+    
 }

@@ -548,9 +548,10 @@ public class Cs2_ReactorsTests : AcceptanceTest
         host.NewReactor().Add(() =>
         {
             Interlocked.Increment(ref n);
-            Reaction.PauseRecording();
-            var _ = reg.Value;
-            Reaction.ContinueRecording();
+            using (Reaction.Pause())
+            {
+                var _ = reg.Value;
+            }
         });
         WaitUntil.True(() => n == 1, "first");
         reg.Value = 1;
@@ -558,47 +559,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         Assert.Equal(1, n);
     }
 
-    [Fact(DisplayName = "cs2.20-02 Extra ContinueRecording throws, recovers")]
-    public void Rule_2_20_ContinueRecordingAtZeroThrows()
-    {
-        using var host = new ThreadHost();
-        Exception logged = null;
-        Action<Exception> handler = e => logged = e;
-        Reactive.UnhandledException += handler;
-        try
-        {
-            var reg = new Register<int>(0);
-            var n = 0;
-            var caught = false;
-            var recordingAfter = false;
-            host.NewReactor().Add(() =>
-            {
-                Interlocked.Increment(ref n);
-                try
-                {
-                    Reaction.ContinueRecording();
-                }
-                catch (ReactiveException)
-                {
-                    caught = true;
-                }
-                recordingAfter = Reaction.IsRecording;
-                var unused = reg.Value;
-            });
-            host.OnScheduler(() => { });
-            Assert.Equal(1, n);
-            Assert.True(caught);
-            Assert.True(recordingAfter);
-            Assert.Null(logged);
-            reg.Value = 1;
-            host.OnScheduler(() => { });
-            Assert.Equal(2, n);
-        }
-        finally
-        {
-            Reactive.UnhandledException -= handler;
-        }
-    }
+ 
 
     [Fact(DisplayName = "cs2.20-01 ContinueRecording resumes recording")]
     public void Rule_2_20_01_ContinueRecordingResumes()
@@ -609,8 +570,8 @@ public class Cs2_ReactorsTests : AcceptanceTest
         new Reactor(s).Add(() =>
         {
             runs++;
-            Reaction.PauseRecording();
-            Reaction.ContinueRecording();
+            using (Reaction.Pause())
+                ;
             var unused = reg.Value;
         });
         Harness.Barrier(s);
@@ -626,9 +587,9 @@ public class Cs2_ReactorsTests : AcceptanceTest
         var s = Harness.Create();
         var ex = Record.Exception(() =>
         {
-            Reaction.PauseRecording();
-            Reaction.ContinueRecording();
-            Reaction.ContinueRecording();
+            var td = Reaction.Pause();
+            td.Dispose();
+            td.Dispose();
         });
         Assert.Null(ex);
         Assert.False(Reaction.IsRecording);
@@ -638,9 +599,9 @@ public class Cs2_ReactorsTests : AcceptanceTest
         {
             try
             {
-                Reaction.PauseRecording();
-                Reaction.ContinueRecording();
-                Reaction.ContinueRecording();
+                var td = Reaction.Pause();
+                td.Dispose();
+                td.Dispose();
                 recording = Reaction.IsRecording;
             }
             catch (Exception ex2)
@@ -684,7 +645,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         {
             runs++;
             if (runs == 1)
-                Reaction.PauseRecording();
+                Reaction.Pause();  // No dispose -> unbalanced run
             else
             {
                 var unused = reg.Value;

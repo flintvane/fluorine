@@ -1274,22 +1274,5 @@ public class Md15_LoggingTests : SemanticsAcceptanceTest
         thread.Start();
         Harness.Wait(ready, "no-scheduler thread");
         Assert.IsType<ReactiveException>(caught);
-
-        var s = Harness.Create();
-        bool caughtInReaction = false;
-        new Reactor(s).Add(() =>
-        {
-            try
-            {
-                Reaction.ContinueRecording();
-            }
-            catch (ReactiveException)
-            {
-                caughtInReaction = true;
-            }
-        });
-        Harness.Barrier(s);
-        Assert.True(caughtInReaction);
-        Assert.Equal(0, log.Count);
     }
 }
