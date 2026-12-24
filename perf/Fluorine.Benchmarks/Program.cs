@@ -803,7 +803,7 @@ static class Program
               --round-seconds <s>  Target seconds for each measured round
                                    (default 1, or 0.25 with --quick)
               --estimates <path>   Ops/second estimates CSV
-                                   (default perf/results/ops-estimates.csv)
+                                   (default perf/ops-estimates.csv)
               --no-save-estimates  Read estimates and do not write them
               --csv <path>         CSV file, or a directory (default perf/results/fluorine-benchmarks.csv)
               --list               List benchmarks and schedulers, then exit
@@ -926,7 +926,7 @@ sealed class Cell
 sealed class Options
 {
     const string DefaultCsv = "perf/results/fluorine-benchmarks.csv";
-    const string DefaultEstimates = "perf/results/ops-estimates.csv";
+    const string DefaultEstimates = "perf/ops-estimates.csv";
 
     public bool Help { get; private init; }
     public bool List { get; private init; }

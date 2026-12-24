@@ -19,7 +19,7 @@ The project targets `net10.0-windows` and references `Fluorine`, `Fluorine.Wpf`,
 | `--quick` | Smoke run: 3 measured rounds of 0.25 s, and 1 warmup round of at most 50 ms. An explicit `--rounds` or `--round-seconds` overrides that one setting. |
 | `--rounds <n>` | Measured rounds (default 5, or 3 with `--quick`). Warmup stays 2, or 1 with `--quick`. |
 | `--round-seconds <s>` | Target measured duration of each measured round. Default 1 second, or 0.25 seconds with `--quick`. |
-| `--estimates <path>` | CSV of saved operations-per-second estimates. Default: `perf/results/ops-estimates.csv` (relative to the current directory). |
+| `--estimates <path>` | CSV of saved operations-per-second estimates. Default: `perf/ops-estimates.csv` (relative to the current directory). |
 | `--no-save-estimates` | Read the estimates file and do not write it back. Cells still run. |
 | `--csv <path>` | CSV file, or a directory that receives `fluorine-benchmarks.csv`. Default: `perf/results/fluorine-benchmarks.csv` (relative to the current directory). |
 | `--list` | Print the catalog and exit. |
@@ -55,7 +55,9 @@ Values read and written are stored in `Sink.Last`, which is printed at the end, 
 
 ## Ops/second estimates
 
-`perf/results/ops-estimates.csv` stores one row per scenario and scheduler. `perf/results/.gitignore` ignores `*.csv`, so this file is not committed. Default and `--quick` runs share it. The rate does not depend on the time budget: `--quick` only changes how many operations that rate is multiplied by.
+`perf/ops-estimates.csv` stores one row per scenario and scheduler. The file is tracked. Commit it and share it so the next machine can size rounds without calibrating. `perf/results/.gitignore` ignores `*.csv`, which is why the result tables stay under `perf/results/` and this file does not. A run rewrites the estimates when a cell finishes cleanly, so `perf/ops-estimates.csv` shows up in `git status` afterwards. Default and `--quick` runs share it. The rate does not depend on the time budget: `--quick` only changes how many operations that rate is multiplied by.
+
+Rows are sorted by scheduler, then scenario, and numbers use invariant culture, so a later run changes values without reordering the file.
 
 ```text
 scenario,scheduler,ops_per_second

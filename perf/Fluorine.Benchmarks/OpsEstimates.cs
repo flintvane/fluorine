@@ -11,7 +11,6 @@ namespace Fluorine.Benchmarks;
 /// </summary>
 sealed class OpsEstimates
 {
-    readonly List<(string Scenario, string Scheduler)> _order = [];
     readonly Dictionary<(string, string), double> _values = [];
 
     public int Count => _values.Count;
@@ -31,10 +30,7 @@ sealed class OpsEstimates
         if (_values.TryGetValue(key, out double old))
             _values[key] = 0.5 * old + 0.5 * measuredOpsPerSecond;
         else
-        {
-            _order.Add(key);
             _values[key] = measuredOpsPerSecond;
-        }
     }
 
     public static OpsEstimates Load(string path)
@@ -96,10 +92,7 @@ sealed class OpsEstimates
                 continue;
             }
 
-            var key = (scenario, scheduler);
-            if (!estimates._values.ContainsKey(key))
-                estimates._order.Add(key);
-            estimates._values[key] = ops;
+            estimates._values[(scenario, scheduler)] = ops;
         }
 
         if (estimates._values.Count == 0)
@@ -122,19 +115,30 @@ sealed class OpsEstimates
             Directory.CreateDirectory(directory);
 
         var csv = new StringBuilder();
-        csv.AppendLine("scenario,scheduler,ops_per_second");
-        foreach (var key in _order)
+        csv.Append("scenario,scheduler,ops_per_second\n");
+        foreach (var key in _values.Keys
+            .OrderBy(k => k.Item2, StringComparer.Ordinal)
+            .ThenBy(k => k.Item1, StringComparer.Ordinal))
         {
-            csv.Append(key.Scenario).Append(',')
-                .Append(key.Scheduler).Append(',')
+            csv.Append(key.Item1).Append(',')
+                .Append(key.Item2).Append(',')
                 .Append(_values[key].ToString("0.####", CultureInfo.InvariantCulture))
-                .AppendLine();
+                .Append('\n');
         }
 
-        // *.csv.tmp.csv still matches perf/results/*.csv, so a crash cannot leave an unignored file.
-        string tmp = full + ".tmp.csv";
-        File.WriteAllText(tmp, csv.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        File.Move(tmp, full, overwrite: true);
+        // Temp lives outside the repo. perf/ops-estimates.csv is tracked, so a leftover
+        // next to it would show up as an untracked file.
+        string tmp = Path.Combine(Path.GetTempPath(), "fluorine-ops-estimates-" + Guid.NewGuid().ToString("N") + ".csv");
+        try
+        {
+            File.WriteAllText(tmp, csv.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tmp, full, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tmp))
+                File.Delete(tmp);
+        }
     }
 
     static string[] SplitCsv(string line)
