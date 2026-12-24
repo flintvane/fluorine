@@ -70,6 +70,7 @@ public abstract class Scheduler
     // The reaction running on this scheduler, and its pause count. Reached through Scheduler.Current.
     internal Reaction CurrentReaction;
     internal int PauseCount;
+    internal Reaction Recording;
     
     #region Action/Reaction Queue
 
@@ -825,7 +826,7 @@ public abstract class Scheduler
         {
             CurrentReaction = beforeR;
             PauseCount = beforeP;
-            Reaction.Recording = beforeP == 0 ? beforeR : null;
+            Recording = beforeP == 0 ? beforeR : null;
             if (added) outerReactions.Remove(beforeR);
         }
     }
@@ -858,4 +859,5 @@ public abstract class Scheduler
     internal static long Later(long now, TimeSpan ts) => (long)(now + ts.TotalMilliseconds);
 
     #endregion
+
 }

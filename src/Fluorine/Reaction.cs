@@ -39,9 +39,6 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// </remarks>
     public static Reaction Current => Scheduler.Current?.CurrentReaction;
 
-    [ThreadStatic] 
-    internal static Reaction Recording;
-
     /// <summary>
     /// True when a read on the calling thread is recorded now: a reaction runs on this thread and is not paused.
     /// </summary>
@@ -50,7 +47,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// <see cref="Pause()"/>). <see cref="Register.RecordRead"/> does nothing while it is false.
     /// See semantics-cs.md 2.22.
     /// </remarks>
-    public static bool IsRecording => Recording != null;
+    public static bool IsRecording => Scheduler.Current?.Recording!=null;
 
     internal readonly Reactor _reactor;
     readonly Dictionary<Register, int> _deps = new();
@@ -129,7 +126,7 @@ public sealed class Reaction : QueuedItem, IDisposable
         var scheduler = Scheduler.Current;
         if (scheduler?.CurrentReaction == null) return;
         scheduler.PauseCount++;
-        Recording = null;
+        scheduler.Recording = null;
     }
 
     /// <summary>
@@ -144,7 +141,7 @@ public sealed class Reaction : QueuedItem, IDisposable
         if (scheduler.PauseCount <= 0)
             throw new ReactiveException("ContinueRecording called with a pause count of zero.");
         if (--scheduler.PauseCount == 0)
-            Recording = scheduler.CurrentReaction;
+            scheduler.Recording = scheduler.CurrentReaction;
     }
 
     /// <summary>
@@ -349,7 +346,7 @@ public sealed class Reaction : QueuedItem, IDisposable
         var scheduler = Scheduler.Current;
         scheduler.PauseCount = 0;
         scheduler.CurrentReaction = this;
-        Recording = this;
+        scheduler.Recording = this;
         try
         {
             lambda?.Invoke();
@@ -360,7 +357,7 @@ public sealed class Reaction : QueuedItem, IDisposable
         }
         finally
         {
-            Recording = null;
+            scheduler.Recording = null;
             UnsubscribeStale(_executionCount);
             scheduler.PauseCount = 0;
             scheduler.CurrentReaction = null;
@@ -383,7 +380,7 @@ public sealed class Reaction : QueuedItem, IDisposable
         var scheduler = Scheduler.Current;
         scheduler.PauseCount = 0;
         scheduler.CurrentReaction = this;
-        Recording = this;
+        scheduler.Recording = this;
         try
         {
             lambda?.Invoke();
@@ -394,7 +391,7 @@ public sealed class Reaction : QueuedItem, IDisposable
         }
         finally
         {
-            Recording = null;
+            scheduler.Recording = null;
             UnsubscribeStale(_executionCount);
             scheduler.PauseCount = 0;
             scheduler.CurrentReaction = null;

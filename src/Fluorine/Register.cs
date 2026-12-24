@@ -45,7 +45,7 @@ public class Register
     /// Outside a reaction, and while the reaction is paused, the call does nothing.
     /// It can be called from any thread. See semantics-cs.md 1.3 and 1.5.
     /// </remarks>
-    public void RecordRead() => Reaction.Recording?.Subscribe(this);
+    public void RecordRead() => Scheduler.Current?.Recording?.Subscribe(this);
 
     // Listener operations lock this. A derived register may share another object's lock.
     /// <summary>
