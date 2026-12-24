@@ -47,10 +47,10 @@ public class Register
     /// </remarks>
     public void RecordRead()
     {
-        if (!Reaction.IsRecording)
+        var scheduler = Scheduler.Current;
+        if (scheduler == null || scheduler.PauseCount != 0)
             return;
-        var current = Reaction.Current;
-        current?.Subscribe(this);
+        scheduler.CurrentReaction?.Subscribe(this);
     }
 
     // Listener operations lock this. A derived register may share another object's lock.

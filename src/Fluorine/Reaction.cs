@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+#if NET6_0_OR_GREATER
+using System.Runtime.InteropServices;
+#endif
 using System.Threading;
 
 namespace Fluorine;
@@ -61,6 +64,14 @@ public sealed class Reaction : QueuedItem, IDisposable
     internal WeakReaction _weakEntry;
 
     int _executionCount;
+
+    // How many _deps entries are stamped with _executionCount. Reset to 0 in the
+    // same places _executionCount is incremented (Run, and NestedRun when this
+    // reaction is not already on the stack). A second read of the same register
+    // in that run does not increment it. NestedRun(true) leaves it alone: the
+    // inner UnsubscribeStale then drops entries still unread, so the count matches
+    // _deps.Count again for the rest of the outermost run.
+    int _seenCount;
 
     internal Reaction(Reactor reactor, string name, Action lambda)
     {
@@ -296,13 +307,33 @@ public sealed class Reaction : QueuedItem, IDisposable
 
     internal void Subscribe(Register register)
     {
-        if (_deps.TryGetValue(register, out _))
+        // One probe where the runtime allows it. Repeating a register in the same
+        // run must not bump _seenCount, or UnsubscribeStale would skip a real stale.
+#if NET6_0_OR_GREATER
+        ref int stamp = ref CollectionsMarshal.GetValueRefOrAddDefault(_deps, register, out bool exists);
+        if (exists)
         {
+            if (stamp == _executionCount)
+                return;
+            stamp = _executionCount;
+            _seenCount++;
+            return;
+        }
+
+        stamp = _executionCount;
+#else
+        if (_deps.TryGetValue(register, out var prev))
+        {
+            if (prev == _executionCount)
+                return;
             _deps[register] = _executionCount;
+            _seenCount++;
             return;
         }
 
         _deps.Add(register, _executionCount);
+#endif
+        _seenCount++;
         register.AddListener(this);
     }
 
@@ -313,6 +344,7 @@ public sealed class Reaction : QueuedItem, IDisposable
                 "A second reaction cannot start while another reaction is running on this thread.");
             
         Interlocked.Increment(ref _executionCount);
+        _seenCount = 0;
         var lambda = Volatile.Read(ref _lambda);
         // The scheduler that runs this reaction is Scheduler.Current here: reactions run on their
         // scheduler's own thread, through Scheduler.Run(Reaction).
@@ -345,6 +377,7 @@ public sealed class Reaction : QueuedItem, IDisposable
         if (!alreadyRunningInOuterScope)
         {
             Interlocked.Increment(ref _executionCount);
+            _seenCount = 0;
         }
         var lambda = Volatile.Read(ref _lambda);
         var scheduler = Scheduler.Current;
@@ -368,20 +401,75 @@ public sealed class Reaction : QueuedItem, IDisposable
 
     internal void UnsubscribeStale(int keep)
     {
-        if (_deps.Count == 0) return;
+        int count = _deps.Count;
+        if (count == 0)
+            return;
+        // _seenCount counts stamps of _executionCount, not of an arbitrary keep.
+        // Shutdown passes 0, and every real stamp is a run count, so that call
+        // must still walk the dictionary and detach everything.
+        if (keep == _executionCount && _seenCount == count)
+            return;
+
+        // One dropped dependency needs no list (the switch and the sliding window).
+        // Two or more reuse the scheduler's scratch list. RemoveListener only edits
+        // the listener set, or drops an unlistened collection slot: it does not run
+        // a reaction, so it cannot re-enter UnsubscribeStale while that list is live.
+        Register single = null;
         List<Register> stale = null;
-        foreach (var pair in _deps)
-            if (pair.Value != keep)
+        Scheduler scheduler = null;
+        try
+        {
+            foreach (var pair in _deps)
             {
-                stale = stale ?? [];
-                stale.Add(pair.Key);
+                if (pair.Value == keep)
+                    continue;
+                if (stale != null)
+                {
+                    stale.Add(pair.Key);
+                    continue;
+                }
+
+                if (single != null)
+                {
+                    scheduler = Scheduler.Current;
+                    stale = scheduler != null ? scheduler.BorrowStaleRegisters() : new List<Register>();
+                    stale.Add(single);
+                    stale.Add(pair.Key);
+                    single = null;
+                    continue;
+                }
+
+                single = pair.Key;
             }
 
-        if (stale == null) return;
-        foreach (var register in stale)
+            if (stale != null)
+            {
+                for (int i = 0; i < stale.Count; i++)
+                {
+                    var register = stale[i];
+                    _deps.Remove(register);
+                    register.RemoveListener(this);
+                }
+            }
+            else if (single != null)
+            {
+                _deps.Remove(single);
+                single.RemoveListener(this);
+            }
+
+            // Whatever remains is stamped keep. That matches _executionCount only
+            // when keep is this run, and then every remaining entry was seen.
+            _seenCount = keep == _executionCount ? _deps.Count : 0;
+        }
+        finally
         {
-            _deps.Remove(register);
-            register.RemoveListener(this);
+            if (stale != null)
+            {
+                if (scheduler != null)
+                    scheduler.ReleaseStaleRegisters(stale);
+                else
+                    stale.Clear();
+            }
         }
     }
 
