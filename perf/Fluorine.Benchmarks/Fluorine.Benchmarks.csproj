@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <LangVersion>13</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Fluorine.Benchmarks</RootNamespace>
+    <AssemblyName>Fluorine.Benchmarks</AssemblyName>
+    <Description>Standalone performance benchmarks for Fluorine. Not part of Fluorine.sln.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Fluorine\Fluorine.csproj" />
+    <ProjectReference Include="..\..\src\Fluorine.Wpf\Fluorine.Wpf.csproj" />
+    <ProjectReference Include="..\..\src\Fluorine.WinForms\Fluorine.WinForms.csproj" />
+    <ProjectReference Include="..\..\src\Fluorine.Blazor\Fluorine.Blazor.csproj" />
+  </ItemGroup>
+</Project>
