@@ -66,9 +66,6 @@ public class ReconfigAllocTests : AcceptanceTest
             Assert.Equal(5, runs);
             Assert.Equal(304, seen);
 
-            // One stale dependency per switch: the scratch list is never touched.
-            Assert.Null(scheduler.StaleRegisterScratch);
-
 #if NETCOREAPP
             for (int i = 0; i < 32; i++)
             {
@@ -84,7 +81,6 @@ public class ReconfigAllocTests : AcceptanceTest
             }
 
             Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-            Assert.Null(scheduler.StaleRegisterScratch);
 #endif
         }
         finally
@@ -146,8 +142,6 @@ public class ReconfigAllocTests : AcceptanceTest
             Assert.Equal(4, runs);
             Assert.Equal(ExpectedWindow(cells, start, width), sum);
 
-            Assert.Null(scheduler.StaleRegisterScratch);
-
 #if NETCOREAPP
             int tick = 10_000;
             for (int n = 0; n < length * 2; n++)
@@ -168,7 +162,6 @@ public class ReconfigAllocTests : AcceptanceTest
             }
 
             Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-            Assert.Null(scheduler.StaleRegisterScratch);
 #endif
         }
         finally
@@ -231,9 +224,6 @@ public class ReconfigAllocTests : AcceptanceTest
             Assert.Equal(5, runs);
             Assert.Equal(102L, sum);
 
-            var scratch = scheduler.StaleRegisterScratch;
-            Assert.NotNull(scratch);
-            Assert.Empty(scratch);
 
 #if NETCOREAPP
             int tick = 1_000;
@@ -253,8 +243,6 @@ public class ReconfigAllocTests : AcceptanceTest
             }
 
             Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-            Assert.NotNull(scheduler.StaleRegisterScratch);
-            Assert.Empty(scheduler.StaleRegisterScratch);
 #endif
         }
         finally
@@ -449,7 +437,6 @@ public class ReconfigAllocTests : AcceptanceTest
             int innerRuns = 0;
             int outerPhase = 0;
             int innerPhase = 0;
-            int scratchAfterInner = -2;
             var reactor = new Reactor(scheduler);
             var inner = reactor.Add(() =>
             {
@@ -476,8 +463,6 @@ public class ReconfigAllocTests : AcceptanceTest
                 if (outerPhase == 1)
                 {
                     Reaction.Pause(() => inner.Execute());
-                    var scratch = Scheduler.Current.StaleRegisterScratch;
-                    scratchAfterInner = scratch == null ? -1 : scratch.Count;
                     outerPhase = 2;
                 }
             });
@@ -491,7 +476,6 @@ public class ReconfigAllocTests : AcceptanceTest
             scheduler.Pump();
             Assert.Equal(2, outerRuns);
             Assert.Equal(2, innerRuns);
-            Assert.Equal(0, scratchAfterInner);
 
             i2.Value = 1;
             i3.Value = 1;
@@ -510,9 +494,6 @@ public class ReconfigAllocTests : AcceptanceTest
             scheduler.Pump();
             Assert.Equal(3, outerRuns);
             Assert.Equal(3, innerRuns);
-
-            Assert.NotNull(scheduler.StaleRegisterScratch);
-            Assert.Empty(scheduler.StaleRegisterScratch);
         }
         finally
         {
@@ -593,8 +574,6 @@ public class ReconfigAllocTests : AcceptanceTest
             reaction.Dispose();
             scheduler.Pump();
             Assert.Equal(1, runs);
-            Assert.NotNull(scheduler.StaleRegisterScratch);
-            Assert.Empty(scheduler.StaleRegisterScratch);
             foreach (var reg in regs)
                 Assert.Empty(reg._listeners);
 
@@ -637,7 +616,6 @@ public class ReconfigAllocTests : AcceptanceTest
 #if NETCOREAPP
             Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - fastBefore);
 #endif
-            Assert.Null(scheduler.StaleRegisterScratch);
             Assert.Empty(one._listeners);
             one.Value = 2;
             scheduler.Pump();
@@ -656,8 +634,6 @@ public class ReconfigAllocTests : AcceptanceTest
             scheduler.Pump();
             Assert.Equal(1, manyRuns);
             wide.UnsubscribeStale(0);
-            Assert.NotNull(scheduler.StaleRegisterScratch);
-            Assert.Empty(scheduler.StaleRegisterScratch);
             foreach (var reg in many)
                 Assert.Empty(reg._listeners);
             many[0].Value = 5;
@@ -675,7 +651,6 @@ public class ReconfigAllocTests : AcceptanceTest
                     _ = offRegs[i].Value;
             });
             scheduler.Pump();
-            var scratch = scheduler.StaleRegisterScratch;
             var previous = Scheduler.SwapCurrent(null);
             try
             {
@@ -692,65 +667,11 @@ public class ReconfigAllocTests : AcceptanceTest
                 Scheduler.SwapCurrent(previous);
             }
 
-            Assert.Same(scratch, scheduler.StaleRegisterScratch);
-            Assert.Empty(scheduler.StaleRegisterScratch);
             foreach (var reg in offRegs)
                 Assert.Empty(reg._listeners);
             offRegs[1].Value = 9;
             scheduler.Pump();
             Assert.Equal(1, offRuns);
-        }
-        finally
-        {
-            scheduler.Shutdown();
-        }
-    }
-
-    [Fact(DisplayName = "A one-off huge detach does not leave an oversized scratch list")]
-    public void HugeDetachDropsTheOversizedScratchList()
-    {
-        var scheduler = new ManualScheduler();
-        try
-        {
-            int count = Scheduler.StaleRegisterCapacityCap + 1;
-            var regs = new Register<int>[count];
-            for (int i = 0; i < count; i++)
-                regs[i] = new Register<int>(i);
-
-            var reaction = new Reactor(scheduler).Add(() =>
-            {
-                for (int i = 0; i < regs.Length; i++)
-                    _ = regs[i].Value;
-            });
-            scheduler.Pump();
-            reaction.Dispose();
-            scheduler.Pump();
-
-            var scratch = scheduler.StaleRegisterScratch;
-            Assert.True(scratch == null || scratch.Capacity <= Scheduler.StaleRegisterCapacityCap);
-            if (scratch != null)
-                Assert.Empty(scratch);
-            foreach (var reg in regs)
-                Assert.Empty(reg._listeners);
-        }
-        finally
-        {
-            scheduler.Shutdown();
-        }
-    }
-
-    [DebugOnlyFact(DisplayName = "s12.13 The scratch list does not keep detached registers alive")]
-    public void ScratchListDoesNotRetainDetachedRegisters()
-    {
-        var scheduler = new ManualScheduler();
-        try
-        {
-            var weaks = DropRegistersThroughScratch(scheduler);
-            Assert.NotNull(scheduler.StaleRegisterScratch);
-            Assert.Empty(scheduler.StaleRegisterScratch);
-            GcHelper.Collect();
-            foreach (var weak in weaks)
-                Assert.False(weak.IsAlive);
         }
         finally
         {

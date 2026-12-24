@@ -70,38 +70,7 @@ public abstract class Scheduler
     // The reaction running on this scheduler, and its pause count. Reached through Scheduler.Current.
     internal Reaction CurrentReaction;
     internal int PauseCount;
-
-    // Scratch for Reaction.UnsubscribeStale when two or more dependencies are dropped.
-    // That method does not run user code, and Register.RemoveListener cannot re-enter it,
-    // so one list per scheduler is enough. The list is cleared before UnsubscribeStale
-    // returns: a retained register would keep its reaction and that reaction's reactor
-    // alive (semantics.md 12.13). Past the cap the list is dropped, so one huge reaction
-    // does not pin the buffer forever.
-    internal const int StaleRegisterCapacityCap = 1024;
-
-    List<Register> _staleRegisters;
-
-    internal List<Register> StaleRegisterScratch => _staleRegisters;
-
-    internal List<Register> BorrowStaleRegisters()
-    {
-        var stale = _staleRegisters;
-        if (stale == null)
-            _staleRegisters = stale = new List<Register>();
-        else
-            stale.Clear();
-        return stale;
-    }
-
-    internal void ReleaseStaleRegisters(List<Register> stale)
-    {
-        if (stale == null)
-            return;
-        stale.Clear();
-        if (stale.Capacity > StaleRegisterCapacityCap && ReferenceEquals(stale, _staleRegisters))
-            _staleRegisters = null;
-    }
-
+    
     #region Action/Reaction Queue
 
     sealed class QueuedAction : QueuedItem

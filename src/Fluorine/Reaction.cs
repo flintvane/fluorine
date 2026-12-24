@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 #if NET6_0_OR_GREATER
 using System.Runtime.InteropServices;
 #endif
@@ -56,7 +57,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     internal readonly Reactor _reactor;
     readonly Dictionary<Register, int> _deps = new();
     Action _lambda;
-    internal Timing _timing=Timing.Unscheduled;
+    internal Timing _timing = Timing.Unscheduled;
 
     // Reused queue node for a keepAlive: false reactor. The scheduler heap stores this
     // WeakReaction, and it holds only a WeakReference, so a queued run does not keep the
@@ -261,7 +262,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// one run, at the earliest of their times. A suspension still holds the reaction back. Every scheduler, built-in or written by the user, honours a delay.</para>
     /// </remarks>
     /// <param name="ts">How far in the future the run may start, a positive time span. The default is no delay.</param>
-    public void Trigger(TimeSpan ts=default)
+    public void Trigger(TimeSpan ts = default)
     {
         _reactor.ModifyQueuePos(this, TimingChange.StartIn(ts));
     }
@@ -284,7 +285,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     }
 
     internal bool Disposing => Volatile.Read(ref _lambda) == null;
-        
+
     /// <summary>
     /// Stops this reaction for good and removes it from its reactor.
     /// </summary>
@@ -313,8 +314,7 @@ public sealed class Reaction : QueuedItem, IDisposable
         ref int stamp = ref CollectionsMarshal.GetValueRefOrAddDefault(_deps, register, out bool exists);
         if (exists)
         {
-            if (stamp == _executionCount)
-                return;
+            if (stamp == _executionCount) return;
             stamp = _executionCount;
             _seenCount++;
             return;
@@ -342,7 +342,7 @@ public sealed class Reaction : QueuedItem, IDisposable
         if (Current != null)
             throw new ReactiveException(
                 "A second reaction cannot start while another reaction is running on this thread.");
-            
+
         Interlocked.Increment(ref _executionCount);
         _seenCount = 0;
         var lambda = Volatile.Read(ref _lambda);
@@ -402,75 +402,28 @@ public sealed class Reaction : QueuedItem, IDisposable
     internal void UnsubscribeStale(int keep)
     {
         int count = _deps.Count;
-        if (count == 0)
-            return;
+        if (count == 0) return;
         // _seenCount counts stamps of _executionCount, not of an arbitrary keep.
         // Shutdown passes 0, and every real stamp is a run count, so that call
         // must still walk the dictionary and detach everything.
-        if (keep == _executionCount && _seenCount == count)
-            return;
+        if (keep == _executionCount && _seenCount == count)  return;
 
-        // One dropped dependency needs no list (the switch and the sliding window).
-        // Two or more reuse the scheduler's scratch list. RemoveListener only edits
-        // the listener set, or drops an unlistened collection slot: it does not run
-        // a reaction, so it cannot re-enter UnsubscribeStale while that list is live.
-        Register single = null;
-        List<Register> stale = null;
-        Scheduler scheduler = null;
-        try
+#if NET48
+        var d = _deps.ToList().AsReadOnly();
+#else
+        var d = _deps;
+#endif
+        foreach (var pair in d)
         {
-            foreach (var pair in _deps)
-            {
-                if (pair.Value == keep)
-                    continue;
-                if (stale != null)
-                {
-                    stale.Add(pair.Key);
-                    continue;
-                }
-
-                if (single != null)
-                {
-                    scheduler = Scheduler.Current;
-                    stale = scheduler != null ? scheduler.BorrowStaleRegisters() : new List<Register>();
-                    stale.Add(single);
-                    stale.Add(pair.Key);
-                    single = null;
-                    continue;
-                }
-
-                single = pair.Key;
-            }
-
-            if (stale != null)
-            {
-                for (int i = 0; i < stale.Count; i++)
-                {
-                    var register = stale[i];
-                    _deps.Remove(register);
-                    register.RemoveListener(this);
-                }
-            }
-            else if (single != null)
-            {
-                _deps.Remove(single);
-                single.RemoveListener(this);
-            }
-
-            // Whatever remains is stamped keep. That matches _executionCount only
-            // when keep is this run, and then every remaining entry was seen.
-            _seenCount = keep == _executionCount ? _deps.Count : 0;
+            if (pair.Value == keep)
+                continue;
+            _deps.Remove(pair.Key);
+            pair.Key.RemoveListener(this);
         }
-        finally
-        {
-            if (stale != null)
-            {
-                if (scheduler != null)
-                    scheduler.ReleaseStaleRegisters(stale);
-                else
-                    stale.Clear();
-            }
-        }
+
+        // Whatever remains is stamped keep. That matches _executionCount only
+        // when keep is this run, and then every remaining entry was seen.
+        _seenCount = keep == _executionCount ? _deps.Count : 0;
     }
 
     /// <summary>
