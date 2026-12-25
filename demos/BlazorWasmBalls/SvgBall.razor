@@ -1,0 +1,39 @@
+@using System.Globalization
+
+@* One ball of the SVG demo. The <g> sits inside its own <AutoRender>, so it is rebuilt only when this
+   ball's own X, Y, Radius, Color or Label changes. *@
+<AutoRender>
+    @{
+        _renders++;
+        var x = Ball.X;
+        var y = Ball.Y;
+        var radius = Ball.Radius;
+    }
+    <g style="cursor: grab;" @onpointerdown="Grab">
+        <title>@Ball.Label: rendered @_renders times</title>
+        <circle cx="@F(x)" cy="@F(y)" r="@F(radius)" fill="@Ball.Color" stroke="rgba(0, 0, 0, 0.35)" stroke-width="1.5" />
+        <text x="@F(x)" y="@F(y)" fill="#ffffff" font-family="sans-serif" font-size="14" text-anchor="middle" dominant-baseline="central" style="pointer-events: none; user-select: none;">@Ball.Label</text>
+        @* How often this ball has been rendered, shown just above it. *@
+        <text x="@F(x)" y="@F(y - radius - 5)" fill="#444444" font-family="sans-serif" font-size="10" text-anchor="middle" style="pointer-events: none; user-select: none;">@_renders</text>
+    </g>
+</AutoRender>
+
+@code {
+    int _renders;
+
+    [Parameter]
+    public Ball Ball { get; set; }
+
+    [Parameter]
+    public EventCallback<(Ball, PointerEventArgs)> OnGrab { get; set; }
+
+    // The page re-renders on every pointer move while a ball is dragged. This ball's markup only depends on
+    // its own registers, and its <AutoRender> re-renders itself when one of them changes, so a re-render
+    // caused by the parent is skipped. Without this, every ball would re-render on every pointer move.
+    protected override bool ShouldRender() => _renders == 0;
+
+    Task Grab(PointerEventArgs e) => OnGrab.InvokeAsync((Ball, e));
+
+    // SVG attributes need a decimal point, also when the browser's culture writes a comma.
+    static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}
