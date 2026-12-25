@@ -33,7 +33,7 @@ namespace Fluorine
                 ("Register<string>", text, () => text.Value = "after"),
                 ("Register<bool>", flag, () => flag.Value = true),
                 ("Register", signal, () => signal.TriggerReactions()),
-                ("ReactiveList<int>", list, () => list.Add(7)),
+                ("ReactiveList<int>", list, () => list.Add(7))
             };
 
             var runs = 0;
@@ -186,8 +186,8 @@ namespace Fluorine
                 };
                 thread.Start();
                 Harness.Wait(done, "puddle shutdown");
-                if (Fluorine.Scheduler.Current == scheduler)
-                    Fluorine.Scheduler.SwapCurrent(null);
+                if (Scheduler.Current == scheduler)
+                    Scheduler.SwapCurrent(null);
                 if (error != null)
                     ExceptionDispatchInfo.Capture(error).Throw();
             }

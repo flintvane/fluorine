@@ -19,7 +19,7 @@ sealed class Work : IDisposable
 
     public void Run(int ops)
     {
-        int before = Faults.Count;
+        var before = Faults.Count;
         _run(ops);
         if (Faults.Count != before)
             throw new BenchmarkFailedException(_id + ": unhandled exception: " + Faults.Last);
@@ -151,7 +151,7 @@ static class Scenarios
     {
         if (!batch)
         {
-            for (int i = 0; i < ops; i++)
+            for (var i = 0; i < ops; i++)
                 step();
             return;
         }
@@ -162,7 +162,7 @@ static class Scenarios
         {
             try
             {
-                for (int i = 0; i < ops; i++)
+                for (var i = 0; i < ops; i++)
                     step();
             }
             catch (Exception ex)
@@ -207,9 +207,9 @@ static class Scenarios
             return;
         }
 
-        for (int i = 0; i < triggered.Length; i++)
+        for (var i = 0; i < triggered.Length; i++)
             RunInline(scheduler, triggered[i]);
-        int now = runs.Read();
+        var now = runs.Read();
         if (now != target)
             throw new BenchmarkFailedException($"{id}: run count {now}, expected exactly {target}");
     }
@@ -222,7 +222,7 @@ static class Scenarios
         var reactor = new Reactor(scheduler);
         try
         {
-            Action<int> run = build(reactor);
+            var run = build(reactor);
             return new Work(id, run, () =>
             {
                 reactor.Dispose();
@@ -240,13 +240,13 @@ static class Scenarios
     static Work Writes()
     {
         var reg = new Register<int>(0);
-        int next = 1;
+        var next = 1;
         return new Work("A1", ops =>
         {
-            int seed = next;
+            var seed = next;
             WriteMany(reg, ops, seed);
             next += ops;
-            int held = reg.Value;
+            var held = reg.Value;
             if (held != next - 1)
                 throw new BenchmarkFailedException($"A1: register holds {held}, expected {next - 1}");
             Sink.Last = held;
@@ -258,7 +258,7 @@ static class Scenarios
         var reg = new Register<int>(1);
         return new Work("A2", ops =>
         {
-            int acc = ReadMany(reg, ops);
+            var acc = ReadMany(reg, ops);
             if (acc != ops)
                 throw new BenchmarkFailedException($"A2: sum {acc}, expected {ops}");
             Sink.Last = acc;
@@ -268,15 +268,15 @@ static class Scenarios
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void WriteMany(Register<int> reg, int ops, int seed)
     {
-        for (int i = 0; i < ops; i++)
+        for (var i = 0; i < ops; i++)
             reg.Value = seed + i;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int ReadMany(Register<int> reg, int ops)
     {
-        int acc = 0;
-        for (int i = 0; i < ops; i++)
+        var acc = 0;
+        for (var i = 0; i < ops; i++)
             acc += reg.Value;
         return acc;
     }
@@ -288,12 +288,12 @@ static class Scenarios
         Action<Action> post = useReactor
             ? action => live.Reactor.Queue(action)
             : action => live.Scheduler.Queue(action);
-        Action action = runs.Bump;
+        var action = runs.Bump;
         return new Work(id, ops =>
         {
-            for (int i = 0; i < ops; i++)
+            for (var i = 0; i < ops; i++)
             {
-                int target = runs.Read() + 1;
+                var target = runs.Read() + 1;
                 post(action);
                 Wait.Until(ref runs.Count, target, id);
             }
@@ -307,11 +307,11 @@ static class Scenarios
         Action<Action> post = useReactor
             ? action => live.Reactor.Queue(action)
             : action => live.Scheduler.Queue(action);
-        Action action = runs.Bump;
+        var action = runs.Bump;
         return new Work(id, ops =>
         {
-            int target = runs.Read() + ops;
-            for (int i = 0; i < ops; i++)
+            var target = runs.Read() + ops;
+            for (var i = 0; i < ops; i++)
                 post(action);
             Wait.Until(ref runs.Count, target, id);
         }, () => { });
@@ -323,15 +323,15 @@ static class Scenarios
         if (Scheduler.Current == live.Scheduler)
             throw new BenchmarkFailedException(id + " must run from a thread other than the scheduler.");
         var runs = new Runs();
-        Action action = () =>
+        var action = () =>
         {
             runs.Bump();
             Sink.Last = runs.Read();
         };
         return new Work(id, ops =>
         {
-            int target = runs.Read() + ops;
-            for (int i = 0; i < ops; i++)
+            var target = runs.Read() + ops;
+            for (var i = 0; i < ops; i++)
                 live.Scheduler.Run(action);
             Wait.Until(ref runs.Count, target, id);
         }, () => { });
@@ -345,19 +345,19 @@ static class Scenarios
             var reg = new Register<int>(0);
             var runs = new Runs();
             var reactions = new Reaction[count];
-            Action body = () =>
+            var body = () =>
             {
                 Sink.Last = reg.Value;
                 runs.Bump();
             };
-            for (int i = 0; i < count; i++)
+            for (var i = 0; i < count; i++)
                 reactions[i] = Must(id, reactor.Add(body));
             Wait.Until(ref runs.Count, count, id + " initial");
-            int tick = 0;
+            var tick = 0;
             void Step()
             {
-                int value = ++tick;
-                int target = runs.Read() + count;
+                var value = ++tick;
+                var target = runs.Read() + count;
                 reg.Value = value;
                 Complete(id, batch, live.Scheduler, runs, reactions, target);
                 if (Sink.Last != value)
@@ -376,7 +376,7 @@ static class Scenarios
             var regs = new Register<int>[count];
             var values = new int[count];
             long expected = 0;
-            for (int i = 0; i < count; i++)
+            for (var i = 0; i < count; i++)
             {
                 values[i] = i + 1;
                 expected += values[i];
@@ -390,7 +390,7 @@ static class Scenarios
                 Must(id, reactor.Add(() =>
                 {
                     long sum = 0;
-                    for (int i = 0; i < count; i++)
+                    for (var i = 0; i < count; i++)
                         sum += regs[i].Value;
                     Volatile.Write(ref observed, sum);
                     Sink.Last = (int)sum;
@@ -401,18 +401,18 @@ static class Scenarios
             if (Volatile.Read(ref observed) != expected)
                 throw new BenchmarkFailedException($"{id}: initial sum {Volatile.Read(ref observed)}, expected {expected}");
 
-            int tick = 10_000;
-            int cursor = 0;
+            var tick = 10_000;
+            var cursor = 0;
             void Step()
             {
-                int index = rotate ? cursor++ % count : 0;
-                int neu = ++tick;
+                var index = rotate ? cursor++ % count : 0;
+                var neu = ++tick;
                 expected += neu - values[index];
                 values[index] = neu;
-                int target = runs.Read() + 1;
+                var target = runs.Read() + 1;
                 regs[index].Value = neu;
                 Complete(id, batch, live.Scheduler, runs, reactions, target);
-                long got = Volatile.Read(ref observed);
+                var got = Volatile.Read(ref observed);
                 if (got != expected)
                     throw new BenchmarkFailedException($"{id}: sum {got}, expected {expected}");
             }
@@ -427,17 +427,17 @@ static class Scenarios
         return Owned(id, live.Scheduler, reactor =>
         {
             var regs = new Register<int>[ChainDepth];
-            for (int i = 0; i < ChainDepth; i++)
+            for (var i = 0; i < ChainDepth; i++)
                 regs[i] = new Register<int>(0);
 
             var runs = new Runs();
             var reactions = new Reaction[ChainDepth];
-            for (int i = 0; i < ChainDepth - 1; i++)
+            for (var i = 0; i < ChainDepth - 1; i++)
             {
-                int index = i;
+                var index = i;
                 reactions[i] = Must(id, reactor.Add(() =>
                 {
-                    int value = regs[index].Value;
+                    var value = regs[index].Value;
                     regs[index + 1].Value = value;
                     runs.Bump();
                 }));
@@ -449,11 +449,11 @@ static class Scenarios
                 runs.Bump();
             }));
             Wait.Until(ref runs.Count, ChainDepth, id + " initial");
-            int tick = 0;
+            var tick = 0;
             void Step()
             {
-                int value = ++tick;
-                int target = runs.Read() + ChainDepth;
+                var value = ++tick;
+                var target = runs.Read() + ChainDepth;
                 regs[0].Value = value;
                 Complete(id, batch, live.Scheduler, runs, reactions, target);
                 if (Sink.Last != value)
@@ -474,25 +474,25 @@ static class Scenarios
             var gate = new Runs();
             // One delegate for every created reaction, so the timed allocations are the reaction
             // and its queue items rather than a fresh compiler closure on each Add.
-            Action body = () =>
+            var body = () =>
             {
                 Sink.Last = reg.Value;
                 runs.Bump();
             };
-            Action barrier = gate.Bump;
+            var barrier = gate.Bump;
             return ops =>
             {
-                for (int i = 0; i < ops; i++)
+                for (var i = 0; i < ops; i++)
                 {
-                    int target = runs.Read() + 1;
-                    Reaction? reaction = reactor.Add(body);
+                    var target = runs.Read() + 1;
+                    var reaction = reactor.Add(body);
                     if (reaction == null)
                         throw new BenchmarkFailedException(id + ": Reactor.Add returned null");
                     Wait.Until(ref runs.Count, target, id + " first run");
                     if (Sink.Last != 1)
                         throw new BenchmarkFailedException(id + ": first run did not read the register");
                     reaction.Dispose();
-                    int gateTarget = gate.Read() + 1;
+                    var gateTarget = gate.Read() + 1;
                     live.Scheduler.Queue(barrier);
                     Wait.Until(ref gate.Count, gateTarget, id + " dispose");
                 }
@@ -507,7 +507,7 @@ static class Scenarios
         {
             var regs = new Register<int>[ManyCount];
             var runs = new Runs();
-            for (int i = 0; i < ManyCount; i++)
+            for (var i = 0; i < ManyCount; i++)
             {
                 var reg = new Register<int>(0);
                 regs[i] = reg;
@@ -519,15 +519,15 @@ static class Scenarios
             }
 
             Wait.Until(ref runs.Count, ManyCount, id + " initial");
-            int tick = 0;
-            int cursor = 0;
+            var tick = 0;
+            var cursor = 0;
             return ops =>
             {
-                for (int i = 0; i < ops; i++)
+                for (var i = 0; i < ops; i++)
                 {
-                    int index = cursor++ % ManyCount;
-                    int value = ++tick;
-                    int target = runs.Read() + 1;
+                    var index = cursor++ % ManyCount;
+                    var value = ++tick;
+                    var target = runs.Read() + 1;
                     regs[index].Value = value;
                     Wait.Until(ref runs.Count, target, id);
                     if (Sink.Last != value)
@@ -544,17 +544,17 @@ static class Scenarios
         {
             var selector = new Register<int>(0);
             var alts = new Register<int>[SwitchCount];
-            for (int i = 0; i < SwitchCount; i++)
+            for (var i = 0; i < SwitchCount; i++)
                 alts[i] = new Register<int>(100 + i);
 
-            int seen = 0;
+            var seen = 0;
             var runs = new Runs();
             var reactions = new[]
             {
                 Must(id, reactor.Add(() =>
                 {
-                    int selected = selector.Value;
-                    int index = reconfig ? selected % SwitchCount : 0;
+                    var selected = selector.Value;
+                    var index = reconfig ? selected % SwitchCount : 0;
                     Sink.Last = alts[index].Value;
                     Volatile.Write(ref seen, selected);
                     runs.Bump();
@@ -564,17 +564,17 @@ static class Scenarios
             if (Volatile.Read(ref seen) != 0)
                 throw new BenchmarkFailedException($"{id}: initial selector {Volatile.Read(ref seen)}, expected 0");
 
-            int tick = 0;
+            var tick = 0;
             void Step()
             {
-                int value = ++tick;
-                int target = runs.Read() + 1;
+                var value = ++tick;
+                var target = runs.Read() + 1;
                 selector.Value = value;
                 Complete(id, batch, live.Scheduler, runs, reactions, target);
-                int got = Volatile.Read(ref seen);
+                var got = Volatile.Read(ref seen);
                 if (got != value)
                     throw new BenchmarkFailedException($"{id}: selector observed {got}, expected {value}");
-                int expectAlt = 100 + (reconfig ? value % SwitchCount : 0);
+                var expectAlt = 100 + (reconfig ? value % SwitchCount : 0);
                 if (Sink.Last != expectAlt)
                     throw new BenchmarkFailedException($"{id}: alternative observed {Sink.Last}, expected {expectAlt}");
             }
@@ -590,22 +590,22 @@ static class Scenarios
         {
             var cells = new Register<int>[WindowLength];
             var values = new int[WindowLength];
-            for (int i = 0; i < WindowLength; i++)
+            for (var i = 0; i < WindowLength; i++)
             {
                 values[i] = i + 1;
                 cells[i] = new Register<int>(values[i]);
             }
 
-            int start = 0;
+            var start = 0;
             long observed = 0;
             var runs = new Runs();
             var reactions = new[]
             {
                 Must(id, reactor.Add(() =>
                 {
-                    int origin = slide ? Volatile.Read(ref start) : 0;
+                    var origin = slide ? Volatile.Read(ref start) : 0;
                     long sum = 0;
-                    for (int i = 0; i < WindowWidth; i++)
+                    for (var i = 0; i < WindowWidth; i++)
                         sum += cells[(origin + i) % WindowLength].Value;
                     Volatile.Write(ref observed, sum);
                     Sink.Last = (int)sum;
@@ -614,18 +614,18 @@ static class Scenarios
             };
             Wait.Until(ref runs.Count, 1, id + " initial");
             long initialExpect = 0;
-            for (int i = 0; i < WindowWidth; i++)
+            for (var i = 0; i < WindowWidth; i++)
                 initialExpect += values[i];
             if (Volatile.Read(ref observed) != initialExpect)
                 throw new BenchmarkFailedException($"{id}: initial window {Volatile.Read(ref observed)}, expected {initialExpect}");
 
-            int tick = 10_000;
+            var tick = 10_000;
             void Step()
             {
                 int target;
                 if (slide)
                 {
-                    int leaving = Volatile.Read(ref start);
+                    var leaving = Volatile.Read(ref start);
                     Volatile.Write(ref start, (leaving + 1) % WindowLength);
                     values[leaving] = ++tick;
                     target = runs.Read() + 1;
@@ -639,11 +639,11 @@ static class Scenarios
                 }
 
                 Complete(id, batch, live.Scheduler, runs, reactions, target);
-                int origin = slide ? Volatile.Read(ref start) : 0;
+                var origin = slide ? Volatile.Read(ref start) : 0;
                 long expect = 0;
-                for (int w = 0; w < WindowWidth; w++)
+                for (var w = 0; w < WindowWidth; w++)
                     expect += values[(origin + w) % WindowLength];
-                long got = Volatile.Read(ref observed);
+                var got = Volatile.Read(ref observed);
                 if (got != expect)
                     throw new BenchmarkFailedException($"{id}: window sum {got}, expected {expect}");
             }
@@ -659,7 +659,7 @@ static class Scenarios
         {
             var cells = new Register<int>[GrowWide];
             var values = new int[GrowWide];
-            for (int i = 0; i < GrowWide; i++)
+            for (var i = 0; i < GrowWide; i++)
             {
                 values[i] = i + 1;
                 cells[i] = new Register<int>(values[i]);
@@ -668,16 +668,16 @@ static class Scenarios
             // Not a register. The benchmark publishes it before the triggering write, and the
             // reaction has finished before the next publish, so the width is stable for that run.
             // Measured updates alternate GrowNarrow and GrowWide. The average is GrowStatic.
-            int width = GrowNarrow;
+            var width = GrowNarrow;
             long observed = 0;
             var runs = new Runs();
             var reactions = new[]
             {
                 Must(id, reactor.Add(() =>
                 {
-                    int n = Volatile.Read(ref width);
+                    var n = Volatile.Read(ref width);
                     long sum = 0;
-                    for (int i = 0; i < n; i++)
+                    for (var i = 0; i < n; i++)
                         sum += cells[i].Value;
                     Volatile.Write(ref observed, sum);
                     Sink.Last = (int)sum;
@@ -686,25 +686,25 @@ static class Scenarios
             };
             Wait.Until(ref runs.Count, 1, id + " initial");
             long initialExpect = 0;
-            for (int i = 0; i < GrowNarrow; i++)
+            for (var i = 0; i < GrowNarrow; i++)
                 initialExpect += values[i];
             if (Volatile.Read(ref observed) != initialExpect)
                 throw new BenchmarkFailedException($"{id}: initial sum {Volatile.Read(ref observed)}, expected {initialExpect}");
 
-            int tick = 10_000;
+            var tick = 10_000;
             void Step()
             {
-                int next = Volatile.Read(ref width) == GrowNarrow ? GrowWide : GrowNarrow;
+                var next = Volatile.Read(ref width) == GrowNarrow ? GrowWide : GrowNarrow;
                 Volatile.Write(ref width, next);
                 values[0] = ++tick;
                 long expect = 0;
-                for (int c = 0; c < next; c++)
+                for (var c = 0; c < next; c++)
                     expect += values[c];
 
-                int target = runs.Read() + 1;
+                var target = runs.Read() + 1;
                 cells[0].Value = values[0];
                 Complete(id, batch, live.Scheduler, runs, reactions, target);
-                long got = Volatile.Read(ref observed);
+                var got = Volatile.Read(ref observed);
                 if (got != expect)
                     throw new BenchmarkFailedException($"{id}: sum {got}, expected {expect} (width={next})");
             }

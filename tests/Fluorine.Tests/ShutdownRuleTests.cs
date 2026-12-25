@@ -33,8 +33,8 @@ public class ShutdownRuleTests : AcceptanceTest
         var s = Harness.Create();
         var t = s.Run(() => Thread.CurrentThread);
         Reaction created = null;
-        bool madeIt = false;
-        int runs = 0;
+        var madeIt = false;
+        var runs = 0;
         var (_, release) = Gate(s, () =>
         {
             created = new Reactor(s).Add(() => runs++);
@@ -60,7 +60,7 @@ public class ShutdownRuleTests : AcceptanceTest
         var first = new ManualResetEventSlim(false);
         reactor.Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             c.Hit();
             first.Set();
         });
@@ -99,13 +99,13 @@ public class ShutdownRuleTests : AcceptanceTest
         var reactor = new Reactor(s);
         reactor.Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             c.Hit();
             first.Set();
         });
         first.Wait();
         var (_, release) = Gate(s);
-        bool action = false;
+        var action = false;
         s.Queue(() => action = true);
         reg.Value = 1;
         s.Shutdown();
@@ -123,10 +123,10 @@ public class ShutdownRuleTests : AcceptanceTest
         var s = Harness.Create();
         var (seen, owner) = s.Run(() => (Scheduler.Current, Thread.CurrentThread));
         Assert.Same(s, seen);
-        Assert.Same(s, Scheduler.ForThread(owner));
+        Assert.Same(s, owner.Scheduler());
         Assert.Null(Scheduler.Current);
         ShutdownAndJoin(s, owner);
-        Assert.Null(Scheduler.ForThread(owner));
+        Assert.Null(owner.Scheduler());
     }
 
     [Fact(DisplayName = "cs3.3-08 Action queued after shutdown never runs")]
@@ -136,7 +136,7 @@ public class ShutdownRuleTests : AcceptanceTest
         var s = Harness.Create();
         var t = s.Run(() => Thread.CurrentThread);
         var done = new ManualResetEventSlim(false);
-        int a2 = 0;
+        var a2 = 0;
         s.Queue(() =>
         {
             s.Shutdown();
@@ -156,7 +156,7 @@ public class ShutdownRuleTests : AcceptanceTest
         var s = Harness.Create();
         var t = s.Run(() => Thread.CurrentThread);
         var (_, release) = Gate(s);
-        int n = 0;
+        var n = 0;
         s.Queue(() => n++);
         s.Queue(() => n++);
         s.Shutdown();
@@ -174,7 +174,7 @@ public class ShutdownRuleTests : AcceptanceTest
         var reactor = new Reactor(s);
         var reactions = new Reaction[3];
         var c = new RunCounter();
-        for (int i = 0; i < reactions.Length; i++)
+        for (var i = 0; i < reactions.Length; i++)
             reactions[i] = reactor.Add(c.Hit);
         s.Run(() => { });
         Assert.Equal(3, c.N);
@@ -193,14 +193,14 @@ public class ShutdownRuleTests : AcceptanceTest
         var fromTest = Harness.Create();
         var thread = fromTest.Run(() => Thread.CurrentThread);
         ShutdownAndJoin(fromTest, thread);
-        Assert.Null(Scheduler.ForThread(thread));
+        Assert.Null(thread.Scheduler());
 
         var target = Harness.Create();
         var other = Harness.Create();
         var targetThread = target.Run(() => Thread.CurrentThread);
-        other.Run(() => target.Shutdown());
+        other.Run(target.Shutdown);
         targetThread.Join();
-        Assert.Null(Scheduler.ForThread(targetThread));
+        Assert.Null(targetThread.Scheduler());
     }
 
     static void ShutdownInsideReaction(bool paused)
@@ -209,7 +209,7 @@ public class ShutdownRuleTests : AcceptanceTest
         var s = Harness.Create();
         var t = s.Run(() => Thread.CurrentThread);
         Exception error = null;
-        bool rest = false;
+        var rest = false;
         var done = new ManualResetEventSlim(false);
         new Reactor(s).Add(() =>
         {
@@ -233,7 +233,7 @@ public class ShutdownRuleTests : AcceptanceTest
         t.Join();
         Assert.Null(error);
         Assert.True(rest);
-        Assert.Null(Scheduler.ForThread(t));
+        Assert.Null(t.Scheduler());
         Assert.Equal(0, log.Count);
     }
 
@@ -268,7 +268,7 @@ public class ShutdownRuleTests : AcceptanceTest
         done.Wait();
         t1.Join();
         Assert.Null(error);
-        Assert.Null(Scheduler.ForThread(t1));
+        Assert.Null(t1.Scheduler());
         Assert.Equal(5, s2.Run(() => 5));
         Assert.Equal(0, log.Count);
     }
@@ -279,8 +279,8 @@ public class ShutdownRuleTests : AcceptanceTest
         var s = Harness.Create();
         var t = s.Run(() => Thread.CurrentThread);
         var reactor = new Reactor(s);
-        int runs = 0;
-        bool added = false;
+        var runs = 0;
+        var added = false;
         var (_, release) = Gate(s, () =>
         {
             reactor.Add(() => runs++);
@@ -302,7 +302,7 @@ public class ShutdownRuleTests : AcceptanceTest
         var reactor = new Reactor(scheduler, false);
         reactor.Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             counter.Hit();
         });
         Assert.Equal(0, counter.N);
@@ -331,7 +331,7 @@ public class ShutdownRuleTests : AcceptanceTest
         release.Set();
         t.Join();
         s.Shutdown();
-        Assert.Null(Scheduler.ForThread(t));
+        Assert.Null(t.Scheduler());
         Assert.Equal(0, log.Count);
     }
 
@@ -342,11 +342,11 @@ public class ShutdownRuleTests : AcceptanceTest
         var threads = new Thread[schedulers.Length];
         var releases = new ManualResetEventSlim[schedulers.Length];
         var ran = new bool[schedulers.Length];
-        for (int i = 0; i < schedulers.Length; i++)
+        for (var i = 0; i < schedulers.Length; i++)
         {
             threads[i] = schedulers[i].Run(() => Thread.CurrentThread);
             releases[i] = Gate(schedulers[i]).release;
-            int index = i;
+            var index = i;
             schedulers[i].Queue(() => ran[index] = true);
         }
 
@@ -361,10 +361,10 @@ public class ShutdownRuleTests : AcceptanceTest
         foreach (var r in releases)
             r.Set();
         caller.Join();
-        for (int i = 0; i < schedulers.Length; i++)
+        for (var i = 0; i < schedulers.Length; i++)
         {
             Assert.False(ran[i], "queued work of scheduler " + i + " ran");
-            Assert.Null(Scheduler.ForThread(threads[i]));
+            Assert.Null(threads[i].Scheduler());
             threads[i].Join();
         }
     }
@@ -415,14 +415,14 @@ public class ShutdownRuleTests : AcceptanceTest
                 error = ex;
             }
 
-            otherAfter = Scheduler.ForThread(otherThread);
+            otherAfter = otherThread.Scheduler();
             done.Set();
         });
         done.Wait();
         t.Join();
         Assert.Null(error);
         Assert.Null(otherAfter);
-        Assert.Null(Scheduler.ForThread(t));
+        Assert.Null(t.Scheduler());
         Assert.Equal(0, log.Count);
     }
 }

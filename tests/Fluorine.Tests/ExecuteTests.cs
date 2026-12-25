@@ -25,7 +25,7 @@ public class ExecuteTests : AcceptanceTest
         var s = new ManualScheduler();
         try
         {
-            int runs = 0;
+            var runs = 0;
             var r = new Reactor(s).Add(() => runs++);
             s.Pump();
             Assert.Equal(1, runs);
@@ -45,11 +45,11 @@ public class ExecuteTests : AcceptanceTest
         try
         {
             var reactor = new Reactor(s);
-            int innerRuns = 0;
+            var innerRuns = 0;
             var inner = reactor.Add(() => innerRuns++);
-            int innerRunsAfterExecute = -1;
-            int innerRunsBefore = -1;
-            bool done = false;
+            var innerRunsAfterExecute = -1;
+            var innerRunsBefore = -1;
+            var done = false;
             reactor.Add(() =>
             {
                 if (done)
@@ -85,17 +85,17 @@ public class ExecuteTests : AcceptanceTest
         {
             using var log = new Log();
             var reactor = new Reactor(s);
-            int targetRuns = 0;
+            var targetRuns = 0;
             var target = reactor.Add(() => targetRuns++);
             Exception caught = null;
-            int targetRunsAfter = -1;
-            bool done = false;
+            var targetRunsAfter = -1;
+            var done = false;
             reactor.Add(() =>
             {
                 if (done)
                     return;
                 done = true;
-                caught = Record.Exception(() => target.Execute());
+                caught = Record.Exception(target.Execute);
                 targetRunsAfter = targetRuns;
             });
             s.Pump();
@@ -116,11 +116,11 @@ public class ExecuteTests : AcceptanceTest
     public void Rule_3_20_02_ExecuteOffTheLogicalThreadIsRefused()
     {
         var s = Harness.Create();
-        int runs = 0;
+        var runs = 0;
         var r = new Reactor(s).Add(() => runs++);
         Harness.Barrier(s);
         Assert.Equal(1, runs);
-        var ex = Record.Exception(() => r.Execute());
+        var ex = Record.Exception(r.Execute);
         Assert.IsType<ReactiveException>(ex);
         Harness.Barrier(s);
         Assert.Equal(1, runs);
@@ -131,15 +131,15 @@ public class ExecuteTests : AcceptanceTest
     {
         using var log = new Log();
         var s = Harness.Create();
-        int runs = 0;
+        var runs = 0;
         var r = new Reactor(s).Add(() => runs++);
         Harness.Barrier(s);
         Assert.Equal(1, runs);
         var entered = new ManualResetEventSlim(false);
         var release = new ManualResetEventSlim(false);
         Exception ex = new InvalidOperationException("not called");
-        int runsAfter = -1;
-        bool finishing = false;
+        var runsAfter = -1;
+        var finishing = false;
         Thread thread = null;
         s.Queue(() =>
         {
@@ -147,7 +147,7 @@ public class ExecuteTests : AcceptanceTest
             entered.Set();
             release.Wait();
             finishing = s.IsFinishing;
-            ex = Record.Exception(() => r.Execute());
+            ex = Record.Exception(r.Execute);
             runsAfter = runs;
         });
         entered.Wait();
@@ -169,15 +169,15 @@ public class ExecuteTests : AcceptanceTest
         var s = PooledScheduler.CreateNew("cs3.21-01");
         try
         {
-            int runs = 0;
+            var runs = 0;
             var r = new Reactor(s).Add(() => runs++);
             PooledSupport.Barrier(s);
             Assert.Equal(1, runs);
-            int runsAfterExecute = -1;
+            var runsAfterExecute = -1;
             Exception ex = null;
             s.Queue(() =>
             {
-                ex = Record.Exception(() => r.Execute());
+                ex = Record.Exception(r.Execute);
                 runsAfterExecute = runs;
             });
             PooledSupport.Barrier(s);
@@ -196,11 +196,11 @@ public class ExecuteTests : AcceptanceTest
         var s = PooledScheduler.CreateNew("cs3.21-02");
         try
         {
-            int runs = 0;
+            var runs = 0;
             var r = new Reactor(s).Add(() => runs++);
             PooledSupport.Barrier(s);
             Assert.Equal(1, runs);
-            var ex = Record.Exception(() => r.Execute());
+            var ex = Record.Exception(r.Execute);
             Assert.IsType<ReactiveException>(ex);
             PooledSupport.Barrier(s);
             Assert.Equal(1, runs);
@@ -221,7 +221,7 @@ public class ExecuteTests : AcceptanceTest
         {
             Scheduler seenScheduler = null;
             Reaction seenReaction = null;
-            bool seenRecording = false;
+            var seenRecording = false;
             Reaction r = null;
             r = new Reactor(s).Add(() =>
             {
@@ -253,8 +253,8 @@ public class ExecuteTests : AcceptanceTest
             var inner = reactor.Add(() => { });
             Reaction outer = null;
             Reaction currentAfterInner = null;
-            bool recordingAfterInner = true;
-            bool done = false;
+            var recordingAfterInner = true;
+            var done = false;
             outer = reactor.Add(() =>
             {
                 if (done)
@@ -285,7 +285,7 @@ public class ExecuteTests : AcceptanceTest
         {
             using var log = new Log();
             var reactor = new Reactor(s);
-            bool armed = false;
+            var armed = false;
             var inner = reactor.Add(() =>
             {
                 if (armed)
@@ -295,9 +295,9 @@ public class ExecuteTests : AcceptanceTest
             log.Clear();
             Reaction outer = null;
             Reaction currentAfterInner = null;
-            bool recordingAfterInner = true;
+            var recordingAfterInner = true;
             Exception ex = new InvalidOperationException("not called");
-            bool done = false;
+            var done = false;
             outer = reactor.Add(() =>
             {
                 if (done)
@@ -306,7 +306,7 @@ public class ExecuteTests : AcceptanceTest
                 armed = true;
                 Reaction.Pause(() =>
                 {
-                    ex = Record.Exception(() => inner.Execute());
+                    ex = Record.Exception(inner.Execute);
                     currentAfterInner = Reaction.Current;
                     recordingAfterInner = Reaction.IsRecording;
                 });
@@ -332,19 +332,19 @@ public class ExecuteTests : AcceptanceTest
             var reg = new Register<int>(0);
             var reactor = new Reactor(s);
             Reaction inner = null;
-            int innerRuns = 0;
-            bool readInInner = false;
-            bool innerRecording = false;
+            var innerRuns = 0;
+            var readInInner = false;
+            var innerRecording = false;
             inner = reactor.Add(() =>
             {
                 innerRuns++;
                 if (readInInner)
                 {
                     innerRecording = Reaction.IsRecording;
-                    var unused = reg.Value;
+                    _ = reg.Value;
                 }
             });
-            bool done = false;
+            var done = false;
             reactor.Add(() =>
             {
                 if (done)
@@ -379,22 +379,22 @@ public class ExecuteTests : AcceptanceTest
         {
             var source = new Register<int>(0);
             var target = new Register<int>(0);
-            int runs = 0;
-            bool readSource = false;
+            var runs = 0;
+            var readSource = false;
             var r = new Reactor(s).Add(() =>
             {
                 runs++;
                 if (readSource)
                 {
-                    var unused = source.Value;
+                    _ = source.Value;
                     target.Value = 42;
                 }
             });
-            int targetRuns = 0;
+            var targetRuns = 0;
             new Reactor(s).Add(() =>
             {
                 targetRuns++;
-                var unused = target.Value;
+                _ = target.Value;
             });
             s.Pump();
             Assert.Equal(1, runs);
@@ -423,7 +423,7 @@ public class ExecuteTests : AcceptanceTest
         try
         {
             using var log = new Log();
-            bool armed = false;
+            var armed = false;
             var boom = new InvalidOperationException("s10.8-02");
             var r = new Reactor(s).Add(() =>
             {
@@ -432,14 +432,14 @@ public class ExecuteTests : AcceptanceTest
             });
             s.Pump();
             armed = true;
-            var ex = Record.Exception(() => r.Execute());
+            var ex = Record.Exception(r.Execute);
             Assert.Null(ex);
             Assert.Same(boom, Assert.Single(log.Snapshot()));
 
             // nested: the exception does not reach the paused reaction that started it
             log.Clear();
             var reactor = new Reactor(s);
-            bool armed2 = false;
+            var armed2 = false;
             var boom2 = new InvalidOperationException("s10.8-02 nested");
             var inner = reactor.Add(() =>
             {
@@ -447,14 +447,14 @@ public class ExecuteTests : AcceptanceTest
                     throw boom2;
             });
             Exception nestedEx = new InvalidOperationException("not called");
-            bool done = false;
+            var done = false;
             reactor.Add(() =>
             {
                 if (done)
                     return;
                 done = true;
                 armed2 = true;
-                Reaction.Pause(() => nestedEx = Record.Exception(() => inner.Execute()));
+                Reaction.Pause(() => nestedEx = Record.Exception(inner.Execute));
             });
             s.Pump();
             Assert.Null(nestedEx);
@@ -477,19 +477,19 @@ public class ExecuteTests : AcceptanceTest
             var a = new Register<int>(0);
             var b = new Register<int>(0);
             var c = new Register<int>(0);
-            int runs = 0;
-            int stage = 0; // 0: first run reads c; 1: outer reads a; 2: nested self reads b; 3: later runs read nothing
+            var runs = 0;
+            var stage = 0; // 0: first run reads c; 1: outer reads a; 2: nested self reads b; 3: later runs read nothing
             Reaction r = null;
             r = new Reactor(s).Add(() =>
             {
                 runs++;
                 if (stage == 0)
                 {
-                    var unused = c.Value;
+                    _ = c.Value;
                 }
                 else if (stage == 1)
                 {
-                    var unused = a.Value;
+                    _ = a.Value;
                     Reaction.Pause(() =>
                     {
                         stage = 2;
@@ -499,7 +499,7 @@ public class ExecuteTests : AcceptanceTest
                 }
                 else if (stage == 2)
                 {
-                    var unused = b.Value;
+                    _ = b.Value;
                 }
                 else if (stage == 3)
                 {
@@ -543,22 +543,22 @@ public class ExecuteTests : AcceptanceTest
             var x = new Register<int>(0);
             var y = new Register<int>(0);
             var reactor = new Reactor(s);
-            int innerRuns = 0;
-            bool innerReadsY = false;
+            var innerRuns = 0;
+            var innerReadsY = false;
             var inner = reactor.Add(() =>
             {
                 innerRuns++;
                 if (innerReadsY)
                 {
-                    var unused = y.Value;
+                    _ = y.Value;
                 }
             });
-            int outerRuns = 0;
-            bool nest = false;
+            var outerRuns = 0;
+            var nest = false;
             var outer = reactor.Add(() =>
             {
                 outerRuns++;
-                var unused = x.Value;
+                _ = x.Value;
                 if (nest)
                 {
                     nest = false;
@@ -601,8 +601,8 @@ public class ExecuteTests : AcceptanceTest
         var s = new ManualScheduler();
         try
         {
-            int runs = 0;
-            int depthWanted = 0;
+            var runs = 0;
+            var depthWanted = 0;
             Reaction r = null;
             r = new Reactor(s).Add(() =>
             {
@@ -634,7 +634,7 @@ public class ExecuteTests : AcceptanceTest
         var s = new ManualScheduler();
         try
         {
-            int runs = 0;
+            var runs = 0;
             var r = new Reactor(s).Add(() => runs++);
             s.Pump();
             Assert.Equal(1, runs);
@@ -656,7 +656,7 @@ public class ExecuteTests : AcceptanceTest
         var s = new ManualScheduler();
         try
         {
-            int runs = 0;
+            var runs = 0;
             var r = new Reactor(s).Add(() => runs++);
             s.Pump();
             r.Execute();
@@ -681,7 +681,7 @@ public class ExecuteTests : AcceptanceTest
         {
             var order = new Order();
             var reactor = new Reactor(s);
-            bool record = false;
+            var record = false;
             var other = reactor.Add(() => { if (record) order.Add("other"); });
             var r = reactor.Add(() => { if (record) order.Add("inline"); });
             s.Pump();
@@ -704,9 +704,9 @@ public class ExecuteTests : AcceptanceTest
         var s = new ManualScheduler();
         try
         {
-            int runs = 0;
-            int stage = 0; // 1: outer, nests itself once; 2: nested, triggers itself
-            bool nestedOnce = false;
+            var runs = 0;
+            var stage = 0; // 1: outer, nests itself once; 2: nested, triggers itself
+            var nestedOnce = false;
             Reaction r = null;
             r = new Reactor(s).Add(() =>
             {
@@ -753,13 +753,13 @@ public class ExecuteTests : AcceptanceTest
         try
         {
             using var log = new Log();
-            int runs = 0;
+            var runs = 0;
             var r = new Reactor(s).Add(() => runs++);
             s.Pump();
             Assert.Equal(1, runs);
             r.Dispose();
             s.Pump();
-            var ex = Record.Exception(() => r.Execute());
+            var ex = Record.Exception(r.Execute);
             Assert.Null(ex);
             Assert.Equal(1, runs);
             Assert.Equal(0, log.Count);

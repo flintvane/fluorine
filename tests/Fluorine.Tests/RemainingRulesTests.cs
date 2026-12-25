@@ -38,7 +38,7 @@ public class Md11_MoreTests
         using var host = new ThreadHost();
         var rec = true;
         host.Scheduler.Queue(() => rec = Reaction.IsRecording);
-        WaitUntil.True(() => rec == false, "no recording");
+        WaitUntil.True(() => !rec, "no recording");
     }
 }
 
@@ -52,7 +52,7 @@ public class Md12_MoreTests
         var n = 0;
         host.NewReactor().Add(() =>
         {
-            var _ = r.Value;
+            _ = r.Value;
             Interlocked.Increment(ref n);
         });
         WaitUntil.True(() => n == 1, "first");
@@ -141,7 +141,7 @@ public class Md12_MoreTests
             scheduler.Pump();
             GcHelper.Collect();
             Assert.True(owner.IsAlive);
-            Assert.NotNull(owned.Add(() => ownerCounter.Hit()));
+            Assert.NotNull(owned.Add(ownerCounter.Hit));
             scheduler.Pump();
             Assert.Equal(1, ownerCounter.N);
             GC.KeepAlive(owned);
@@ -182,7 +182,7 @@ public class Md12_MoreTests
             var own = new Register<int>(0);
             held.Add(() =>
             {
-                var unused = own.Value;
+                _ = own.Value;
                 heldCounter.Hit();
             });
             GcHelper.Collect();
@@ -214,7 +214,7 @@ public class Md12_MoreTests
         var own = new Register<int>(0);
         reactor.Add(() =>
         {
-            var unused = own.Value;
+            _ = own.Value;
             counter.Hit();
         });
         return new WeakReference(reactor);
@@ -226,7 +226,7 @@ public class Md12_MoreTests
         var reactor = new Reactor(scheduler, false);
         reactor.Add(() =>
         {
-            var unused = external.Value;
+            _ = external.Value;
             counter.Hit();
         });
         return new WeakReference(reactor);
@@ -244,12 +244,12 @@ public class Md12_MoreTests
         var reactor = host.NewReactor();
         reactor.Add(() =>
         {
-            var _ = r.Value;
+            _ = r.Value;
             Interlocked.Increment(ref n);
         });
         reactor.Add(() =>
         {
-            var _ = r.Value;
+            _ = r.Value;
             Interlocked.Increment(ref n);
         });
         WaitUntil.True(() => n == 2, "both");
@@ -277,10 +277,7 @@ public class Md12_MoreTests
     public void Rule_12_11_SameCodeAsOrdinaryCallRecordsNothing()
     {
         var r = new Register<int>(0);
-        Action code = () =>
-        {
-            var _ = r.Value;
-        };
+        var code = () => { _ = r.Value; };
         code();
         using var host = new ThreadHost();
         var n = 0;
@@ -334,7 +331,7 @@ public class Cs8_DiscussionTests : AcceptanceTest
         var n = 0;
         host.NewReactor().Add(() =>
         {
-            var _ = r.Value;
+            _ = r.Value;
             Interlocked.Increment(ref n);
         });
         WaitUntil.True(() => n == 1, "first");
@@ -350,7 +347,7 @@ public class Cs8_DiscussionTests : AcceptanceTest
         var s = Harness.Create();
         var a = new Register<int>(0);
         var b = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         var continued = new ManualResetEvent(false);
         new Reactor(s).Add(async () =>
         {
@@ -377,11 +374,11 @@ public class Cs8_DiscussionTests : AcceptanceTest
         var s = Harness.Create();
         var a = new Register<int>(0);
         Reaction after = null;
-        bool captured = false;
+        var captured = false;
         var continued = new ManualResetEvent(false);
         new Reactor(s).Add(async () =>
         {
-            var unused = a.Value;
+            _ = a.Value;
             await Task.Delay(50);
             after = Reaction.Current;
             captured = true;
@@ -402,7 +399,7 @@ public class Cs8_DiscussionTests : AcceptanceTest
         var done = new ManualResetEvent(false);
         new Reactor(s).Add(() =>
         {
-            Func<Task> work = async () =>
+            var work = async () =>
             {
                 await Task.Yield();
                 throw new InvalidOperationException("after");
@@ -443,7 +440,7 @@ public class Cs10_ErrorsTests : AcceptanceTest
                 caught = ex;
             }
 
-            forThread = Scheduler.ForThread(Thread.CurrentThread);
+            forThread = Thread.CurrentThread.Scheduler();
         });
         Assert.IsType<ReactiveException>(caught);
         Assert.Equal(0, log.Count);

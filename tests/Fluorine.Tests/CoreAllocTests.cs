@@ -43,9 +43,9 @@ public class CoreAllocTests : AcceptanceTest
             const int n = 200;
             var delay = new int[n];
             var ran = new List<int>();
-            for (int i = 0; i < n; i++)
+            for (var i = 0; i < n; i++)
             {
-                int id = i;
+                var id = i;
                 delay[i] = rng.Next(0, 40);
                 scheduler.Queue(TimeSpan.FromMilliseconds(delay[i]), () => ran.Add(id));
             }
@@ -72,9 +72,9 @@ public class CoreAllocTests : AcceptanceTest
             var reactor = new Reactor(scheduler);
             var ran = new List<int>();
             var reactions = new Reaction[n];
-            for (int i = 0; i < n; i++)
+            for (var i = 0; i < n; i++)
             {
-                int id = i;
+                var id = i;
                 reactions[i] = reactor.Add(() => ran.Add(id));
             }
 
@@ -86,11 +86,11 @@ public class CoreAllocTests : AcceptanceTest
             var seq = new long[n];
             var queued = new bool[n];
             long nextSeq = 0;
-            long now = clock.Now;
+            var now = clock.Now;
 
             void Trigger(int id, int delayMs)
             {
-                long at = now + delayMs;
+                var at = now + delayMs;
                 reactions[id].Trigger(TimeSpan.FromMilliseconds(delayMs));
                 if (!queued[id])
                 {
@@ -104,23 +104,23 @@ public class CoreAllocTests : AcceptanceTest
                 }
             }
 
-            for (int i = 0; i < n; i++)
+            for (var i = 0; i < n; i++)
                 Trigger(i, rng.Next(0, 30));
-            for (int i = 0; i < n; i += 2)
+            for (var i = 0; i < n; i += 2)
                 Trigger(i, rng.Next(0, 30));
-            for (int i = 0; i < n; i += 3)
+            for (var i = 0; i < n; i += 3)
             {
                 scheduler.Requeue(reactions[i], TimingChange.Unschedule);
                 queued[i] = false;
             }
 
-            for (int i = 0; i < n; i += 3)
+            for (var i = 0; i < n; i += 3)
                 Trigger(i, rng.Next(0, 30));
 
             var seen = new HashSet<int>();
-            for (int i = 0; i < n; i++)
+            for (var i = 0; i < n; i++)
             {
-                int index = reactions[i].HeapIndex;
+                var index = reactions[i].HeapIndex;
                 if (queued[i])
                 {
                     Assert.InRange(index, 0, n - 1);
@@ -165,7 +165,7 @@ public class CoreAllocTests : AcceptanceTest
         var scheduler = new ManualScheduler();
         try
         {
-            int runs = 0;
+            var runs = 0;
             var reaction = new Reactor(scheduler).Add(() => runs++);
             scheduler.Pump();
             Assert.Equal(1, runs);
@@ -231,7 +231,7 @@ public class CoreAllocTests : AcceptanceTest
         {
             var reaction = new Reactor(scheduler).Add(() => { });
             scheduler.Pump();
-            int before = scheduler.ScheduleCalls;
+            var before = scheduler.ScheduleCalls;
 
             // Not queued: remembering a suspension does not touch the queue.
             reaction.Suspend(TimeSpan.FromSeconds(5));
@@ -330,7 +330,7 @@ public class CoreAllocTests : AcceptanceTest
         var scheduler = new ManualScheduler();
         try
         {
-            int runs = 0;
+            var runs = 0;
             var reactor = new Reactor(scheduler, keepAlive: false);
             var reaction = reactor.Add(() => runs++);
             scheduler.Pump();
@@ -451,7 +451,7 @@ public class CoreAllocTests : AcceptanceTest
         AssertWrite("a", "a");
         AssertWrite("a", "b");
         AssertWrite<string>(null, null);
-        AssertWrite<string>(null, "a");
+        AssertWrite(null, "a");
         AssertWrite<int?>(1, 1);
         AssertWrite<int?>(1, null);
         AssertWrite<int?>(null, null);
@@ -462,7 +462,7 @@ public class CoreAllocTests : AcceptanceTest
         try
         {
             var reg = new Register<Divergent>(new Divergent(1));
-            int runs = 0;
+            var runs = 0;
             new Reactor(scheduler).Add(() =>
             {
                 _ = reg.Value;
@@ -473,7 +473,7 @@ public class CoreAllocTests : AcceptanceTest
 
             // IEquatable<Divergent> reports every value equal. object.Equals does not.
             Assert.True(EqualityComparer<Divergent>.Default.Equals(new Divergent(1), new Divergent(2)));
-            Assert.False(object.Equals(new Divergent(1), new Divergent(2)));
+            Assert.False(Equals(new Divergent(1), new Divergent(2)));
             reg.Value = new Divergent(1);
             scheduler.Pump();
             Assert.Equal(1, runs);
@@ -496,10 +496,10 @@ public class CoreAllocTests : AcceptanceTest
     static void AssertWrite<T>(T stored, T next)
     {
         var reg = new Register<T>(stored);
-        bool changed = reg.SetValue(next);
-        Assert.Equal(!object.Equals(stored, next), changed);
-        object expect = object.Equals(stored, next) ? stored : next;
-        Assert.True(object.Equals(expect, reg.Value));
+        var changed = reg.SetValue(next);
+        Assert.Equal(!Equals(stored, next), changed);
+        object expect = Equals(stored, next) ? stored : next;
+        Assert.True(Equals(expect, reg.Value));
     }
 
 #if NETCOREAPP
@@ -525,14 +525,14 @@ public class CoreAllocTests : AcceptanceTest
     static void AssertWritesAllocateNothing<T>(T a, T b)
     {
         var reg = new Register<T>(a);
-        for (int i = 0; i < 20; i++)
+        for (var i = 0; i < 20; i++)
         {
             reg.Value = b;
             reg.Value = a;
         }
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 200; i++)
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 200; i++)
         {
             reg.Value = b;
             reg.Value = b;
@@ -552,14 +552,14 @@ public class CoreAllocTests : AcceptanceTest
             var reactor = new Reactor(scheduler);
             var reg = new Register<int>(0);
             const int listeners = 32;
-            for (int i = 0; i < listeners; i++)
+            for (var i = 0; i < listeners; i++)
                 reactor.Add(() => { _ = reg.Value; });
             scheduler.Pump();
 
             reg.Value = 1;
             scheduler.Pump();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 40; i++)
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 40; i++)
             {
                 reg.Value = i + 2;
                 scheduler.Pump();
@@ -568,8 +568,8 @@ public class CoreAllocTests : AcceptanceTest
             Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
 
             reg.Value = reg.Value;
-            long equalBefore = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 40; i++)
+            var equalBefore = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 40; i++)
                 reg.Value = reg.Value;
             Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - equalBefore);
         }
@@ -591,8 +591,8 @@ public class CoreAllocTests : AcceptanceTest
             reaction.Trigger();
             scheduler.Pump();
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 40; i++)
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 40; i++)
             {
                 reaction.Trigger();
                 scheduler.Pump();

@@ -90,7 +90,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         var model = new LifetimeModel();
         if (events != null)
         {
-            model.PropertyChanged += (sender, args) => events.Hit();
+            model.PropertyChanged += (_, _) => events.Hit();
             model.Count.Value = 3;
         }
 
@@ -101,7 +101,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
     static void MakeSimpleBound(Register<int> reg, RunCounter events)
     {
         var model = new Simple(reg);
-        model.PropertyChanged += (sender, args) => events.Hit();
+        model.PropertyChanged += (_, _) => events.Hit();
     }
 
     sealed class LifetimeModel : AutoNotify
@@ -132,7 +132,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         host.OnScheduler(() =>
         {
             model = new Counter();
-            model.PropertyChanged += (sender, args) =>
+            model.PropertyChanged += (_, args) =>
             {
                 names.Add(args.PropertyName);
                 raisedOn = Thread.CurrentThread;
@@ -157,7 +157,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         host.OnScheduler(() =>
         {
             model = new Counting();
-            model.PropertyChanged += (sender, args) => names.Add(args.PropertyName);
+            model.PropertyChanged += (_, args) => names.Add(args.PropertyName);
         });
         host.Drain();
         // One read establishes the baseline at attach; the queued run reads again.
@@ -180,7 +180,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         {
             quiet = new Counting();
             quiet.Dispose();
-            quiet.PropertyChanged += (sender, args) => names.Add(args.PropertyName);
+            quiet.PropertyChanged += (_, args) => names.Add(args.PropertyName);
         });
         quiet.Source.Value = 9;
         host.Drain();
@@ -198,7 +198,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         host.OnScheduler(() =>
         {
             pair = new Pair();
-            pair.PropertyChanged += (sender, args) => names.Add(args.PropertyName);
+            pair.PropertyChanged += (_, args) => names.Add(args.PropertyName);
         });
         host.Drain();
         Assert.Empty(names);
@@ -225,7 +225,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         host.OnScheduler(() =>
         {
             model = new DerivedVm();
-            model.PropertyChanged += (sender, args) => names.Add(args.PropertyName);
+            model.PropertyChanged += (_, args) => names.Add(args.PropertyName);
         });
         host.Drain();
         Assert.Empty(names);
@@ -344,12 +344,12 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         ThrowingGetter aObj = null;
         s.Queue(() => aObj = new ThrowingGetter(regA, g));
         Harness.Barrier(s);
-        aObj.PropertyChanged += (sender, args) => { };
+        aObj.PropertyChanged += (_, _) => { };
         Harness.Barrier2(s);
         log.Clear();
         regA.Value = 1;
         Harness.Barrier2(s);
-        bool aRan = false;
+        var aRan = false;
         s.Queue(() => aRan = true);
         Harness.Barrier(s);
         Assert.Equal(1, log.Count);
@@ -362,12 +362,12 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         Simple bObj = null;
         s.Queue(() => bObj = new Simple(regB));
         Harness.Barrier(s);
-        bObj.PropertyChanged += (sender, args) => { throw k; };
+        bObj.PropertyChanged += (_, _) => { throw k; };
         Harness.Barrier2(s);
         log.Clear();
         regB.Value = 1;
         Harness.Barrier2(s);
-        bool bRan = false;
+        var bRan = false;
         s.Queue(() => bRan = true);
         Harness.Barrier(s);
         Assert.Equal(1, log.Count);
@@ -385,7 +385,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         s.Queue(() => o = new Simple(reg));
         Harness.Barrier(s);
         var h = new Handler();
-        int seen = -1;
+        var seen = -1;
         o.PropertyChanged += (sender, args) =>
         {
             h.On(sender, args);
@@ -428,7 +428,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         var regA = new Register<int>(0);
         Simple a = null;
         var hA = new Handler();
-        int seenA = -1;
+        var seenA = -1;
         s.Queue(() =>
         {
             a = new Simple(regA);
@@ -456,7 +456,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         });
         Harness.Wait(entered, "gated ctor");
         var hB = new Handler();
-        int seenB = -1;
+        var seenB = -1;
         b.PropertyChanged += (sender, args) =>
         {
             hB.On(sender, args);
@@ -539,7 +539,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         reg.Value = 1;
         Harness.Barrier2(s);
         var h = new Handler();
-        int seen = -1;
+        var seen = -1;
         using (var hold = Harness.Gate(s))
         {
             o.PropertyChanged += (sender, args) =>
@@ -571,7 +571,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
             {
                 var model = new ThrowingModel();
                 thrown = Assert.Throws<InvalidOperationException>(() =>
-                    model.PropertyChanged += (sender, args) => names.Add(args.PropertyName));
+                    model.PropertyChanged += (_, args) => names.Add(args.PropertyName));
             });
             host.Drain();
             Assert.Equal("getter", thrown.Message);
@@ -748,7 +748,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         host.OnScheduler(() =>
         {
             model = new Mixed();
-            model.PropertyChanged += (sender, args) => names.Add(args.PropertyName);
+            model.PropertyChanged += (_, args) => names.Add(args.PropertyName);
         });
         host.Drain();
         Assert.Equal(1, model.Runs);
@@ -805,9 +805,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         }
     }
 
-    sealed class Bare : AutoNotify
-    {
-    }
+    sealed class Bare : AutoNotify;
 
     sealed class CtorOrder : AutoNotify
     {
@@ -816,7 +814,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
 
         public CtorOrder()
         {
-            PropertyChanged += (sender, args) => Log.Add("event:" + args.PropertyName);
+            PropertyChanged += (_, args) => Log.Add("event:" + args.PropertyName);
             Source.Value = 7;
             Log.Add("ctor");
         }
@@ -952,11 +950,6 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         void Generic<T>()
         {
             GenericRuns++;
-        }
-
-        void Unmarked()
-        {
-            UnmarkedRuns++;
         }
 
         [Reactive]
@@ -1099,7 +1092,7 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
 
         public int CountFor(string propertyName)
         {
-            int n = 0;
+            var n = 0;
             foreach (var name in _names)
             {
                 if (name == propertyName)
@@ -1142,16 +1135,10 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         public new int X { get { return B.Value; } }
     }
 
-    sealed class WithUnmarked : AutoNotify
+    sealed class WithUnmarked(Register<int> reg, Register<int> c) : AutoNotify
     {
-        public readonly Register<int> Reg;
-        public readonly Register<int> C;
-
-        public WithUnmarked(Register<int> reg, Register<int> c)
-        {
-            Reg = reg;
-            C = c;
-        }
+        public readonly Register<int> Reg = reg;
+        public readonly Register<int> C = c;
 
         [AutoNotify]
         public int X { get { return Reg.Value; } }
@@ -1159,16 +1146,9 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
         public int Y { get { return C.Value; } }
     }
 
-    sealed class ThrowingGetter : AutoNotify
+    sealed class ThrowingGetter(Register<int> reg, Exception thrown) : AutoNotify
     {
-        public readonly Register<int> Reg;
-        readonly Exception _thrown;
-
-        public ThrowingGetter(Register<int> reg, Exception thrown)
-        {
-            Reg = reg;
-            _thrown = thrown;
-        }
+        public readonly Register<int> Reg = reg;
 
         [AutoNotify]
         public int X
@@ -1177,20 +1157,15 @@ public class Cs11_AutoNotifyTests : AcceptanceTest
             {
                 var value = Reg.Value;
                 if (value == 1)
-                    throw _thrown;
+                    throw thrown;
                 return value;
             }
         }
     }
 
-    sealed class Parity : AutoNotify
+    sealed class Parity(Register<int> reg) : AutoNotify
     {
-        public readonly Register<int> Reg;
-
-        public Parity(Register<int> reg)
-        {
-            Reg = reg;
-        }
+        public readonly Register<int> Reg = reg;
 
         [AutoNotify]
         public int P { get { return Reg.Value % 2; } }

@@ -20,14 +20,12 @@ public class ReactiveMultiDictionaryTests
         P("a", 1), P("a", 5), P("c", 7)
     ];
 
-    static KeyValuePair<TKey, TValue> P<TKey, TValue>(TKey key, TValue value) =>
-        new KeyValuePair<TKey, TValue>(key, value);
+    static KeyValuePair<TKey, TValue> P<TKey, TValue>(TKey key, TValue value) => new(key, value);
 
-    static ReactiveMultiDictionary<TKey, TValue> New<TKey, TValue>(bool sorted) =>
-        new ReactiveMultiDictionary<TKey, TValue>(keysSorted: sorted, valuesSorted: sorted);
+    static ReactiveMultiDictionary<TKey, TValue> New<TKey, TValue>(bool sorted) => new(keysSorted: sorted, valuesSorted: sorted);
 
     static ReactiveMultiDictionary<TKey, TValue> New<TKey, TValue>(bool sorted, IEnumerable<KeyValuePair<TKey, TValue>> items) =>
-        new ReactiveMultiDictionary<TKey, TValue>(items, keysSorted: sorted, valuesSorted: sorted);
+        new(items, keysSorted: sorted, valuesSorted: sorted);
 
     static ReactiveMultiDictionary<string, string> IgnoreCase(bool sorted) =>
         sorted
@@ -55,11 +53,9 @@ public class ReactiveMultiDictionaryTests
             .OrderBy(x => x, StringComparer.Ordinal)
     ];
 
-    static MultiDictChange<string, T> Added<T>(string key, T value) =>
-        new MultiDictChange<string, T>(ChangeKind.Added, key, value);
+    static MultiDictChange<string, T> Added<T>(string key, T value) => new(ChangeKind.Added, key, value);
 
-    static MultiDictChange<string, T> Removed<T>(string key, T value) =>
-        new MultiDictChange<string, T>(ChangeKind.Removed, key, value);
+    static MultiDictChange<string, T> Removed<T>(string key, T value) => new(ChangeKind.Removed, key, value);
 
     static Runs Watch(Scheduler scheduler, Action read)
     {
@@ -200,10 +196,7 @@ public class ReactiveMultiDictionaryTests
         try
         {
             var multi = New(sorted, Start);
-            var reader = Watch(scheduler, () =>
-            {
-                var unused = multi.Entries;
-            });
+            var reader = Watch(scheduler, () => { _ = multi.Entries; });
             scheduler.Pump();
             Assert.Equal(1, reader.N);
             var before = multi.Entries;
@@ -435,14 +428,8 @@ public class ReactiveMultiDictionaryTests
         try
         {
             var multi = New(sorted, Start);
-            var entries = Watch(scheduler, () =>
-            {
-                var unused = multi.Entries;
-            });
-            var count = Watch(scheduler, () =>
-            {
-                var unused = multi.Count;
-            });
+            var entries = Watch(scheduler, () => { _ = multi.Entries; });
+            var count = Watch(scheduler, () => { _ = multi.Count; });
             var group = Watch(scheduler, () =>
             {
                 multi.TryGetValues("a", out var unused);
@@ -618,11 +605,11 @@ public class ReactiveMultiDictionaryTests
             var multi = New(sorted, Start);
             var whole = new[]
             {
-                Watch(scheduler, () => { var unused = multi.Entries; }),
-                Watch(scheduler, () => { var unused = multi.Count; }),
-                Watch(scheduler, () => { var unused = multi.KeyCount; }),
-                Watch(scheduler, () => { var unused = multi.Keys.ToArray(); }),
-                Watch(scheduler, () => { var unused = multi.ToArray(); })
+                Watch(scheduler, () => { _ = multi.Entries; }),
+                Watch(scheduler, () => { _ = multi.Count; }),
+                Watch(scheduler, () => { _ = multi.KeyCount; }),
+                Watch(scheduler, () => { _ = multi.Keys.ToArray(); }),
+                Watch(scheduler, () => { _ = multi.ToArray(); })
             };
             var hasA = Watch(scheduler, () => multi.ContainsKey("a"));
             var hasB = Watch(scheduler, () => multi.ContainsKey("b"));
@@ -708,10 +695,7 @@ public class ReactiveMultiDictionaryTests
         try
         {
             var multi = New(sorted, Start);
-            var entries = Watch(scheduler, () =>
-            {
-                var unused = multi.Entries;
-            });
+            var entries = Watch(scheduler, () => { _ = multi.Entries; });
             var hasB = Watch(scheduler, () => multi.ContainsKey("b"));
             scheduler.Pump();
 
@@ -821,10 +805,7 @@ public class ReactiveMultiDictionaryTests
         try
         {
             var multi = New(sorted, Start);
-            var entries = Watch(scheduler, () =>
-            {
-                var unused = multi.Entries;
-            });
+            var entries = Watch(scheduler, () => { _ = multi.Entries; });
             var group = Watch(scheduler, () => multi.TryGetValues("a", out var unused));
             scheduler.Pump();
             var before = multi.Entries;
@@ -1128,11 +1109,11 @@ public class ReactiveMultiDictionaryTests
             var multi = New<string, int>(sorted);
             var readers = new[]
             {
-                Watch(scheduler, () => { var unused = multi.Entries; }),
-                Watch(scheduler, () => { var unused = multi.Count; }),
-                Watch(scheduler, () => { var unused = multi.KeyCount; }),
-                Watch(scheduler, () => { var unused = multi.Keys.ToArray(); }),
-                Watch(scheduler, () => { var unused = multi.ToArray(); })
+                Watch(scheduler, () => { _ = multi.Entries; }),
+                Watch(scheduler, () => { _ = multi.Count; }),
+                Watch(scheduler, () => { _ = multi.KeyCount; }),
+                Watch(scheduler, () => { _ = multi.Keys.ToArray(); }),
+                Watch(scheduler, () => { _ = multi.ToArray(); })
             };
             scheduler.Pump();
 
@@ -1360,7 +1341,7 @@ public class ReactiveMultiDictionaryTests
             var picture = multi.Entries;
             var reader = Watch(scheduler, () =>
             {
-                var unused = picture.Count + picture.KeyCount + picture.Keys.Count() + picture.Count();
+                _ = picture.Count + picture.KeyCount + picture.Keys.Count() + picture.Count();
                 picture.ContainsKey("a");
                 picture.Contains("a", 1);
                 picture.TryGetValues("a", out var group);
@@ -1405,10 +1386,7 @@ public class ReactiveMultiDictionaryTests
         try
         {
             var multi = New(sorted, Start);
-            var count = Watch(scheduler, () =>
-            {
-                var unused = multi.Count;
-            });
+            var count = Watch(scheduler, () => { _ = multi.Count; });
             scheduler.Pump();
             var before = multi.Entries;
 
@@ -1446,10 +1424,7 @@ public class ReactiveMultiDictionaryTests
         try
         {
             var multi = New(sorted, Start);
-            var entries = Watch(scheduler, () =>
-            {
-                var unused = multi.Entries;
-            });
+            var entries = Watch(scheduler, () => { _ = multi.Entries; });
             scheduler.Pump();
             var before = multi.Entries;
 
@@ -1499,7 +1474,7 @@ public class ReactiveMultiDictionaryTests
             register.Name = "tags";
             Assert.Equal("tags", multi.Name);
 
-            var entries = Watch(scheduler, () => { var _ = multi.Entries; });
+            var entries = Watch(scheduler, () => { _ = multi.Entries; });
             scheduler.Pump();
             Assert.Equal(1, entries.N);
 

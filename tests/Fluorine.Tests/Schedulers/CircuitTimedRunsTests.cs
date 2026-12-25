@@ -119,7 +119,7 @@ public class CircuitTimedRunsTests : AcceptanceTest
         using var clock = new FakeClock();
         using var loop = CircuitLoop.Start();
         var s = loop.Scheduler;
-        int runs = 0;
+        var runs = 0;
         SynchronizationContext ranOn = null;
         Scheduler current = null;
         var r = new Reactor(s).Add(() =>
@@ -156,7 +156,11 @@ public class CircuitTimedRunsTests : AcceptanceTest
         int a = 0, b = 0;
         var reactor = new Reactor(s);
         var ra = reactor.Add(() => Interlocked.Increment(ref a));
-        var rb = reactor.Add(() => { var unused = reg.Value; Interlocked.Increment(ref b); });
+        var rb = reactor.Add(() =>
+        {
+            _ = reg.Value;
+            Interlocked.Increment(ref b);
+        });
         Harness.Barrier(s);
 
         ra.Trigger(Long);
@@ -186,7 +190,7 @@ public class CircuitTimedRunsTests : AcceptanceTest
         using var clock = new FakeClock();
         using var loop = CircuitLoop.Start();
         var s = loop.Scheduler;
-        int runs = 0;
+        var runs = 0;
         var r = new Reactor(s).Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
 
@@ -244,8 +248,8 @@ public class CircuitTimedRunsTests : AcceptanceTest
         using var clock = new FakeClock();
         using var loop = CircuitLoop.Start();
         var s = loop.Scheduler;
-        int runs = 0;
-        bool setTiming = false;
+        var runs = 0;
+        var setTiming = false;
         Reaction r = null;
         r = new Reactor(s).Add(() =>
         {
@@ -284,8 +288,8 @@ public class CircuitTimedRunsTests : AcceptanceTest
         using var clock = new FakeClock();
         using var loop = CircuitLoop.Start();
         var s = loop.Scheduler;
-        int runs = 0;
-        bool nest = false;
+        var runs = 0;
+        var nest = false;
         Reaction r = null;
         r = new Reactor(s).Add(() =>
         {
@@ -349,9 +353,13 @@ public class CircuitTimedRunsTests : AcceptanceTest
         using var loop = CircuitLoop.Start();
         var s = loop.Scheduler;
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         var reactor = new Reactor(s);
-        var r = reactor.Add(() => { var unused = reg.Value; Interlocked.Increment(ref runs); });
+        var r = reactor.Add(() =>
+        {
+            _ = reg.Value;
+            Interlocked.Increment(ref runs);
+        });
         Harness.Barrier(s);
 
         r.Suspend(Long);
@@ -374,8 +382,8 @@ public class CircuitTimedRunsTests : AcceptanceTest
         using var clock = new FakeClock();
         using var loop = CircuitLoop.Start();
         var s = loop.Scheduler;
-        int runs = 0;
-        bool hold = false;
+        var runs = 0;
+        var hold = false;
         var r = new Reactor(s).Add(() =>
         {
             Interlocked.Increment(ref runs);
@@ -413,7 +421,7 @@ public class CircuitTimedRunsTests : AcceptanceTest
     {
         using var loop = CircuitLoop.Start();
         var s = loop.Scheduler;
-        int runs = 0;
+        var runs = 0;
         SynchronizationContext reactionContext = null, actionContext = null;
         Scheduler reactionCurrent = null, actionCurrent = null;
         using var reactionDone = new ManualResetEventSlim(false);
@@ -452,7 +460,7 @@ public class CircuitTimedRunsTests : AcceptanceTest
         using var loop = CircuitLoop.Start();
         var s = loop.Scheduler;
         using var shortDone = new ManualResetEventSlim(false);
-        int longRan = 0;
+        var longRan = 0;
 
         s.Queue(Long, () => Interlocked.Increment(ref longRan));
         s.Queue(Ms(50), () => shortDone.Set());
@@ -493,18 +501,18 @@ public class CircuitTimedRunsTests : AcceptanceTest
     [Fact(DisplayName = "circ-time-13 Shutdown races the armed real timer")]
     public void ShutdownWhileTheTimerKeepsWakingDropsDelayedWorkAndFinishes()
     {
-        for (int i = 0; i < 20; i++)
+        for (var i = 0; i < 20; i++)
         {
             using var loop = CircuitLoop.Start();
             var s = loop.Scheduler;
-            int ran = 0;
+            var ran = 0;
             var reactor = new Reactor(s);
             var r = reactor.Add(() => Interlocked.Increment(ref ran));
             Harness.Barrier(s);
-            int before = ran;
+            var before = ran;
 
             // 1ms items keep the Timer firing on pool threads around the shutdown.
-            for (int k = 0; k < 5; k++)
+            for (var k = 0; k < 5; k++)
             {
                 r.Trigger(Ms(1));
                 s.Queue(Ms(1), () => Interlocked.Increment(ref ran));
@@ -515,7 +523,7 @@ public class CircuitTimedRunsTests : AcceptanceTest
             s.WaitUntilFinished();
             Assert.True(s.IsFinished);
 
-            int after = ran;
+            var after = ran;
             s.Queue(Ms(1), () => Interlocked.Increment(ref ran));
             r.Trigger(Ms(1));
             reactor.Queue(Ms(1), () => Interlocked.Increment(ref ran));
@@ -532,11 +540,11 @@ public class CircuitTimedRunsTests : AcceptanceTest
     {
         using var loop = CircuitLoop.Start();
         var s = loop.Scheduler;
-        int ran = 0;
+        var ran = 0;
         var reactor = new Reactor(s);
         var r = reactor.Add(() => Interlocked.Increment(ref ran));
         Harness.Barrier(s);
-        int before = ran;
+        var before = ran;
 
         r.Trigger(Long);
         s.Queue(Long, () => Interlocked.Increment(ref ran));
@@ -565,8 +573,8 @@ public class CircuitTimedRunsTests : AcceptanceTest
             var s = loop.Scheduler;
             Scheduler seen = null;
             SynchronizationContext context = null;
-            int afterRan = 0;
-            bool armed = false;
+            var afterRan = 0;
+            var armed = false;
             var r = new Reactor(s).Add(() =>
             {
                 if (!armed) return;
@@ -593,7 +601,7 @@ public class CircuitTimedRunsTests : AcceptanceTest
         {
             var s = loop.Scheduler;
             Scheduler seen = null;
-            int afterRan = 0;
+            var afterRan = 0;
             s.Queue(Ms(1000), () =>
             {
                 s.Shutdown();
@@ -615,8 +623,8 @@ public class CircuitTimedRunsTests : AcceptanceTest
     {
         using var loop = CircuitLoop.Start();
         var s = loop.Scheduler;
-        int runs = 0;
-        bool shutdown = false;
+        var runs = 0;
+        var shutdown = false;
         Scheduler seen = null;
         Reaction r = null;
         r = new Reactor(s).Add(() =>

@@ -214,10 +214,7 @@ public class ReactiveArrayTests
             new Reactor(scheduler).Add(() =>
             {
                 runs++;
-                Reaction.Pause(() =>
-                {
-                    var unused = array[0];
-                });
+                Reaction.Pause(() => { _ = array[0]; });
                 Assert.Equal(1, picture[0]);
                 Assert.Equal([1, 2], picture.ToArray());
             });
@@ -242,8 +239,8 @@ public class ReactiveArrayTests
         try
         {
             var array = new ReactiveArray<int>(3);
-            var first = new Reactor(scheduler).Add(() => { var unused = array[1]; });
-            var second = new Reactor(scheduler).Add(() => { var unused = array[1]; });
+            var first = new Reactor(scheduler).Add(() => { _ = array[1]; });
+            var second = new Reactor(scheduler).Add(() => { _ = array[1]; });
             scheduler.Pump();
             Assert.Equal(1, array.WatchedIndexes);
             first.Dispose();

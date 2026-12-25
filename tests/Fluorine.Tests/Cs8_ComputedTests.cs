@@ -25,7 +25,7 @@ public class Cs8_ComputedTests : AcceptanceTest
         var s = Harness.Create();
         var dest = new Register<int>(0);
         var a = new Register<int>(2);
-        int runs = 0;
+        var runs = 0;
         var reactor = new Reactor(s);
         var reaction = reactor.Computed(dest, () =>
         {
@@ -45,7 +45,7 @@ public class Cs8_ComputedTests : AcceptanceTest
 
         var dest2 = new Register<int>(0);
         var a2 = new Register<int>(1);
-        int runs2 = 0;
+        var runs2 = 0;
         var reactor2 = new Reactor(s);
         reactor2.Computed(dest2, () =>
         {
@@ -72,7 +72,7 @@ public class Cs8_ComputedTests : AcceptanceTest
         reactor.Computed(dest, () => source.Value / 2);
         reactor.Add(() =>
         {
-            var _ = dest.Value;
+            _ = dest.Value;
             Interlocked.Increment(ref n);
         });
         WaitUntil.True(() => n == 1 && dest.Value == 1, "first");
@@ -109,19 +109,19 @@ public class Cs8_ComputedTests : AcceptanceTest
         var reactor = new Reactor(s);
         reactor.Computed(dest, () =>
         {
-            var unused = a.Value;
+            _ = a.Value;
             return new EqualBox { N = 1 };
         });
         Harness.Barrier(s);
         var first = dest.Value;
-        int runs = 0;
+        var runs = 0;
         reactor.Add(() =>
         {
-            var unused = dest.Value;
+            _ = dest.Value;
             Interlocked.Increment(ref runs);
         });
         Harness.Barrier(s);
-        int afterSubscribe = Volatile.Read(ref runs);
+        var afterSubscribe = Volatile.Read(ref runs);
         a.Value = 1;
         Harness.Barrier2(s);
         Assert.Same(first, dest.Value);
@@ -133,7 +133,7 @@ public class Cs8_ComputedTests : AcceptanceTest
     {
         var s = Harness.Create();
         Register<int> dest = null;
-        int immediate = -1;
+        var immediate = -1;
         var computed = new ManualResetEvent(false);
         s.Queue(() =>
         {
@@ -182,14 +182,14 @@ public class Cs8_ComputedTests : AcceptanceTest
             return 4;
         });
         Harness.Barrier(s);
-        int runs = 0;
+        var runs = 0;
         reactor.Add(() =>
         {
-            var unused = dest.Value;
+            _ = dest.Value;
             Interlocked.Increment(ref runs);
         });
         Harness.Barrier(s);
-        int afterSubscribe = Volatile.Read(ref runs);
+        var afterSubscribe = Volatile.Read(ref runs);
         a.Value = 1;
         Harness.Barrier2(s);
         Assert.Equal(1, log.Count);
@@ -263,7 +263,7 @@ public class Cs8_ComputedTests : AcceptanceTest
                 Interlocked.Increment(ref runs[0]);
         });
         Harness.Barrier2(s2);
-        int baseline = Volatile.Read(ref runs[0]);
+        var baseline = Volatile.Read(ref runs[0]);
         which.Value = 1;
         Harness.Barrier2(s);
         Assert.Same(second, first.Seen);
@@ -281,7 +281,7 @@ public class Cs8_ComputedTests : AcceptanceTest
         var sameDest = new Register<DisposableBox>();
         reactor.Computed(sameDest, () =>
         {
-            var unused = sameInput.Value;
+            _ = sameInput.Value;
             return held;
         }, true);
         Harness.Barrier(s);
@@ -341,7 +341,7 @@ public class Cs8_ComputedTests : AcceptanceTest
         var disposed = new Reactor(s);
         disposed.Dispose();
         var dest = new Register<int>(3);
-        bool ran = false;
+        var ran = false;
         var result = disposed.Computed(dest, () =>
         {
             ran = true;
@@ -356,7 +356,7 @@ public class Cs8_ComputedTests : AcceptanceTest
         var onShutdown = new Reactor(s2);
         s2.Shutdown();
         var dest2 = new Register<int>(3);
-        bool ran2 = false;
+        var ran2 = false;
         var result2 = onShutdown.Computed(dest2, () =>
         {
             ran2 = true;

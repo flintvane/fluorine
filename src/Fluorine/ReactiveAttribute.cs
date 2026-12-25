@@ -1,7 +1,5 @@
 using System;
 
-namespace Fluorine;
-
 // Marks a partial property. The source generator writes a Register<T> for it
 // and the get/set accessors, and marks that property [AutoNotify].
 // Also marks a parameterless void method. AutoNotify adds each such method
@@ -25,7 +23,20 @@ namespace Fluorine;
 /// }
 /// </code>
 /// </example>
-[AttributeUsage(AttributeTargets.Property | AttributeTargets.Method, Inherited = false)]
-public sealed class ReactiveAttribute : Attribute
+///
+namespace Fluorine
 {
+    [JetBrains.Annotations.MeansImplicitUse]
+    [AttributeUsage(AttributeTargets.Property | AttributeTargets.Method, Inherited = false)]
+    public sealed class ReactiveAttribute : Attribute
+    {
+    }
+}
+
+namespace JetBrains.Annotations
+{
+    [AttributeUsage(AttributeTargets.Class, Inherited = false)]
+    internal sealed class MeansImplicitUseAttribute : Attribute
+    {
+    }
 }

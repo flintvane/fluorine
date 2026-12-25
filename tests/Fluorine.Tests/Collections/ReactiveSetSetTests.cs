@@ -97,7 +97,7 @@ public class ReactiveSetSetTests : CollectionAcceptanceTest
             var runs = 0;
             new Reactor(scheduler).Add(() =>
             {
-                var unused = set.Values;
+                _ = set.Values;
                 runs++;
             });
             scheduler.Pump();
@@ -232,12 +232,12 @@ public class ReactiveSetSetTests : CollectionAcceptanceTest
             var countRuns = 0;
             new Reactor(scheduler).Add(() =>
             {
-                var unused = set.Values;
+                _ = set.Values;
                 valuesRuns++;
             });
             new Reactor(scheduler).Add(() =>
             {
-                var unused = set.Count;
+                _ = set.Count;
                 countRuns++;
             });
             scheduler.Pump();
@@ -334,7 +334,7 @@ public class ReactiveSetSetTests : CollectionAcceptanceTest
             var runs = 0;
             new Reactor(scheduler).Add(() =>
             {
-                var unused = set.Values;
+                _ = set.Values;
                 runs++;
             });
             scheduler.Pump();
@@ -374,12 +374,12 @@ public class ReactiveSetSetTests : CollectionAcceptanceTest
             var n2 = 0;
             new Reactor(scheduler).Add(() =>
             {
-                var unused = set.Values;
+                _ = set.Values;
                 valuesRuns++;
             });
             new Reactor(scheduler).Add(() =>
             {
-                var unused = set.Count;
+                _ = set.Count;
                 countRuns++;
             });
             new Reactor(scheduler).Add(() =>
@@ -525,9 +525,9 @@ public class ReactiveSetSetTests : CollectionAcceptanceTest
         first.Add(k1);
         second.Add(k1);
         sorted.Add(k1);
-        SetVersion<K> a = first.Values;
-        SetVersion<K> b = second.Values;
-        SetVersion<K> c = sorted.Values;
+        var a = first.Values;
+        var b = second.Values;
+        var c = sorted.Values;
         var ex = Assert.Throws<ReactiveException>(() => a.Diff(b));
         Assert.Equal("Versions can only be compared if they come from the same set.", ex.Message);
         Assert.Throws<ReactiveException>(() => b.Diff(a));

@@ -22,8 +22,6 @@ public class TimedRunsClockTests : AcceptanceTest
             Scheduler.TestNow = () => Volatile.Read(ref _now);
         }
 
-        public long Now => Volatile.Read(ref _now);
-
         public void Advance(long ms) => Interlocked.Add(ref _now, ms);
         public void Advance(TimeSpan ts) => Advance((long)ts.TotalMilliseconds);
 
@@ -41,13 +39,13 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
 
         r.Suspend(TimeSpan.FromSeconds(10));
-        s.Run(() => r.Execute());
+        s.Run(r.Execute);
         Assert.Equal(2, Volatile.Read(ref runs));
 
         // The old 10s suspension was cleared, so a new Trigger() runs immediately.
@@ -62,7 +60,7 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -71,7 +69,7 @@ public class TimedRunsClockTests : AcceptanceTest
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
 
-        s.Run(() => r.Execute());
+        s.Run(r.Execute);
         Assert.Equal(2, Volatile.Read(ref runs));
 
         // Advancing past the old future deadline must not trigger another run.
@@ -86,8 +84,8 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
-        bool scheduleNext = false;
+        var runs = 0;
+        var scheduleNext = false;
         Reaction r = null;
         r = reactor.Add(() =>
         {
@@ -135,7 +133,7 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -146,7 +144,7 @@ public class TimedRunsClockTests : AcceptanceTest
             r.Trigger(TimeSpan.FromSeconds(5));
             r.Dispose();
         }
-        s.Run(() => r.Execute());
+        s.Run(r.Execute);
         clock.Advance(TimeSpan.FromSeconds(20));
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -160,12 +158,12 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
-        bool doNest = false;
+        var runs = 0;
+        var doNest = false;
         Reaction r = null;
         r = reactor.Add(() =>
         {
-            int n = Interlocked.Increment(ref runs);
+            var n = Interlocked.Increment(ref runs);
             if (doNest)
             {
                 doNest = false;
@@ -213,8 +211,8 @@ public class TimedRunsClockTests : AcceptanceTest
         var s = Harness.Create();
         var reactor = new Reactor(s);
         int r1Runs = 0, r2Runs = 0;
-        bool arm = false;
-        bool r2CallsR1 = false;
+        var arm = false;
+        var r2CallsR1 = false;
         Reaction r1 = null, r2 = null;
 
         r1 = reactor.Add(() =>
@@ -271,8 +269,8 @@ public class TimedRunsClockTests : AcceptanceTest
         var s = Harness.Create();
         var reactor = new Reactor(s);
         var reg = new Register<int>(0);
-        int runs = 0;
-        int lastSeen = -1;
+        var runs = 0;
+        var lastSeen = -1;
         Reaction r = null;
         using (Harness.Gate(s))
         {
@@ -309,13 +307,13 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
-        int mode = 0;
+        var runs = 0;
+        var mode = 0;
         Reaction r = null;
         r = reactor.Add(() =>
         {
             Interlocked.Increment(ref runs);
-            int m = Interlocked.Exchange(ref mode, 0);
+            var m = Interlocked.Exchange(ref mode, 0);
             if (m == 1) { r.Trigger(TimeSpan.FromSeconds(5)); r.Trigger(); }
             else if (m == 2) { r.Trigger(); r.Trigger(TimeSpan.FromSeconds(5)); }
             else if (m == 3) { r.Trigger(TimeSpan.FromSeconds(8)); r.Trigger(TimeSpan.FromSeconds(2)); r.Trigger(TimeSpan.FromSeconds(5)); }
@@ -363,8 +361,8 @@ public class TimedRunsClockTests : AcceptanceTest
         var s = Harness.Create();
         var reactor = new Reactor(s);
         var reg = new Register<int>(0);
-        int runs = 0;
-        int observed = -1;
+        var runs = 0;
+        var observed = -1;
         var r = reactor.Add(() =>
         {
             observed = reg.Value;
@@ -397,7 +395,7 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -421,7 +419,7 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -449,7 +447,7 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -483,7 +481,7 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -505,7 +503,7 @@ public class TimedRunsClockTests : AcceptanceTest
         var s = Harness.Create();
         var reactor = new Reactor(s);
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => { _ = reg.Value; Interlocked.Increment(ref runs); });
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -543,7 +541,7 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -578,7 +576,7 @@ public class TimedRunsClockTests : AcceptanceTest
         var s = Harness.Create();
         var reactor = new Reactor(s);
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => { _ = reg.Value; Interlocked.Increment(ref runs); });
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -622,7 +620,7 @@ public class TimedRunsClockTests : AcceptanceTest
         }
 
         var weakR = CreateAndDispose(s, reg, runs);
-        for (int i = 0; i < 5 && weakR.IsAlive; i++)
+        for (var i = 0; i < 5 && weakR.IsAlive; i++)
         {
             GC.Collect();
             GC.WaitForPendingFinalizers();
@@ -725,7 +723,7 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int ran = 0;
+        var ran = 0;
 
         s.Queue(TimeSpan.FromSeconds(1), null);
         reactor.Queue(TimeSpan.FromSeconds(1), null);
@@ -752,8 +750,8 @@ public class TimedRunsClockTests : AcceptanceTest
         void Handler(Exception ex) { lock (logged) logged.Add(ex); }
 
         Reaction currentInAction = null;
-        bool recordingInAction = true;
-        int afterRan = 0;
+        var recordingInAction = true;
+        var afterRan = 0;
 
         Reactive.UnhandledException += Handler;
         try
@@ -794,7 +792,7 @@ public class TimedRunsClockTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int ran = 0;
+        var ran = 0;
 
         s.Queue(TimeSpan.FromSeconds(60), () => Interlocked.Increment(ref ran));
         reactor.Queue(TimeSpan.FromSeconds(60), () => Interlocked.Increment(ref ran));
@@ -815,7 +813,7 @@ public class TimedRunsClockTests : AcceptanceTest
         var errors = new List<Exception>();
         void Handler(Exception ex) { lock (errors) errors.Add(ex); }
 
-        int observed = 0;
+        var observed = 0;
         var r = reactor.Add(() => Volatile.Write(ref observed, reg.Value));
         Harness.Barrier(s);
 
@@ -826,20 +824,20 @@ public class TimedRunsClockTests : AcceptanceTest
             const int iters = 200;
             var start = new ManualResetEventSlim(false);
             var threads = new Thread[workers];
-            for (int w = 0; w < workers; w++)
+            for (var w = 0; w < workers; w++)
             {
-                int id = w;
+                var id = w;
                 threads[w] = new Thread(() =>
                 {
                     start.Wait();
-                    for (int i = 0; i < iters; i++)
+                    for (var i = 0; i < iters; i++)
                     {
                         switch ((id + i) % 4)
                         {
-                            case 0: r.Trigger(TimeSpan.FromMilliseconds(50 + (i % 100))); break;
-                            case 1: r.Suspend(TimeSpan.FromMilliseconds(20 + (i % 80))); break;
+                            case 0: r.Trigger(TimeSpan.FromMilliseconds(50 + i % 100)); break;
+                            case 1: r.Suspend(TimeSpan.FromMilliseconds(20 + i % 80)); break;
                             case 2: r.Trigger(); break;
-                            case 3: reg.Value = (id * iters) + i + 1; break;
+                            case 3: reg.Value = id * iters + i + 1; break;
                         }
                         if ((i & 7) == 0)
                             clock.Advance(10);
@@ -875,7 +873,7 @@ public class TimedRunsClockTests : AcceptanceTest
         Reactive.UnhandledException += Handler;
         try
         {
-            for (int round = 0; round < 10; round++)
+            for (var round = 0; round < 10; round++)
             {
                 var s = Harness.Create();
                 var reactor = new Reactor(s);
@@ -886,7 +884,7 @@ public class TimedRunsClockTests : AcceptanceTest
                 var t1 = new Thread(() =>
                 {
                     start.Wait();
-                    for (int i = 0; i < 100; i++)
+                    for (var i = 0; i < 100; i++)
                     {
                         r.Trigger(TimeSpan.FromMilliseconds(50));
                         r.Suspend(TimeSpan.FromMilliseconds(50));
@@ -924,7 +922,7 @@ public class TimedRunsClockTests : AcceptanceTest
         var s = Harness.Create();
         var reactor = new Reactor(s);
         int selfRuns = 0, otherRuns = 0;
-        bool armSelfDispose = false;
+        var armSelfDispose = false;
         Reaction self = null;
         self = reactor.Add(() =>
         {
@@ -962,11 +960,11 @@ public class TimedRunsClockTests : AcceptanceTest
     public void RealClockWakesEarlyForImmediateWorkAndShutdown()
     {
         var s = Harness.Create();
-        int delayedRan = 0;
+        var delayedRan = 0;
         var done = new ManualResetEventSlim(false);
 
         s.Queue(TimeSpan.FromSeconds(60), () => Interlocked.Increment(ref delayedRan));
-        s.Queue(() => done.Set());
+        s.Queue(done.Set);
         WaitUntil.Event(done, "immediate action behind 60s delayed action");
 
         AssertPromptShutdown();
@@ -982,7 +980,7 @@ public class TimedRunsClockTests : AcceptanceTest
         var own = new Register<int>(0);
         var r = reactor.Add(() =>
         {
-            var unused = own.Value;
+            _ = own.Value;
             counter.Hit();
         });
         Harness.Barrier(s); // first run done
@@ -1010,7 +1008,7 @@ public class TimedRunsClockTests : AcceptanceTest
         var heldOwn = new Register<int>(0);
         var heldReaction = held.Add(() =>
         {
-            var unused = heldOwn.Value;
+            _ = heldOwn.Value;
             heldCounter.Hit();
         });
         Harness.Barrier(s);

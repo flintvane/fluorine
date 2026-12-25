@@ -18,15 +18,15 @@ public class ReconfigAllocTests : AcceptanceTest
             const int alternatives = 8;
             var selector = new Register<int>(0);
             var alts = new Register<int>[alternatives];
-            for (int i = 0; i < alternatives; i++)
+            for (var i = 0; i < alternatives; i++)
                 alts[i] = new Register<int>(100 + i);
 
-            int runs = 0;
-            int seen = -1;
+            var runs = 0;
+            var seen = -1;
             new Reactor(scheduler).Add(() =>
             {
                 runs++;
-                int index = selector.Value % alternatives;
+                var index = selector.Value % alternatives;
                 seen = alts[index].Value;
             });
             scheduler.Pump();
@@ -66,14 +66,14 @@ public class ReconfigAllocTests : AcceptanceTest
             Assert.Equal(304, seen);
 
 #if NETCOREAPP
-            for (int i = 0; i < 32; i++)
+            for (var i = 0; i < 32; i++)
             {
                 selector.Value = i;
                 scheduler.Pump();
             }
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 40; i++)
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 40; i++)
             {
                 selector.Value = 1_000 + i;
                 scheduler.Pump();
@@ -97,18 +97,18 @@ public class ReconfigAllocTests : AcceptanceTest
             const int length = 32;
             const int width = 10;
             var cells = new Register<int>[length];
-            for (int i = 0; i < length; i++)
+            for (var i = 0; i < length; i++)
                 cells[i] = new Register<int>(i + 1);
 
-            int start = 0;
-            int runs = 0;
+            var start = 0;
+            var runs = 0;
             long sum = 0;
             new Reactor(scheduler).Add(() =>
             {
                 runs++;
-                int origin = start;
+                var origin = start;
                 long total = 0;
-                for (int i = 0; i < width; i++)
+                for (var i = 0; i < width; i++)
                     total += cells[(origin + i) % length].Value;
                 sum = total;
             });
@@ -116,7 +116,7 @@ public class ReconfigAllocTests : AcceptanceTest
             Assert.Equal(1, runs);
             Assert.Equal(ExpectedWindow(cells, 0, width), sum);
 
-            int leaving = start;
+            var leaving = start;
             start = 1;
             cells[leaving].Value = 1_000;
             scheduler.Pump();
@@ -142,19 +142,19 @@ public class ReconfigAllocTests : AcceptanceTest
             Assert.Equal(ExpectedWindow(cells, start, width), sum);
 
 #if NETCOREAPP
-            int tick = 10_000;
-            for (int n = 0; n < length * 2; n++)
+            var tick = 10_000;
+            for (var n = 0; n < length * 2; n++)
             {
-                int drop = start;
+                var drop = start;
                 start = (start + 1) % length;
                 cells[drop].Value = ++tick;
                 scheduler.Pump();
             }
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int n = 0; n < 40; n++)
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var n = 0; n < 40; n++)
             {
-                int drop = start;
+                var drop = start;
                 start = (start + 1) % length;
                 cells[drop].Value = ++tick;
                 scheduler.Pump();
@@ -178,18 +178,18 @@ public class ReconfigAllocTests : AcceptanceTest
             const int narrow = 1;
             const int wide = 11;
             var cells = new Register<int>[wide];
-            for (int i = 0; i < wide; i++)
+            for (var i = 0; i < wide; i++)
                 cells[i] = new Register<int>(i + 1);
 
-            int width = narrow;
-            int runs = 0;
+            var width = narrow;
+            var runs = 0;
             long sum = 0;
             new Reactor(scheduler).Add(() =>
             {
                 runs++;
-                int n = width;
+                var n = width;
                 long total = 0;
-                for (int i = 0; i < n; i++)
+                for (var i = 0; i < n; i++)
                     total += cells[i].Value;
                 sum = total;
             });
@@ -225,16 +225,16 @@ public class ReconfigAllocTests : AcceptanceTest
 
 
 #if NETCOREAPP
-            int tick = 1_000;
-            for (int n = 0; n < 8; n++)
+            var tick = 1_000;
+            for (var n = 0; n < 8; n++)
             {
                 width = width == narrow ? wide : narrow;
                 cells[0].Value = ++tick;
                 scheduler.Pump();
             }
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int n = 0; n < 40; n++)
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var n = 0; n < 40; n++)
             {
                 width = width == narrow ? wide : narrow;
                 cells[0].Value = ++tick;
@@ -259,8 +259,8 @@ public class ReconfigAllocTests : AcceptanceTest
             var a = new Register<int>(0);
             var b = new Register<int>(0);
             var c = new Register<int>(0);
-            int runs = 0;
-            bool readC = true;
+            var runs = 0;
+            var readC = true;
             new Reactor(scheduler).Add(() =>
             {
                 runs++;
@@ -310,8 +310,8 @@ public class ReconfigAllocTests : AcceptanceTest
             var nestedOnly = new Register<int>(0);
             var afterOnly = new Register<int>(0);
             var stale = new Register<int>(0);
-            int stage = 0;
-            int runs = 0;
+            var stage = 0;
+            var runs = 0;
             Reaction reaction = null;
             reaction = new Reactor(scheduler).Add(() =>
             {
@@ -388,8 +388,8 @@ public class ReconfigAllocTests : AcceptanceTest
         {
             var a = new Register<int>(0);
             var b = new Register<int>(0);
-            int runs = 0;
-            bool wide = true;
+            var runs = 0;
+            var wide = true;
             var reaction = new Reactor(scheduler).Add(() =>
             {
                 runs++;
@@ -432,10 +432,10 @@ public class ReconfigAllocTests : AcceptanceTest
             var i1 = new Register<int>(0);
             var i2 = new Register<int>(0);
             var i3 = new Register<int>(0);
-            int outerRuns = 0;
-            int innerRuns = 0;
-            int outerPhase = 0;
-            int innerPhase = 0;
+            var outerRuns = 0;
+            var innerRuns = 0;
+            var outerPhase = 0;
+            var innerPhase = 0;
             var reactor = new Reactor(scheduler);
             var inner = reactor.Add(() =>
             {
@@ -461,7 +461,7 @@ public class ReconfigAllocTests : AcceptanceTest
                 _ = o1.Value;
                 if (outerPhase == 1)
                 {
-                    Reaction.Pause(() => inner.Execute());
+                    Reaction.Pause(inner.Execute);
                     outerPhase = 2;
                 }
             });
@@ -509,8 +509,8 @@ public class ReconfigAllocTests : AcceptanceTest
             using var log = new Log();
             var a = new Register<int>(0);
             var b = new Register<int>(0);
-            int runs = 0;
-            bool boom = false;
+            var runs = 0;
+            var boom = false;
             new Reactor(scheduler).Add(() =>
             {
                 runs++;
@@ -557,14 +557,14 @@ public class ReconfigAllocTests : AcceptanceTest
         try
         {
             var regs = new Register<int>[4];
-            for (int i = 0; i < regs.Length; i++)
+            for (var i = 0; i < regs.Length; i++)
                 regs[i] = new Register<int>(i);
 
-            int runs = 0;
+            var runs = 0;
             var reaction = new Reactor(scheduler).Add(() =>
             {
                 runs++;
-                for (int i = 0; i < regs.Length; i++)
+                for (var i = 0; i < regs.Length; i++)
                     _ = regs[i].Value;
             });
             scheduler.Pump();
@@ -595,7 +595,7 @@ public class ReconfigAllocTests : AcceptanceTest
         try
         {
             var one = new Register<int>(0);
-            int oneRuns = 0;
+            var oneRuns = 0;
             var single = new Reactor(scheduler).Add(() =>
             {
                 oneRuns++;
@@ -615,13 +615,13 @@ public class ReconfigAllocTests : AcceptanceTest
             Assert.Equal(2, oneRuns);
 
             var many = new Register<int>[3];
-            for (int i = 0; i < many.Length; i++)
+            for (var i = 0; i < many.Length; i++)
                 many[i] = new Register<int>(i);
-            int manyRuns = 0;
+            var manyRuns = 0;
             var wide = new Reactor(scheduler).Add(() =>
             {
                 manyRuns++;
-                for (int i = 0; i < many.Length; i++)
+                for (var i = 0; i < many.Length; i++)
                     _ = many[i].Value;
             });
             scheduler.Pump();
@@ -633,14 +633,14 @@ public class ReconfigAllocTests : AcceptanceTest
             scheduler.Pump();
             Assert.Equal(1, manyRuns);
 
-            int offRuns = 0;
+            var offRuns = 0;
             var offRegs = new Register<int>[3];
-            for (int i = 0; i < offRegs.Length; i++)
+            for (var i = 0; i < offRegs.Length; i++)
                 offRegs[i] = new Register<int>(i);
             var off = new Reactor(scheduler).Add(() =>
             {
                 offRuns++;
-                for (int i = 0; i < offRegs.Length; i++)
+                for (var i = 0; i < offRegs.Length; i++)
                     _ = offRegs[i].Value;
             });
             scheduler.Pump();
@@ -669,7 +669,7 @@ public class ReconfigAllocTests : AcceptanceTest
     static long ExpectedWindow(Register<int>[] cells, int origin, int width)
     {
         long sum = 0;
-        for (int i = 0; i < width; i++)
+        for (var i = 0; i < width; i++)
             sum += cells[(origin + i) % cells.Length].Value;
         return sum;
     }
@@ -677,7 +677,7 @@ public class ReconfigAllocTests : AcceptanceTest
     static long ExpectedPrefix(Register<int>[] cells, int count)
     {
         long sum = 0;
-        for (int i = 0; i < count; i++)
+        for (var i = 0; i < count; i++)
             sum += cells[i].Value;
         return sum;
     }

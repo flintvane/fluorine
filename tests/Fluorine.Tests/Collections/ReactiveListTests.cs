@@ -38,7 +38,7 @@ public class ReactiveListTests
         Assert.Throws<ArgumentNullException>(() => new ReactiveList<int>(null));
         var empty = new ReactiveList<string>(new string[0]);
         Assert.Equal(0, empty.Count);
-        Assert.True(empty.Contains(null) == false);
+        Assert.True(!empty.Contains(null));
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public class ReactiveListTests
         Assert.Same(first, list[0]);
         Assert.Same(list.Value, list.Value);
 
-        var equatable = new ReactiveList<EquatableOnly> { new EquatableOnly(1) };
+        var equatable = new ReactiveList<EquatableOnly> { new(1) };
         var picture = equatable.Value;
         Assert.True(equatable.SetValue(0, new EquatableOnly(1)));
         Assert.NotSame(picture, equatable.Value);
@@ -307,7 +307,7 @@ public class ReactiveListTests
     {
         var scheduler = new ManualScheduler();
         var seen = new List<Exception>();
-        Action<Exception> handler = seen.Add;
+        var handler = seen.Add;
         Reactive.UnhandledException += handler;
         try
         {
@@ -416,7 +416,7 @@ public class ReactiveListTests
                 Reaction.Pause(() =>
                 {
                     list.Contains(1);
-                    var unused = list[0];
+                    _ = list[0];
                 });
                 Assert.True(picture.Contains(1));
                 Assert.Equal(0, picture.IndexOf(1));
@@ -444,7 +444,7 @@ public class ReactiveListTests
         {
             var list = new ReactiveList<int>();
             var presence = new Reactor(scheduler).Add(() => list.Contains(7));
-            var index = new Reactor(scheduler).Add(() => { var unused = list[1]; });
+            var index = new Reactor(scheduler).Add(() => { _ = list[1]; });
             scheduler.Pump();
             Assert.Equal(1, list.WatchedPresences);
             Assert.Equal(1, list.WatchedIndexes);

@@ -195,7 +195,7 @@ public class ReactiveCollectionApplyTests : CollectionAcceptanceTest
             var has3Runs = 0;
             new Reactor(scheduler).Add(() =>
             {
-                var unused = set.Values;
+                _ = set.Values;
                 valuesRuns++;
             });
             new Reactor(scheduler).Add(() =>
@@ -219,7 +219,7 @@ public class ReactiveCollectionApplyTests : CollectionAcceptanceTest
                 new[] { Removed(k1), Added(k3), Updated(k4) },
                 new[] { Removed(k1), Added(k3), Added(k2) },
                 new[] { Removed(k1), Updated(k1) },
-                new[] { Added(k3), Removed(k3) },
+                new[] { Added(k3), Removed(k3) }
             };
             foreach (var changes in cases)
             {
@@ -322,7 +322,7 @@ public class ReactiveCollectionApplyTests : CollectionAcceptanceTest
             var has1Runs = 0;
             new Reactor(scheduler).Add(() =>
             {
-                var unused = set.Values;
+                _ = set.Values;
                 valuesRuns++;
             });
             new Reactor(scheduler).Add(() =>
@@ -354,7 +354,7 @@ public class ReactiveCollectionApplyTests : CollectionAcceptanceTest
     [Fact(DisplayName = "cs12.16-05 No net change: false, no publish")]
     public void Rule_12_16_05_ValueTypeUpdatedIsNoChange()
     {
-        foreach (ReactiveSet<int> set in new ReactiveSet<int>[] { new ReactiveHashedSet<int>(), new ReactiveSortedSet<int>() })
+        foreach (var set in new ReactiveSet<int>[] { new ReactiveHashedSet<int>(), new ReactiveSortedSet<int>() })
         {
             set.Add(1);
             var before = set.Values;
@@ -464,12 +464,12 @@ public class ReactiveCollectionApplyTests : CollectionAcceptanceTest
             var n4 = 0;
             new Reactor(scheduler).Add(() =>
             {
-                var unused = set.Values;
+                _ = set.Values;
                 valuesRuns++;
             });
             new Reactor(scheduler).Add(() =>
             {
-                var unused = set.Count;
+                _ = set.Count;
                 countRuns++;
             });
             new Reactor(scheduler).Add(() =>
@@ -611,7 +611,7 @@ public class ReactiveCollectionApplyTests : CollectionAcceptanceTest
             var has3Runs = 0;
             new Reactor(scheduler).Add(() =>
             {
-                var unused = map.Entries;
+                _ = map.Entries;
                 entriesRuns++;
             });
             new Reactor(scheduler).Add(() =>
@@ -640,7 +640,7 @@ public class ReactiveCollectionApplyTests : CollectionAcceptanceTest
                 new[] { DRemoved<K, string>(k1), DAdded(k3, "c"), DUpdated(k4, "x") },
                 new[] { DRemoved<K, string>(k1), DAdded(k3, "c"), DAdded(k2, "x") },
                 new[] { DRemoved<K, string>(k1), DUpdated(k1, "z") },
-                new[] { DAdded(k3, "c"), DRemoved<K, string>(k3) },
+                new[] { DAdded(k3, "c"), DRemoved<K, string>(k3) }
             };
             foreach (var changes in cases)
             {
@@ -747,7 +747,7 @@ public class ReactiveCollectionApplyTests : CollectionAcceptanceTest
             var valueRuns = 0;
             new Reactor(scheduler).Add(() =>
             {
-                var unused = map.Entries;
+                _ = map.Entries;
                 entriesRuns++;
             });
             new Reactor(scheduler).Add(() =>
@@ -879,17 +879,17 @@ public class ReactiveCollectionApplyTests : CollectionAcceptanceTest
             var keys = new[] { null, k1, k2, k3, k4 };
             new Reactor(scheduler).Add(() =>
             {
-                var unused = map.Entries;
+                _ = map.Entries;
                 entriesRuns++;
             });
             new Reactor(scheduler).Add(() =>
             {
-                var unused = map.Count;
+                _ = map.Count;
                 countRuns++;
             });
-            for (int i = 1; i <= 4; i++)
+            for (var i = 1; i <= 4; i++)
             {
-                int index = i;
+                var index = i;
                 new Reactor(scheduler).Add(() =>
                 {
                     map.ContainsKey(keys[index]);

@@ -355,7 +355,7 @@ public class ReactiveSortedDictionaryTests
     {
         var scheduler = new ManualScheduler();
         var seen = new List<Exception>();
-        Action<Exception> handler = seen.Add;
+        var handler = seen.Add;
         Reactive.UnhandledException += handler;
         try
         {

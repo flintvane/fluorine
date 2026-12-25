@@ -31,7 +31,7 @@ namespace Fluorine;
 public sealed class ReactiveArray<T> : Register, IEnumerable<T>, IUnregisterMe
 {
     readonly int _length;
-    readonly Dictionary<int, Unregister<int>> _indexes = new Dictionary<int, Unregister<int>>();
+    readonly Dictionary<int, Unregister<int>> _indexes = new();
     readonly Version _empty;
     Version _version;
 

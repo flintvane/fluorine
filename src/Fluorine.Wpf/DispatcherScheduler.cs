@@ -177,8 +177,8 @@ public sealed class DispatcherScheduler : Scheduler
     {
         object exe;
         TimerStop();
-        long stop = Scheduler.Now + SliceMs;
-        bool willContinueAfterwards = true;
+        var stop = Scheduler.Now + SliceMs;
+        var willContinueAfterwards = true;
         while (willContinueAfterwards)
         {
             lock (this)
@@ -194,7 +194,7 @@ public sealed class DispatcherScheduler : Scheduler
                 exe = Dequeue(now, out var nextDue);
                 if (exe == null)
                 {
-                    ulong wait = ((ulong)nextDue) - (ulong)now;
+                    var wait = (ulong)nextDue - (ulong)now;
                     queueRunQueued = false;
                     if (!QueueEmpty) WakeUpIn(wait);
                     return;

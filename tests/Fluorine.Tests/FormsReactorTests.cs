@@ -76,10 +76,10 @@ public class FormsReactorTests
             {
                 Assert.Throws<ArgumentNullException>(() => forms.BindText(label, null));
                 Assert.Throws<ArgumentNullException>(() => forms.BindText(null, () => "a"));
-                Assert.Throws<ArgumentNullException>(() => forms.BindText(box, null, value => { }));
+                Assert.Throws<ArgumentNullException>(() => forms.BindText(box, null, _ => { }));
                 Assert.Throws<ArgumentNullException>(() => forms.BindText(box, () => "a", null));
-                Assert.Throws<ArgumentNullException>(() => forms.BindText(box, () => 1, value => { }, null));
-                Assert.Throws<ArgumentNullException>(() => forms.BindText<int>(label, null, TextConverters.Int32));
+                Assert.Throws<ArgumentNullException>(() => forms.BindText(box, () => 1, _ => { }, null));
+                Assert.Throws<ArgumentNullException>(() => forms.BindText(label, null, TextConverters.Int32));
                 Assert.Throws<ArgumentNullException>(() => forms.BindVisible(null, () => true));
                 Assert.Throws<ArgumentNullException>(() => forms.BindVisible(label, null));
                 Assert.Throws<ArgumentNullException>(() => forms.BindEnabled(null, () => true));
@@ -275,7 +275,7 @@ public class FormsReactorTests
             on = new Register<bool>(true);
             noise = new Register<int>(0);
             forms = new FormsReactor();
-            child.VisibleChanged += (sender, args) =>
+            child.VisibleChanged += (_, _) =>
             {
                 var ignored = noise.Value;
                 visibleChanges++;

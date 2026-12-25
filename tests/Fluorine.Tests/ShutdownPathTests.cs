@@ -66,7 +66,7 @@ sealed class ShutdownSubject : IDisposable
         }
 
         var ran = new ManualResetEventSlim(false);
-        PostToLoop(() => ran.Set());
+        PostToLoop(ran.Set);
         ran.Wait();
         Assert.True(T.IsAlive);
     }
@@ -77,7 +77,7 @@ sealed class ShutdownSubject : IDisposable
         if (PostToLoop == null)
             return;
         var ran = new ManualResetEventSlim(false);
-        PostToLoop(() => ran.Set());
+        PostToLoop(ran.Set);
         ran.Wait();
     }
 
@@ -98,7 +98,7 @@ static class ShutdownPaths
         var reactor = new Reactor(x.S);
         reactor.Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             c.Hit();
             first.Set();
         });
@@ -107,7 +107,7 @@ static class ShutdownPaths
         x.S.Shutdown();
         x.WaitFinished();
 
-        Assert.Null(Scheduler.ForThread(x.T));
+        Assert.Null(x.T.Scheduler());
         Assert.Null(reactor.Add(c.Hit));
         reg.Value = 1;
         x.LoopBarrier();
@@ -126,7 +126,7 @@ static class ShutdownPaths
         var first = new ManualResetEventSlim(false);
         new Reactor(x.S).Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             c.Hit();
             first.Set();
         });
@@ -135,7 +135,7 @@ static class ShutdownPaths
         var entered = new ManualResetEventSlim(false);
         var release = new ManualResetEventSlim(false);
         Scheduler seen = null;
-        bool itemFinished = false;
+        var itemFinished = false;
         x.S.Queue(() =>
         {
             entered.Set();
@@ -144,7 +144,7 @@ static class ShutdownPaths
             itemFinished = true;
         });
         entered.Wait();
-        bool queuedRan = false;
+        var queuedRan = false;
         x.S.Queue(() => queuedRan = true);
         reg.Value = 1;
 
@@ -157,7 +157,7 @@ static class ShutdownPaths
         x.LoopBarrier();
         Assert.False(queuedRan);
         Assert.Equal(1, c.N);
-        Assert.Null(Scheduler.ForThread(x.T));
+        Assert.Null(x.T.Scheduler());
         x.AssertLoopAfterShutdown();
         Assert.Equal(0, log.Count);
     }
@@ -200,7 +200,7 @@ static class ShutdownPaths
         Assert.False(queuedBefore);
         Assert.False(queuedAfter);
         Assert.Null(reactor.Add(() => { }));
-        Assert.Null(Scheduler.ForThread(x.T));
+        Assert.Null(x.T.Scheduler());
         x.AssertLoopAfterShutdown();
         Assert.Equal(0, log.Count);
     }
@@ -225,7 +225,7 @@ static class ShutdownPaths
         Assert.False(queued);
         Assert.False(ran);
         Assert.Equal(0, c.N);
-        Assert.Null(Scheduler.ForThread(x.T));
+        Assert.Null(x.T.Scheduler());
         Assert.Equal(0, log.Count);
     }
 
@@ -244,7 +244,7 @@ static class ShutdownPaths
         entered.Wait();
         x.S.Shutdown();
 
-        bool ran = false;
+        var ran = false;
         Exception thrown = null;
         var caller = new Thread(() =>
         {

@@ -14,9 +14,9 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
     {
         // The row's pause is a blocked run. A gate stands in for it so the harness does not sleep.
         var s = Harness.Create();
-        int inflight = 0;
-        int peak = 0;
-        int runs = 0;
+        var inflight = 0;
+        var peak = 0;
+        var runs = 0;
         var entered = new ManualResetEvent(false);
         var release = new ManualResetEvent(false);
         Reaction reaction = null;
@@ -24,9 +24,9 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
         {
             reaction = new Reactor(s).Add(() =>
             {
-                int now = Interlocked.Increment(ref inflight);
+                var now = Interlocked.Increment(ref inflight);
                 NotePeak(ref peak, now);
-                int n = Interlocked.Increment(ref runs);
+                var n = Interlocked.Increment(ref runs);
                 if (n == 2)
                 {
                     entered.Set();
@@ -39,7 +39,7 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
             Harness.Wait(entered, "held run");
             var threads = StartThreads(8, () =>
             {
-                for (int i = 0; i < Harness.Stress / 8; i++)
+                for (var i = 0; i < Harness.Stress / 8; i++)
                     reaction.Trigger();
             });
             JoinAll(threads);
@@ -58,17 +58,17 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         new Reactor(s).Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             Interlocked.Increment(ref runs);
         });
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
         using (var hold = Harness.Gate(s))
         {
-            for (int i = 1; i <= 100; i++)
+            for (var i = 1; i <= 100; i++)
                 reg.Value = i;
             hold.Release();
         }
@@ -111,10 +111,7 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
             var reg = new Register<int>(0);
             var reactor = new Reactor(scheduler);
             var triggered = reactor.Add(() => { });
-            reactor.Add(() =>
-            {
-                var unused = reg.Value;
-            });
+            reactor.Add(() => { _ = reg.Value; });
             scheduler.Pump();
             var platform = new InvalidOperationException("schedule");
             scheduler.Bomb = platform;
@@ -137,10 +134,7 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
         var s = Harness.Create();
         var reg = new Register<int>(1);
         var reactor = new Reactor(s);
-        var reaction = reactor.Add(() =>
-        {
-            var unused = reg.Value;
-        });
+        var reaction = reactor.Add(() => { _ = reg.Value; });
         Harness.Barrier(s);
         reaction.Dispose();
         reactor.Dispose();
@@ -149,12 +143,12 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
         Assert.Null(Record.Exception(()=>reaction.Trigger()));
         Assert.Null(Record.Exception(reg.TriggerReactions));
         Assert.Null(Record.Exception(() => { reg.Value = 2; }));
-        Assert.Null(Record.Exception(() => reactor.Queue((Action)null)));
+        Assert.Null(Record.Exception(() => reactor.Queue(null)));
         Assert.Null(Record.Exception(() => reactor.Queue(() => { })));
-        Assert.Null(Record.Exception(() => s.Queue((Action)null)));
+        Assert.Null(Record.Exception(() => s.Queue(null)));
         Assert.Null(Record.Exception(() => s.Queue(() => { })));
         var late = new Reactor(s);
-        Assert.Null(Record.Exception(() => late.Queue((Action)null)));
+        Assert.Null(Record.Exception(() => late.Queue(null)));
         Assert.Null(late.Add(() => { }));
     }
 
@@ -164,12 +158,12 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
         using var log = new Log();
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         var reaction = reactor.Add(() => runs++);
         Harness.Barrier(s);
         s.Shutdown();
         log.Clear();
-        int actions = 0;
+        var actions = 0;
         Assert.Null(Record.Exception(()=>reaction.Trigger()));
         Assert.Null(Record.Exception(() => s.Queue(() => actions++)));
         Assert.Null(Record.Exception(() => reactor.Queue(() => actions++)));
@@ -184,7 +178,7 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
         var s1 = Harness.Create();
         var s2 = Harness.Create();
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         Exception error = null;
         new Reactor(s1).Add(() =>
         {
@@ -194,14 +188,14 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
                 var onS2 = new ManualResetEvent(false);
                 s2.Queue(() =>
                 {
-                    var unused = reg.Value;
+                    _ = reg.Value;
                     onS2.Set();
                 });
                 Harness.Wait(onS2, "s2 read");
                 var onPlain = new ManualResetEvent(false);
                 var plain = new Thread(() =>
                 {
-                    var unused = reg.Value;
+                    _ = reg.Value;
                     onPlain.Set();
                 })
                 {
@@ -218,7 +212,7 @@ public class Md1_ThreadingTests : SemanticsAcceptanceTest
         });
         Harness.Barrier(s1);
         Assert.Null(error);
-        int after = Volatile.Read(ref runs);
+        var after = Volatile.Read(ref runs);
         Assert.Equal(1, after);
         reg.Value = 1;
         Harness.Barrier(s1);
@@ -235,7 +229,7 @@ public class Md2_ControlFlowTests : SemanticsAcceptanceTest
         var first = new Register<string>("");
         var last = new Register<string>("");
         var labels = new List<string>();
-        int runs = 0;
+        var runs = 0;
         Reaction reaction = null;
         var ready = new ManualResetEvent(false);
         s.Queue(() =>
@@ -245,7 +239,7 @@ public class Md2_ControlFlowTests : SemanticsAcceptanceTest
             reaction = new Reactor().Add(() =>
             {
                 Interlocked.Increment(ref runs);
-                string label = first.Value == ""
+                var label = first.Value == ""
                     ? "Must have a first name"
                     : first.Value + " " + last.Value;
                 lock (labels)
@@ -275,7 +269,7 @@ public class Md2_ControlFlowTests : SemanticsAcceptanceTest
         first.Value = "";
         Harness.Barrier(s);
         Assert.Equal("Must have a first name", Last(labels));
-        int afterEmpty = Volatile.Read(ref runs);
+        var afterEmpty = Volatile.Read(ref runs);
         last.Value = "X";
         Harness.Barrier(s);
         Assert.Equal(afterEmpty, Volatile.Read(ref runs));
@@ -285,7 +279,7 @@ public class Md2_ControlFlowTests : SemanticsAcceptanceTest
         Harness.Barrier(s);
         Assert.Equal("Ada X", Last(labels));
 
-        int beforeDispose = Volatile.Read(ref runs);
+        var beforeDispose = Volatile.Read(ref runs);
         reaction.Dispose();
         first.Value = "ZZ";
         last.Value = "YY";
@@ -302,20 +296,20 @@ public class Md3_EqualityTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int seen = 0;
+        var seen = 0;
         new Reactor(s).Add(() => { seen = reg.Value; });
         Harness.Barrier(s);
-        int next = 0;
+        var next = 0;
         var threads = StartThreads(4, () =>
         {
-            for (int i = 0; i < Harness.Stress / 4; i++)
+            for (var i = 0; i < Harness.Stress / 4; i++)
             {
-                int value = Interlocked.Increment(ref next);
+                var value = Interlocked.Increment(ref next);
                 reg.Value = value;
             }
         });
         JoinAll(threads);
-        int final = reg.Value;
+        var final = reg.Value;
         Harness.Barrier2(s);
         Assert.Equal(final, seen);
         Assert.InRange(final, 1, Harness.Stress);
@@ -340,7 +334,7 @@ public class Md3_EqualityTests : SemanticsAcceptanceTest
         var n = 0;
         host.NewReactor().Add(() =>
         {
-            var _ = r.Value;
+            _ = r.Value;
             Interlocked.Increment(ref n);
         });
         WaitUntil.True(() => n == 1, "first");
@@ -358,17 +352,17 @@ public class Md4_RunGuaranteeTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int seen = 0;
+        var seen = 0;
         new Reactor(s).Add(() => { seen = reg.Value; });
         Harness.Barrier(s);
         var threads = new Thread[4];
-        for (int t = 0; t < threads.Length; t++)
+        for (var t = 0; t < threads.Length; t++)
         {
-            int seed = t + 1;
+            var seed = t + 1;
             threads[t] = new Thread(() =>
             {
                 var random = new Random(seed);
-                for (int i = 0; i < Harness.Stress / 4; i++)
+                for (var i = 0; i < Harness.Stress / 4; i++)
                     reg.Value = random.Next();
             })
             {
@@ -377,7 +371,7 @@ public class Md4_RunGuaranteeTests : SemanticsAcceptanceTest
             threads[t].Start();
         }
         JoinAll(threads);
-        int final = reg.Value;
+        var final = reg.Value;
         Harness.Barrier2(s);
         Assert.Equal(final, seen);
     }
@@ -386,7 +380,7 @@ public class Md4_RunGuaranteeTests : SemanticsAcceptanceTest
     public void Sem_4_4_01_TriggerDuringRunQueuesOneMore()
     {
         var s = Harness.Create();
-        int runs = 0;
+        var runs = 0;
         var entered = new ManualResetEvent(false);
         var release = new ManualResetEvent(false);
         Reaction reaction = null;
@@ -394,7 +388,7 @@ public class Md4_RunGuaranteeTests : SemanticsAcceptanceTest
         {
             reaction = new Reactor(s).Add(() =>
             {
-                int n = Interlocked.Increment(ref runs);
+                var n = Interlocked.Increment(ref runs);
                 if (n == 2)
                 {
                     entered.Set();
@@ -404,7 +398,7 @@ public class Md4_RunGuaranteeTests : SemanticsAcceptanceTest
             Harness.Barrier(s);
             reaction.Trigger();
             Harness.Wait(entered, "run 2");
-            for (int i = 0; i < 5; i++)
+            for (var i = 0; i < 5; i++)
                 reaction.Trigger();
         }
         finally
@@ -420,11 +414,11 @@ public class Md4_RunGuaranteeTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         Reaction reaction = null;
         reaction = new Reactor(s).Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             Interlocked.Increment(ref runs);
         });
         Harness.Barrier(s);
@@ -447,14 +441,14 @@ public class Md6_CyclesTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var c = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         new Reactor(s).Add(() =>
         {
             Interlocked.Increment(ref runs);
             if (c.Value < 10)
                 c.Value++;
         });
-        for (int i = 0; i < 12; i++)
+        for (var i = 0; i < 12; i++)
             Harness.Barrier(s);
         Assert.Equal(10, c.Value);
         Assert.Equal(11, Volatile.Read(ref runs));
@@ -488,14 +482,14 @@ public class Md6_CyclesTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         new Reactor(s).Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             Interlocked.Increment(ref runs);
         });
         Harness.Barrier(s);
-        int before = Volatile.Read(ref runs);
+        var before = Volatile.Read(ref runs);
         new Reactor(s).Add(() =>
         {
             using (Reaction.Pause())
@@ -511,22 +505,22 @@ public class Md6_CyclesTests : SemanticsAcceptanceTest
         var s = Harness.Create();
         var reg = new Register<int>(0);
         var reactor = new Reactor(s);
-        int r1Runs = 0;
-        int r2Runs = 0;
+        var r1Runs = 0;
+        var r2Runs = 0;
         Reaction created = null;
         var r1 = reactor.Add(() =>
         {
             Interlocked.Increment(ref r1Runs);
             created ??= reactor.Add(() =>
             {
-                var unused = reg.Value;
+                _ = reg.Value;
                 Interlocked.Increment(ref r2Runs);
             });
         });
         Harness.Barrier2(s);
         Assert.True(Volatile.Read(ref r2Runs) >= 1);
-        int r1Before = Volatile.Read(ref r1Runs);
-        int r2Before = Volatile.Read(ref r2Runs);
+        var r1Before = Volatile.Read(ref r1Runs);
+        var r2Before = Volatile.Read(ref r2Runs);
         r1.Dispose();
         reg.Value = 1;
         Harness.Barrier2(s);
@@ -536,12 +530,12 @@ public class Md6_CyclesTests : SemanticsAcceptanceTest
         var other = Harness.Create();
         var reg2 = new Register<int>(0);
         var owner = new Reactor(other);
-        int a = 0;
-        int b = 0;
+        var a = 0;
+        var b = 0;
         Reaction child = null;
         owner.Add(() =>
         {
-            var unused = reg2.Value;
+            _ = reg2.Value;
             Interlocked.Increment(ref a);
             child ??= owner.Add(() =>
             {
@@ -552,8 +546,8 @@ public class Md6_CyclesTests : SemanticsAcceptanceTest
         Harness.Barrier2(other);
         Assert.True(Volatile.Read(ref a) >= 1);
         Assert.True(Volatile.Read(ref b) >= 1);
-        int a0 = Volatile.Read(ref a);
-        int b0 = Volatile.Read(ref b);
+        var a0 = Volatile.Read(ref a);
+        var b0 = Volatile.Read(ref b);
         owner.Dispose();
         reg2.Value = 2;
         child.Trigger();
@@ -571,11 +565,11 @@ public class Md7_ProtocolTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int lastSeen = 0;
-        int older = 0;
+        var lastSeen = 0;
+        var older = 0;
         new Reactor(s).Add(() =>
         {
-            int value = reg.Value;
+            var value = reg.Value;
             if (value < lastSeen)
                 Interlocked.Exchange(ref older, value);
             lastSeen = value;
@@ -583,7 +577,7 @@ public class Md7_ProtocolTests : SemanticsAcceptanceTest
         Harness.Barrier(s);
         var writer = new Thread(() =>
         {
-            for (int i = 1; i <= Harness.Stress; i++)
+            for (var i = 1; i <= Harness.Stress; i++)
                 reg.Value = i;
         })
         {
@@ -601,7 +595,7 @@ public class Md7_ProtocolTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         new Reactor(s).Add(() =>
         {
             Interlocked.Increment(ref runs);
@@ -624,11 +618,11 @@ public class Md7_ProtocolTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         Reaction reaction = null;
         reaction = new Reactor(s).Add(() =>
         {
-            int n = Interlocked.Increment(ref runs);
+            var n = Interlocked.Increment(ref runs);
             if (n == 1)
             {
                 var normal = reg.Value;
@@ -646,7 +640,7 @@ public class Md7_ProtocolTests : SemanticsAcceptanceTest
         Harness.Barrier(s);
         reaction.Trigger();
         Harness.Barrier(s);
-        int after = Volatile.Read(ref runs);
+        var after = Volatile.Read(ref runs);
         Assert.Equal(2, after);
         reg.Value = 5;
         Harness.Barrier(s);
@@ -680,8 +674,8 @@ public class Md7_ProtocolTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var sig = new Register();
-        int r1Runs = 0;
-        int r2Runs = 0;
+        var r1Runs = 0;
+        var r2Runs = 0;
         Reaction r2 = null;
         r2 = new Reactor(s).Add(() => { Interlocked.Increment(ref r2Runs); });
         new Reactor(s).Add(() =>
@@ -691,7 +685,7 @@ public class Md7_ProtocolTests : SemanticsAcceptanceTest
             r2.Trigger();
         });
         Harness.Barrier2(s);
-        int before = Volatile.Read(ref r1Runs);
+        var before = Volatile.Read(ref r1Runs);
         sig.TriggerReactions();
         Harness.Barrier(s);
         Assert.Equal(before, Volatile.Read(ref r1Runs));
@@ -715,10 +709,10 @@ public class Md8_ExceptionTests : SemanticsAcceptanceTest
             host.NewReactor().Add(() =>
             {
                 Interlocked.Increment(ref n);
-                var _ = a.Value;
+                _ = a.Value;
                 throw new InvalidOperationException("rx");
 #pragma warning disable 162
-                var unused = b.Value;
+                _ = b.Value;
 #pragma warning restore 162
             });
             WaitUntil.True(() => n == 1 && seen != null, "logged");
@@ -742,14 +736,14 @@ public class Md8_ExceptionTests : SemanticsAcceptanceTest
         var reaction = new Reactor(s).Add(() => throw new InvalidOperationException("again"));
         Harness.Barrier(s);
         log.Clear();
-        for (int i = 0; i < 10; i++)
+        for (var i = 0; i < 10; i++)
         {
             reaction.Trigger();
             Harness.Barrier(s);
         }
         var items = log.Snapshot();
         Assert.Equal(10, items.Length);
-        bool ran = false;
+        var ran = false;
         s.Queue(() => ran = true);
         Harness.Barrier(s);
         Assert.True(ran);
@@ -763,8 +757,8 @@ public class Md11_SchedulingTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var owner = Harness.ThreadOf(s);
-        int runs = 0;
-        int wrong = 0;
+        var runs = 0;
+        var wrong = 0;
         var reaction = new Reactor(s).Add(() =>
         {
             Interlocked.Increment(ref runs);
@@ -772,7 +766,7 @@ public class Md11_SchedulingTests : SemanticsAcceptanceTest
                 Interlocked.Exchange(ref wrong, 1);
         });
         Harness.Barrier(s);
-        for (int n = 0; n < 100; n++)
+        for (var n = 0; n < 100; n++)
         {
             var done = new ManualResetEvent(false);
             var worker = new Thread(() =>
@@ -797,8 +791,8 @@ public class Md11_SchedulingTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int runs = 0;
-        int seen = -1;
+        var runs = 0;
+        var seen = -1;
         Exception error = null;
         s.Queue(() =>
         {
@@ -829,20 +823,20 @@ public class Md11_SchedulingTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int inflight = 0;
-        int peak = 0;
-        int arm = 0;
+        var inflight = 0;
+        var peak = 0;
+        var arm = 0;
         var entered = new ManualResetEvent(false);
         var release = new ManualResetEvent(false);
         var reactions = new Reaction[10];
         try
         {
-            for (int i = 0; i < reactions.Length; i++)
+            for (var i = 0; i < reactions.Length; i++)
             {
-                int index = i;
+                var index = i;
                 reactions[i] = reactor.Add(() =>
                 {
-                    int now = Interlocked.Increment(ref inflight);
+                    var now = Interlocked.Increment(ref inflight);
                     NotePeak(ref peak, now);
                     if (index == 0 && Interlocked.Increment(ref arm) == 2)
                     {
@@ -857,7 +851,7 @@ public class Md11_SchedulingTests : SemanticsAcceptanceTest
             Harness.Wait(entered, "held run");
             var threads = StartThreads(8, () =>
             {
-                for (int i = 0; i < Harness.Stress / 8; i++)
+                for (var i = 0; i < Harness.Stress / 8; i++)
                     reactions[i % reactions.Length].Trigger();
             });
             JoinAll(threads);
@@ -889,7 +883,7 @@ public class Md11_SchedulingTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var order = new List<int>();
-        int phase = 0;
+        var phase = 0;
         var r1 = new Reactor(s).Add(() => { if (Volatile.Read(ref phase) == 1) lock (order) order.Add(1); });
         var r2 = new Reactor(s).Add(() => { if (Volatile.Read(ref phase) == 1) lock (order) order.Add(2); });
         Harness.Barrier(s);
@@ -914,16 +908,16 @@ public class Md11_SchedulingTests : SemanticsAcceptanceTest
         var entered = new ManualResetEvent(false);
         var release = new ManualResetEvent(false);
         var done = new ManualResetEvent(false);
-        int recorded = 0;
-        int selfTriggers = 0;
-        bool record = false;
+        var recorded = 0;
+        var selfTriggers = 0;
+        var record = false;
         try
         {
             var reactor = host.NewReactor();
             Reaction r1 = null;
             r1 = reactor.Add(() =>
             {
-                int value = reg.Value;
+                var value = reg.Value;
                 if (!record)
                     return;
                 order += "r1";
@@ -991,8 +985,8 @@ public class Md11_SchedulingTests : SemanticsAcceptanceTest
         var pairs = new List<string>();
         new Reactor(s).Add(() =>
         {
-            int av = a.Value;
-            int bv = b.Value;
+            var av = a.Value;
+            var bv = b.Value;
             lock (pairs)
                 pairs.Add(av + "," + bv);
         });
@@ -1006,7 +1000,7 @@ public class Md11_SchedulingTests : SemanticsAcceptanceTest
         var seen = Snapshot(pairs);
         Assert.Contains("0,0", seen);
         Assert.Contains("1,1", seen);
-        for (int i = 0; i < seen.Length; i++)
+        for (var i = 0; i < seen.Length; i++)
             Assert.True(seen[i] == "0,0" || seen[i] == "1,1", "observed " + seen[i]);
     }
 
@@ -1020,15 +1014,15 @@ public class Md12_LifetimeTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         var reaction = new Reactor(s).Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             Interlocked.Increment(ref runs);
         });
         Harness.Barrier(s);
         reaction.Dispose();
-        int before = Volatile.Read(ref runs);
+        var before = Volatile.Read(ref runs);
         reg.Value = 1;
         reaction.Trigger();
         Harness.Barrier(s);
@@ -1042,8 +1036,8 @@ public class Md12_LifetimeTests : SemanticsAcceptanceTest
         var s = Harness.Create();
         var reactor = new Reactor(s);
         Assert.Null(Record.Exception(() => Reaction.Pause(null)));
-        Assert.Null(Record.Exception(() => reactor.Queue((Action)null)));
-        Assert.Null(Record.Exception(() => s.Queue((Action)null)));
+        Assert.Null(Record.Exception(() => reactor.Queue(null)));
+        Assert.Null(Record.Exception(() => s.Queue(null)));
         Harness.Barrier(s);
         Assert.Equal(0, log.Count);
     }
@@ -1056,14 +1050,14 @@ public class Md13_SyncTests : SemanticsAcceptanceTest
     public void Sem_13_3_01_QueuedAtMostOnceUnderConcurrency()
     {
         var s = Harness.Create();
-        int runs = 0;
+        var runs = 0;
         var reaction = new Reactor(s).Add(() => { Interlocked.Increment(ref runs); });
         Harness.Barrier(s);
         using (var hold = Harness.Gate(s))
         {
             var threads = StartThreads(16, () =>
             {
-                for (int i = 0; i < 1000; i++)
+                for (var i = 0; i < 1000; i++)
                     reaction.Trigger();
             });
             JoinAll(threads);
@@ -1081,27 +1075,27 @@ public class Md13_SyncTests : SemanticsAcceptanceTest
         var a = new Register<int>(0);
         var b = new Register<int>(0);
         var c = new Register<int>(0);
-        int budget = 200;
+        var budget = 200;
         var r1 = new Reactor(s1).Add(() =>
         {
-            int av = a.Value;
-            var unused = b.Value;
+            var av = a.Value;
+            _ = b.Value;
             if (Interlocked.Decrement(ref budget) > 0)
                 c.Value = av;
         });
         var r2 = new Reactor(s2).Add(() =>
         {
-            int cv = c.Value;
-            var unused = a.Value;
+            var cv = c.Value;
+            _ = a.Value;
             if (Interlocked.Decrement(ref budget) > 0 && b.Value != cv)
                 b.Value = cv;
         });
         var sw = Stopwatch.StartNew();
         var threads = StartThreads(4, () =>
         {
-            for (int i = 0; i < Harness.Stress / 4; i++)
+            for (var i = 0; i < Harness.Stress / 4; i++)
             {
-                int value = i % 64;
+                var value = i % 64;
                 a.Value = value;
                 b.Value = value;
                 c.Value = value;
@@ -1110,14 +1104,14 @@ public class Md13_SyncTests : SemanticsAcceptanceTest
                 a.TriggerReactions();
             }
         });
-        for (int i = 0; i < threads.Length; i++)
+        for (var i = 0; i < threads.Length; i++)
         {
-            int remaining = 30000 - (int)sw.ElapsedMilliseconds;
+            var remaining = 30000 - (int)sw.ElapsedMilliseconds;
             if (remaining < 1)
                 remaining = 1;
             Assert.True(threads[i].Join(remaining), "deadlock: writer did not finish within 30 s");
         }
-        int left = 30000 - (int)sw.ElapsedMilliseconds;
+        var left = 30000 - (int)sw.ElapsedMilliseconds;
         if (left < 1)
             left = 1;
         var done1 = new ManualResetEvent(false);
@@ -1143,7 +1137,7 @@ public class Md13_SyncTests : SemanticsAcceptanceTest
         {
             new Reactor(s1).Add(() =>
             {
-                var unused = reg.Value;
+                _ = reg.Value;
                 entered.Set();
                 release.WaitOne();
             });
@@ -1191,7 +1185,7 @@ public class Md13_SyncTests : SemanticsAcceptanceTest
         var go = new ManualResetEventSlim(false);
         host.NewReactor().Add(() =>
         {
-            var _ = r.Value;
+            _ = r.Value;
             inRun.Set();
             go.Wait();
         });
@@ -1210,9 +1204,9 @@ public class Md14_DiscussionTests : SemanticsAcceptanceTest
     {
         var s = Harness.Create();
         var sig = new Register();
-        int field = 0;
-        int seen = -1;
-        int runs = 0;
+        var field = 0;
+        var seen = -1;
+        var runs = 0;
         new Reactor(s).Add(() =>
         {
             Interlocked.Increment(ref runs);
@@ -1220,7 +1214,7 @@ public class Md14_DiscussionTests : SemanticsAcceptanceTest
             seen = field;
         });
         Harness.Barrier(s);
-        int before = Volatile.Read(ref runs);
+        var before = Volatile.Read(ref runs);
         field = 4;
         sig.TriggerReactions();
         Harness.Barrier(s);

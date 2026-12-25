@@ -41,7 +41,7 @@ namespace Fluorine;
 /// </example>
 public sealed class ReactiveQueue<T> : Register
 {
-    readonly LinkedList<T> _items = new LinkedList<T>();
+    readonly LinkedList<T> _items = new();
 
     // The queue itself is the register of the number of elements; _head and _tail are the registers of the two ends.
     readonly Register _tail = new();

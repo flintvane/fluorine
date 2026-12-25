@@ -25,12 +25,12 @@ public class ReactiveQueueTests
         var empty = Assert.Throws<InvalidOperationException>(queue.PopFront);
         Assert.Equal("The queue is empty.", empty.Message);
 
-        string missing = "sentinel";
+        var missing = "sentinel";
         Assert.False(queue.TryPopFront(out missing));
         Assert.Null(missing);
 
         var numbers = new ReactiveQueue<int>();
-        int zero = 5;
+        var zero = 5;
         Assert.False(numbers.TryPopFront(out zero));
         Assert.Equal(0, zero);
         numbers.PushBack(0);
@@ -119,7 +119,7 @@ public class ReactiveQueueTests
             var queue = new ReactiveQueue<string>();
             var runs = 0;
             var found = false;
-            string seen = "no";
+            var seen = "no";
             new Reactor(scheduler).Add(() =>
             {
                 runs++;
@@ -348,7 +348,7 @@ public class ReactiveQueueTests
     {
         var scheduler = new ManualScheduler();
         var errors = new List<Exception>();
-        Action<Exception> handler = errors.Add;
+        var handler = errors.Add;
         Reactive.UnhandledException += handler;
         try
         {
@@ -570,9 +570,7 @@ public class ReactiveQueueTests
         public long D = value;
     }
 
-    sealed class Same
-    {
-    }
+    sealed class Same;
 
     sealed class Boom
     {

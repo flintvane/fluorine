@@ -140,14 +140,14 @@ public sealed class ThreadScheduler : Scheduler
                     continue;
                 }
 
-                long now = Now;
-                exe = Dequeue(now, out long nextDue);
+                var now = Now;
+                exe = Dequeue(now, out var nextDue);
                 if (exe == null)
                 {
                     if (QueueEmpty)
                         continue;
                     // Not due yet. A pulse (a new or moved item, or shutdown) wakes the wait early.
-                    ulong wait = unchecked((ulong)nextDue - (ulong)now);
+                    var wait = unchecked((ulong)nextDue - (ulong)now);
                     _waiting = true;
                     try
                     {
