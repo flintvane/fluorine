@@ -1,0 +1,13 @@
+{
+  "name": "fluorine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JavaScript port of the Fluorine reactive library. Zero dependencies.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
