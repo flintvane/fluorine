@@ -1,7 +1,6 @@
 @page "/svg"
 @implements IDisposable
 @implements IHandleEvent
-@inject Scheduler Scheduler
 
 <PageTitle>Fluorine balls on WebAssembly (SVG)</PageTitle>
 
@@ -47,7 +46,6 @@
 @code {
     const int Width = 720;
     const int Height = 420;
-    static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(16); // about 60 frames per second
     static readonly string[] Palette = ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7"];
 
     Reactor _reactor;
@@ -55,35 +53,7 @@
     Ball _dragged; // the ball being dragged, or null
     double _startBallX, _startBallY; // where the dragged ball was when the pointer went down
     double _startClientX, _startClientY; // where the pointer went down, in client coordinates
-
-    protected override void OnInitialized() => Reset();
-
-    // The animation reaction starts after the first render, as in the canvas demo.
-    protected override void OnAfterRender(bool firstRender)
-    {
-        if (!firstRender)
-            return;
-
-        // Component code runs outside the scheduler's items, so Scheduler.Current is null here.
-        _reactor = new Reactor(Scheduler, false);
-
-        // Moves the balls every 16 ms while _animating is true. Turning it off or on triggers this reaction,
-        // because it reads _animating; while it is off, nothing queues the next step.
-        _reactor.Add("animate", () =>
-        {
-            if (!Animating)
-                return;
-            // Paused: moving reads each ball's X, Y and Radius and writes X and Y. If those reads were recorded,
-            // every move would trigger this reaction again and it would run flat out instead of every 16 ms.
-            Reaction.Pause(() =>
-            {
-                foreach (var ball in _balls.Value)
-                    Move(ball);
-            });
-            Reaction.RunAfter(Frame);
-        });
-    }
-
+    
     // One animation step: move the ball, and bounce it off the edges of the svg.
     void Move(Ball ball)
     {
