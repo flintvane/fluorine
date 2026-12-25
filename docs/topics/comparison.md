@@ -88,7 +88,7 @@ Fluorine registers accept writes from any thread, and reactions always run on th
 
 ## Side by side
 
-Eight small programs, written in Fluorine and in seven of these frameworks and run, show the differences in practice: scheduling, self-writes, errors, dispose and async. See [Side by side](side-by-side/index.md).
+Eight small programs, written in Fluorine and in seven of these frameworks and run, show the differences in practice: scheduling, self-writes, errors, dispose and async. Each page shows Fluorine in JavaScript next to the JavaScript frameworks, and in C# next to the .NET libraries. See [Side by side](side-by-side/index.md).
 
 ---
 

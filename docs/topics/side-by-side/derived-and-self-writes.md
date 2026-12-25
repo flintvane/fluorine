@@ -4,7 +4,20 @@
 
 Two scenarios: a derived value `full = first + " " + last`, and a reaction that writes a register it reads (`if (x < 5) x = x + 1`).
 
-**Fluorine**
+**Fluorine for JavaScript**
+
+```js
+reactor.add(() => { full.value = first.value + " " + last.value; });
+
+reactor.add(() => {
+  if (x.value < 5)
+    x.value = x.value + 1;   // queues the next step
+});
+```
+
+A derived value is a reaction writing a register; it is up to date after its scheduler turn. A self-write triggers the reaction again through the queue, one step per run. `reactor.computed(full, () => first.value + " " + last.value)` writes the same derived value.
+
+**Fluorine for C#**
 
 ```csharp
 reactor.Add(() => full.Value = first.Value + " " + last.Value);
@@ -16,7 +29,7 @@ reactor.Add(() =>
 });
 ```
 
-A derived value is a reaction writing a register; it is up to date after its scheduler turn. A self-write triggers the reaction again through the queue, one step per run ([Derived values](../derived-values.md)).
+The same holds in C# ([Derived values](../derived-values.md)).
 
 **The others**[^versions]
 

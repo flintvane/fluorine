@@ -4,7 +4,19 @@
 
 The scenario: dispose, then write. Also: dispose while a run is queued, and dispose a group.
 
-**Fluorine**
+**Fluorine for JavaScript**
+
+```js
+const reactor = new Reactor(scheduler);
+const r = reactor.add(() => console.log(x.value));
+
+r.dispose();        // one reaction
+reactor.dispose();  // all reactions of the reactor
+```
+
+After disposal the function never runs again, also when a run was already queued. A run in progress completes. Disposing twice does nothing ([Reactors, reactions and pausing](../../js/reactors-and-reactions.md)).
+
+**Fluorine for C#**
 
 ```csharp
 var reactor = new Reactor(loop);

@@ -2,7 +2,7 @@
 
 # Side by side
 
-The same eight small programs, written in Fluorine and in MobX, Vue, Solid, Knockout, Meteor Tracker, SignalsDotnet and Rx.NET, and run. Each page shows the Fluorine C# version, short excerpts from the others, and what the runs showed.
+The same eight small programs, written in Fluorine and in MobX, Vue, Solid, Knockout, Meteor Tracker, SignalsDotnet and Rx.NET, and run. Each page shows the Fluorine version in JavaScript and in C#, short excerpts from the others, and what the runs showed. The JavaScript Fluorine code sits next to the JavaScript frameworks, and the C# Fluorine code next to the .NET libraries.
 
 1. [First reaction](first-reaction.md)
 2. [Dynamic dependencies](dynamic-dependencies.md)

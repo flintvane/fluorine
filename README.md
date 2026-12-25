@@ -24,7 +24,7 @@ The `js/` folder holds a zero-dependency ES module port for Node, browsers, and 
 
 ## Documentation: using Fluorine from C#
 
-The documentation is in five sections. Read the Guide in order; each topic builds on the ones before it. Collections, WPF and WinForms follow the Guide, then the comparison to other frameworks.
+The C# documentation is in four sections. Read the Guide in order; each topic builds on the ones before it. Collections, WPF and WinForms follow the Guide. The comparison to other frameworks follows, for both C# and JavaScript.
 
 ## Guide
 
@@ -76,7 +76,7 @@ The documentation is in five sections. Read the Guide in order; each topic build
 
 1. [Comparison with other frameworks](docs/topics/comparison.md): How Meteor Tracker, Compose, MobX, Knockout, Vue, the signals libraries and the .NET options map onto registers, recorded dependencies and scheduled runs.
 
-Then compare topic by topic:
+Then compare topic by topic, with Fluorine shown in JavaScript and in C#:
 
 - [First reaction](docs/topics/side-by-side/first-reaction.md)
 - [Dynamic dependencies](docs/topics/side-by-side/dynamic-dependencies.md)

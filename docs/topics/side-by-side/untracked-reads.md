@@ -4,7 +4,19 @@
 
 The scenario: a reaction reads `a` normally and `b` untracked. Then `b` is written, then `a`.
 
-**Fluorine**
+**Fluorine for JavaScript**
+
+```js
+reactor.add(() => {
+  const av = a.value;
+  const bv = Reaction.pause(() => b.value);
+  console.log(`a=${av} b=${bv}`);
+});
+```
+
+`Reaction.pause()` with no arguments returns a scope whose `dispose()` resumes recording ([Reactors, reactions and pausing](../../js/reactors-and-reactions.md)).
+
+**Fluorine for C#**
 
 ```csharp
 reactor.Add(() =>

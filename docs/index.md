@@ -2,7 +2,7 @@
 
 # Fluorine: topics
 
-Fluorine has separate documentation for **C#** and **JavaScript**. Jump straight to [C#](#c) or [JavaScript](#javascript).
+Fluorine has separate documentation for **C#** and **JavaScript**. Jump straight to [JavaScript](#javascript), [C#](#c) or the [comparison to other frameworks](#comparison-to-other-frameworks).
 
 Edit this list to add, remove or reorder topics; the pages in `topics/` and `js/` follow it (see [Maintaining these docs](maintaining.md)).
 
@@ -20,7 +20,7 @@ Zero-dependency ES module port in `js/` for Node, browsers, and WebView2.
 
 ## C#
 
-Read the Guide in order; each topic builds on the ones before it. Collections, WPF and WinForms follow the Guide, then the comparison to other frameworks.
+Read the Guide in order; each topic builds on the ones before it. Collections, WPF and WinForms follow the Guide.
 
 ### Guide
 
@@ -68,6 +68,6 @@ Read the Guide in order; each topic builds on the ones before it. Collections, W
 2. [Binding a model to WinForms](topics/winforms-binding.md): `FormsReactor` binds text, visibility and enabled state, with `TextConverter` for typed values.
 3. [PersonEditor: one model in two windows](topics/person-editor.md): A demo that shows the same `Person` in WinForms and WPF, and how to build and run it.
 
-### Comparison to other frameworks
+## Comparison to other frameworks
 
-1. [Comparison with other frameworks](topics/comparison.md): How Meteor Tracker, Compose, MobX, Knockout, Vue, the signals libraries and the .NET options map onto registers, recorded dependencies and scheduled runs. Includes [Side by side](topics/side-by-side/index.md): eight scenarios run in seven frameworks.
+1. [Comparison with other frameworks](topics/comparison.md): How Meteor Tracker, Compose, MobX, Knockout, Vue, the signals libraries and the .NET options map onto registers, recorded dependencies and scheduled runs. Includes [Side by side](topics/side-by-side/index.md): eight scenarios, shown in Fluorine for JavaScript and Fluorine for C#, run in seven frameworks.

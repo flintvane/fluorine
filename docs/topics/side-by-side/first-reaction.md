@@ -4,7 +4,22 @@
 
 The scenario: a reaction prints `first + " " + last`. Then `last = "Byron"`, `first = "Augusta"`, and `first = "Augusta"` once more (an equal value).
 
-**Fluorine**
+**Fluorine for JavaScript**
+
+```js
+const first = new Register("Ada");
+const last  = new Register("Lovelace");
+const reactor = new Reactor(scheduler);
+reactor.add(() => console.log(first.value + " " + last.value));
+
+last.value  = "Byron";
+first.value = "Augusta";
+first.value = "Augusta";   // equal: nothing happens
+```
+
+The first run is queued on `scheduler` and runs on a microtask, after the current turn. The two writes happen in the same turn, so they queue one run, which prints *Augusta Byron*. The writer continues immediately ([Schedulers, timed runs and shutdown](../../js/schedulers-and-timing.md)).
+
+**Fluorine for C#**
 
 ```csharp
 var first = new Register<string>("Ada");

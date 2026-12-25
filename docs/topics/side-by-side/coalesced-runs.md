@@ -4,14 +4,21 @@
 
 The scenario: three writes in a row to `x`. How many runs follow?
 
-**Fluorine**
+**Fluorine for JavaScript**
+
+```js
+reactor.add(() => console.log("x=" + x.value));
+x.value = 1; x.value = 2; x.value = 3;   // one run, sees x=3
+```
+
+**Fluorine for C#**
 
 ```csharp
 reactor.Add(() => Console.WriteLine("x=" + x.Value));
 x.Value = 1; x.Value = 2; x.Value = 3;   // one run, sees x=3
 ```
 
-A reaction is queued at most once, and the run sees the latest value. Writes made on the reaction's own loop are seen together ([When reactions run](../when-reactions-run.md)).
+A reaction is queued at most once, and the run sees the latest value. In JavaScript, writes made in the same turn, before the queued microtask runs, are seen together ([Schedulers, timed runs and shutdown](../../js/schedulers-and-timing.md)). In C#, writes made on the reaction's own loop are seen together ([When reactions run](../when-reactions-run.md)).
 
 **The others**[^versions]
 

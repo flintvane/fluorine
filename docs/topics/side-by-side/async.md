@@ -4,7 +4,19 @@
 
 The scenario: a reaction reads `a`, awaits, then reads `b`. Then `b` is written, then `a`.
 
-**Fluorine**
+**Fluorine for JavaScript**
+
+```js
+reactor.add(async () => {
+  const av = a.value;                                    // recorded
+  await new Promise((resolve) => setTimeout(resolve, 20)); // the run ends here
+  console.log(`a=${av} b=${b.value}`);                   // not recorded
+});
+```
+
+The part up to the first `await` is the run. A write to `a` runs the reaction again; a write to `b` does not ([Errors and testing with FakeClock](../../js/errors-and-testing.md)).
+
+**Fluorine for C#**
 
 ```csharp
 reactor.Add(async () =>

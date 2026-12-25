@@ -4,7 +4,13 @@
 
 The scenario: a reaction reads `useA ? a : b`. The demo writes the unread register, flips the branch, and then writes the register that is no longer read.
 
-**Fluorine**
+**Fluorine for JavaScript**
+
+```js
+reactor.add(() => console.log(useA.value ? "a=" + a.value : "b=" + b.value));
+```
+
+**Fluorine for C#**
 
 ```csharp
 reactor.Add(() => Console.WriteLine(useA.Value ? "a=" + a.Value : "b=" + b.Value));

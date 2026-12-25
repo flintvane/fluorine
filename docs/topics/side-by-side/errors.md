@@ -2,9 +2,22 @@
 
 # Side by side: Errors
 
-The scenario: a reaction reads `x` and throws when `x == 1`, before reading `y`. Then `y` is written, then `x = 2`.
+The scenario: a reaction reads `x` and throws when `x` is 1, before reading `y`. Then `y` is written, then `x = 2`.
 
-**Fluorine**
+**Fluorine for JavaScript**
+
+```js
+Reactive.unhandledException = (error) => console.error(error);
+
+reactor.add(() => {
+  if (x.value === 1) throw new Error("boom");
+  console.log(y.value);
+});
+```
+
+The exception is reported through `Reactive.unhandledException`, the writer continues, and the reaction keeps the registers it read before the exception: here `x`. A write to `x` runs it again ([Errors and testing with FakeClock](../../js/errors-and-testing.md)).
+
+**Fluorine for C#**
 
 ```csharp
 Reactive.UnhandledException += ex => Trace.TraceError(ex.ToString());
