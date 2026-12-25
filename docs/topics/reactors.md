@@ -13,8 +13,9 @@ var loose   = new Reactor(keepAlive: false); // collected when nothing reference
 reactor.Name = "customer view";
 ```
 
-- `Reactor()` captures `Scheduler.Current`. On a thread without a scheduler it throws `ReactiveException`.
-- `Reactor(Scheduler)` uses the scheduler you pass.
+- `Reactor()` captures `Scheduler.Current`. When the calling thread has no scheduler, it uses `Scheduler.Default`.
+- `Reactor(Scheduler)` uses the scheduler you pass. When that scheduler is `null`, it uses `Scheduler.Default`.
+- A reactor throws `ReactiveException` only when the scheduler it would use and `Scheduler.Default` are both `null`. `Scheduler.Default` starts as `null`; see [Schedulers](schedulers.md).
 - Those two keep the reactor alive. `Reactor(bool keepAlive)` and `Reactor(Scheduler, bool keepAlive)` are the same, and choose whether the scheduler keeps the reactor alive. With `keepAlive: false` the scheduler holds the reactor weakly.
 - All reactions of a reactor run on its scheduler. Reactions for another loop go into another reactor.
 

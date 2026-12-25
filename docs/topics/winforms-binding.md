@@ -16,7 +16,7 @@ forms.BindVisible(warning, () => person.Age < 1);
 forms.BindEnabled(saveButton, () => person.Age >= 1);
 ```
 
-`FormsReactor()` uses `Scheduler.Current`. `FormsReactor(Scheduler)` uses the scheduler you pass. Either constructor throws `ReactiveException` when there is no scheduler, as `Reactor` does. There is no `keepAlive` constructor: a `FormsReactor` is always kept alive until it is disposed or the scheduler shuts down.
+`FormsReactor()` uses `Scheduler.Current`. `FormsReactor(Scheduler)` uses the scheduler you pass. When that scheduler is `null`, the constructor uses `Scheduler.Default`, and throws `ReactiveException` only when both are `null`, as `Reactor` does. There is no `keepAlive` constructor: a `FormsReactor` is always kept alive until it is disposed or the scheduler shuts down.
 
 Attach and bind in `OnLoad`, not in the control constructor, because the WinForms synchronisation context exists once the message loop has started. [PersonEditor](person-editor.md) follows that order.
 

@@ -3,7 +3,8 @@ using System;
 namespace Fluorine;
 
 /// <summary>
-/// Signals a usage error of the Fluorine library, such as creating a reactor on a thread without a scheduler.
+/// Signals a usage error of the Fluorine library, such as creating a reactor when neither a scheduler nor
+/// <see cref="Scheduler.Default"/> is available.
 /// </summary>
 /// <remarks>
 /// It is thrown to the caller as an ordinary exception and is not logged.

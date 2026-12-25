@@ -51,9 +51,11 @@ public class Reactor : IDisposable
     /// Creates a reactor on the scheduler of the calling thread, <see cref="Scheduler.Current"/>, captured now.
     /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.
     /// </summary>
-    /// <remarks>Use it on a UI thread after attaching its scheduler. The same as
+    /// <remarks>Use it on a UI thread after attaching its scheduler. When the calling thread has no
+    /// scheduler, the reactor uses <see cref="Scheduler.Default"/>. The same as
     /// <see cref="Reactor(bool)"/> with <c>keepAlive: true</c>.</remarks>
-    /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
+    /// <exception cref="ReactiveException">The calling thread has no scheduler and
+    /// <see cref="Scheduler.Default"/> is null.</exception>
     public Reactor() : this(Scheduler.Current, true)
     {
     }
@@ -63,7 +65,8 @@ public class Reactor : IDisposable
     /// and chooses whether that scheduler keeps it alive.
     /// </summary>
     /// <remarks>
-    /// Use it on a UI thread after attaching its scheduler. Pass <c>false</c> when the reactor should be
+    /// Use it on a UI thread after attaching its scheduler. When the calling thread has no scheduler, the
+    /// reactor uses <see cref="Scheduler.Default"/>. Pass <c>false</c> when the reactor should be
     /// collectable once nothing references it, for example a helper that belongs to a short-lived view.
     /// </remarks>
     /// <param name="keepAlive">When true, the scheduler keeps the reactor alive until it is disposed or the
@@ -72,7 +75,8 @@ public class Reactor : IDisposable
     /// runs of its reactions, immediate or timed, do not keep it alive, and a queued run whose reactor was
     /// collected before the run started does not happen. The choice is fixed for the life of the
     /// reactor.</param>
-    /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
+    /// <exception cref="ReactiveException">The calling thread has no scheduler and
+    /// <see cref="Scheduler.Default"/> is null.</exception>
     public Reactor(bool keepAlive) : this(Scheduler.Current, keepAlive)
     {
     }
@@ -82,8 +86,10 @@ public class Reactor : IDisposable
     /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.
     /// </summary>
     /// <remarks>The same as <see cref="Reactor(Scheduler, bool)"/> with <c>keepAlive: true</c>.</remarks>
-    /// <param name="scheduler">The scheduler that runs the reactions of this reactor.</param>
-    /// <exception cref="ReactiveException"><paramref name="scheduler"/> is null.</exception>
+    /// <param name="scheduler">The scheduler that runs the reactions of this reactor. When null, the reactor
+    /// uses <see cref="Scheduler.Default"/>.</param>
+    /// <exception cref="ReactiveException"><paramref name="scheduler"/> and <see cref="Scheduler.Default"/>
+    /// are both null.</exception>
     public Reactor(Scheduler scheduler) : this(scheduler, true)
     {
     }
@@ -97,14 +103,16 @@ public class Reactor : IDisposable
     /// collectable once nothing references it. A reactor created on a scheduler that has started or
     /// finished its shutdown behaves as disposed.
     /// </remarks>
-    /// <param name="scheduler">The scheduler that runs the reactions of this reactor.</param>
+    /// <param name="scheduler">The scheduler that runs the reactions of this reactor. When null, the reactor
+    /// uses <see cref="Scheduler.Default"/>.</param>
     /// <param name="keepAlive">When true, the scheduler keeps the reactor alive until it is disposed or the
     /// scheduler shuts down. When false, the scheduler holds it weakly: the reactor lives only through its
     /// owner and the registers its reactions read, and it can be collected without being disposed. Queued
     /// runs of its reactions, immediate or timed, do not keep it alive, and a queued run whose reactor was
     /// collected before the run started does not happen. The choice is fixed for the life of the
     /// reactor.</param>
-    /// <exception cref="ReactiveException"><paramref name="scheduler"/> is null.</exception>
+    /// <exception cref="ReactiveException"><paramref name="scheduler"/> and <see cref="Scheduler.Default"/>
+    /// are both null.</exception>
     public Reactor(Scheduler scheduler, bool keepAlive)
     {
         _scheduler = scheduler ?? Scheduler.Default ?? throw new ReactiveException("A reactor requires a scheduler.");

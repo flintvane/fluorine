@@ -23,7 +23,7 @@ The documentation is in five sections. Read the Guide in order; each topic build
 5. [When reactions run](docs/topics/when-reactions-run.md): Queued runs, coalescing, the run guarantee and manual triggers.
 6. [Equality: what counts as a change](docs/topics/equality.md): `object.Equals`, writes that change nothing, and how to choose sound value types.
 7. [Reactors and lifetimes](docs/topics/reactors.md): Reactors own reactions; disposing a reactor or a reaction ends it cleanly.
-8. [Schedulers](docs/topics/schedulers.md): `ThreadScheduler`, `PooledScheduler`, `DispatcherScheduler` and `WinFormsScheduler`, `Scheduler.Current`, and queueing your own work.
+8. [Schedulers](docs/topics/schedulers.md): `ThreadScheduler`, `PooledScheduler`, `DispatcherScheduler` and `WinFormsScheduler`, `Scheduler.Current`, `Scheduler.Default`, and queueing your own work.
 9. [Threads and consistency](docs/topics/threads-and-consistency.md): Writing from any thread, what reactions on other threads see, and aggregate values for consistent state.
 10. [Pausing: reads that do not subscribe](docs/topics/pausing.md): `Reaction.Pause` in its three shapes, and `Reaction.Current` / `Reaction.IsRecording`.
 11. [Signal registers and shadow registers](docs/topics/signal-registers.md): A `Register` without a value, `TriggerReactions()`, and wrapping controls that hold their own data.

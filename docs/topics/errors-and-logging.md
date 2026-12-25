@@ -33,8 +33,8 @@ ReactiveException signals an issue with the usage of the Fluorine library. It is
 
 | Case | Thrown by |
 |---|---|
-| Creating a reactor on a thread without a scheduler | `new Reactor()` |
-| Passing a null scheduler to a reactor | `new Reactor(null)` |
+| Creating a reactor on a thread without a scheduler, when `Scheduler.Default` is also null | `new Reactor()` |
+| Passing a null scheduler to a reactor, when `Scheduler.Default` is also null | `new Reactor(null)` |
 | Attempting to create a second scheduler on a thread | `CreateNew`, or `AttachToCurrent` of another type |
 | Starting a reaction while another one runs on the same thread (see [Rules of thumb](rules-of-thumb.md)) | the nested reaction start |
 | Executing a reaction inline off the logical thread of its scheduler, or while a reaction records | `Reaction.Execute()` |

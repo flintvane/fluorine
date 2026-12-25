@@ -61,7 +61,8 @@ public class AutoNotify : Reactor, INotifyPropertyChanged
     // after the derived constructor. Property reactions stay lazy until
     // PropertyChanged has a subscriber (9.4).
     /// <summary>
-    /// Creates the object as a reactor on <see cref="Scheduler.Current"/>, and adds its methods marked
+    /// Creates the object as a reactor on <see cref="Scheduler.Current"/>, or on
+    /// <see cref="Scheduler.Default"/> when the calling thread has no scheduler, and adds its methods marked
     /// <see cref="ReactiveAttribute"/> as reactions.
     /// </summary>
     /// <remarks>
@@ -70,7 +71,8 @@ public class AutoNotify : Reactor, INotifyPropertyChanged
     /// if a method marked <see cref="ReactiveAttribute"/> has a side effect such as logging. Keep a
     /// reference to objects that must keep working.
     /// </remarks>
-    /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
+    /// <exception cref="ReactiveException">The calling thread has no scheduler and
+    /// <see cref="Scheduler.Default"/> is null.</exception>
     public AutoNotify() : base(keepAlive: false)
     {
         AddReactiveMethods(this);

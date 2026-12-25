@@ -13,7 +13,8 @@ public static class FluorineServiceCollectionExtensions
     /// </summary>
     /// <remarks>
     /// Components run outside the scheduler's items, so <see cref="Scheduler.Current"/> is null there. Inject
-    /// it as <see cref="Scheduler"/> and pass it to <c>new Reactor(scheduler)</c>.
+    /// it as <see cref="Scheduler"/> and pass it to <c>new Reactor(scheduler)</c>, or set
+    /// <see cref="Scheduler.Default"/> to it so that <c>new Reactor()</c> and <see cref="AutoNotify"/> use it.
     /// </remarks>
     /// <param name="services">The service collection of the host.</param>
     /// <returns><paramref name="services"/>, so calls can be chained.</returns>

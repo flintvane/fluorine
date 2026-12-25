@@ -41,9 +41,9 @@ public string FirstName
 }
 ```
 
-Construct the object on the dispatcher thread, after that thread has a `DispatcherScheduler` from `Fluorine.Wpf`. `AutoNotify()` creates the object's reactor on `Scheduler.Current`. In this implementation `AutoNotify` itself derives from `Reactor`, so the object is the reactor: you can call `Add`, `Computed` and `Dispose` on it.
+Construct the object on the dispatcher thread, after that thread has a `DispatcherScheduler` from `Fluorine.Wpf`. `AutoNotify()` creates the object's reactor on `Scheduler.Current`, or on `Scheduler.Default` when the thread has no scheduler. In this implementation `AutoNotify` itself derives from `Reactor`, so the object is the reactor: you can call `Add`, `Computed` and `Dispose` on it.
 
-A constructor with no scheduler on the thread throws `ReactiveException`, as `new Reactor()` does. The exception is not logged.
+A constructor throws `ReactiveException` only when the thread has no scheduler and `Scheduler.Default` is `null`, as `new Reactor()` does. The exception is not logged.
 
 ## How notification works
 

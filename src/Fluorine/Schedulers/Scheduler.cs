@@ -423,10 +423,15 @@ public abstract class Scheduler
     public static Scheduler Current => _tCurrent;
     
     /// <summary>
-    /// If there is no scheduler and a reactor is created, then the default scheduler will be
-    /// used
+    /// The scheduler a reactor uses when it is given none, or null when there is none.
     /// </summary>
-    public static Scheduler Default; 
+    /// <remarks>
+    /// A reactor uses the scheduler passed to its constructor, or <see cref="Current"/> for the constructors
+    /// without a scheduler. When that scheduler is null, the reactor uses <see cref="Default"/> instead, and
+    /// throws <see cref="ReactiveException"/> only when both are null. The field starts as null. Set it when
+    /// reactors are created where the thread has no scheduler of its own, for example in Blazor components.
+    /// </remarks>
+    public static Scheduler Default;
     
     /// <summary>
     /// True when the calling thread is running this scheduler's work, that is, when <see cref="Current"/> is

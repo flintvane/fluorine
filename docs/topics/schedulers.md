@@ -51,8 +51,21 @@ reactor.Add(() => Console.WriteLine(total.Value));
 
 - `Scheduler.Current`: the scheduler of the calling thread, or `null`.
 - `Scheduler.ForThread(thread)`: the scheduler of another thread, or `null`.
+- `Scheduler.Default`: the scheduler a reactor uses when it is given none. It starts as `null`.
 
 A thread has at most one scheduler, of any type, and it stays the same object for the life of the thread. Creating or attaching a second scheduler on a thread that has one throws `ReactiveException`; `AttachToCurrent()` of the same type returns the existing one.
+
+## The default scheduler
+
+A reactor uses the scheduler passed to its constructor, or `Scheduler.Current` for a constructor without a scheduler. When that scheduler is `null`, the reactor uses `Scheduler.Default` instead, and throws `ReactiveException` only when both are `null`. The same holds for `AutoNotify` and `FormsReactor`.
+
+Set `Scheduler.Default` when reactors are created where the thread has no scheduler of its own. In Blazor, for example, component code runs outside the scheduler's items, so `Scheduler.Current` is `null` there. Setting `Scheduler.Default` to the application's scheduler lets models and components create reactors and `AutoNotify` objects without passing the scheduler around:
+
+```csharp
+builder.Services.AddFluorine();
+var host = builder.Build();
+Scheduler.Default = host.Services.GetRequiredService<Scheduler>();
+```
 
 ## Queueing your own work
 

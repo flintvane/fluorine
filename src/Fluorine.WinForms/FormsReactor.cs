@@ -56,11 +56,13 @@ public class FormsReactor : Reactor
     int _unhooked;
 
     /// <summary>
-    /// Creates a reactor for one screen on the scheduler of the calling thread, <see cref="Scheduler.Current"/>.
+    /// Creates a reactor for one screen on the scheduler of the calling thread, <see cref="Scheduler.Current"/>,
+    /// or on <see cref="Scheduler.Default"/> when the calling thread has no scheduler.
     /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.
     /// </summary>
     /// <remarks>Call it on the UI thread after <see cref="WinFormsScheduler.AttachToCurrent"/>.</remarks>
-    /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
+    /// <exception cref="ReactiveException">The calling thread has no scheduler and
+    /// <see cref="Scheduler.Default"/> is null.</exception>
     public FormsReactor(bool keepAlive=true): base(keepAlive)
     {
     }
@@ -70,8 +72,10 @@ public class FormsReactor : Reactor
     /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.
     /// </summary>
     /// <remarks>Pass the scheduler of the thread that owns the controls.</remarks>
-    /// <param name="scheduler">The scheduler that runs the bindings, normally a <see cref="WinFormsScheduler"/>.</param>
-    /// <exception cref="ReactiveException"><paramref name="scheduler"/> is null.</exception>
+    /// <param name="scheduler">The scheduler that runs the bindings, normally a <see cref="WinFormsScheduler"/>.
+    /// When null, the reactor uses <see cref="Scheduler.Default"/>.</param>
+    /// <exception cref="ReactiveException"><paramref name="scheduler"/> and <see cref="Scheduler.Default"/>
+    /// are both null.</exception>
     public FormsReactor(Scheduler scheduler): base(scheduler)
     {
     }
