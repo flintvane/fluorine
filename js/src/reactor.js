@@ -112,6 +112,28 @@ export class Reactor {
   }
 
   /**
+   * Waits until `func` returns true, then runs `action` once and discards the waiting reaction.
+   * The first check is queued on this reactor's scheduler, like {@link Reactor#add}, and never runs inline.
+   * While `func` returns false, the registers it read stay dependencies, so a later change checks again.
+   * Once `func` is true, the waiting reaction is disposed before `action` runs, so later changes do not
+   * run `func` or `action` again. `action` runs with recording paused, so its reads do not subscribe.
+   * A null or undefined `action` runs nothing. On a disposed reactor, or once the scheduler is shutting
+   * down, nothing is created. The waiting reaction belongs to this reactor: `dispose` or `clear` on the
+   * reactor cancels a wait that has not fired yet.
+   * @param {() => unknown} func The condition. A truthy result fires the action.
+   * @param {(() => void) | null | undefined} action The code to run once, when the condition holds.
+   */
+  when(func, action) {
+    /** @type {Reaction | null} */
+    let r = null;
+    r = this.add(() => {
+      if (!func()) return;
+      r?.dispose();
+      if (action != null) Reaction.pause(action);
+    });
+  }
+
+  /**
    * Disposes every reaction. The reactor stays usable.
    */
   clear() {

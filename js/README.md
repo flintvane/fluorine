@@ -154,6 +154,24 @@ const ball = new Ball(10, 20);
 ball.x += ball.vx;
 ```
 
+## Waiting for a condition
+
+`reactor.when(func, action)` waits until `func` returns true, then runs `action` once and discards the waiting reaction. The first check is queued on the reactor's scheduler, like `add`, so it never runs inline. While `func` is false, the registers it read stay dependencies, and a later change checks again. Once it is true, the waiting reaction is disposed before `action` runs, so later changes do not run `func` or `action` again. `action` runs with recording paused.
+
+```js
+const loaded = new Register(false);
+const items = new Register(0);
+
+reactor.when(() => loaded.value && items.value > 0, () => {
+  console.log("ready");
+});
+
+loaded.value = true;   // still waiting
+items.value = 3;       // "ready" is logged once, on the next turn
+```
+
+The waiting reaction belongs to the reactor. `reactor.dispose()` or `reactor.clear()` cancels a wait that has not fired yet. An exception from `func` or `action` is reported like any reaction exception; after a failing `func` the wait continues, after a failing `action` it is already discarded.
+
 ## Errors
 
 An exception from a reaction or from a queued action is reported and the scheduler continues.
@@ -203,7 +221,7 @@ clock.advance(1000); // the delayed run
 | Export | Role |
 | --- | --- |
 | `Scheduler` | One queue. `current`, `default` / `Default`, `now()`, `setClock`, `queue`, `run`, `execute`, `shutdown`, `finished` |
-| `Reactor` | Owns reactions for one scheduler. `add`, `queue`, `computed`, `clear`, `dispose` |
+| `Reactor` | Owns reactions for one scheduler. `add`, `queue`, `computed`, `when`, `clear`, `dispose` |
 | `Reaction` | `current`, `isRecording`, `pause`, `runAfter`, `runNotBefore`, `trigger`, `suspend`, `execute`, `dispose` |
 | `Register` | A value. `value`, `setValue`, `exchange`, `recordRead`, `triggerReactions`. Equality is `Object.is` or a custom `equals` |
 | `ReactiveList` | A variable-length sequence. `value` is a `ListVersion`. `count`, `get` / `at`, `set`, `contains`, `indexOf`, `add`, `insert`, `remove`, `removeAt`, `clear` |
