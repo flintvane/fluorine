@@ -26,8 +26,12 @@ let defaultScheduler = null;
  * Runs reactions and queued actions one at a time on the JavaScript event loop.
  *
  * Work that is already due is posted with `queueMicrotask`, so the current turn
- * finishes first. The next due item is posted with `setTimeout(0)`, so a reaction
- * that retriggers itself cannot starve timers or other macrotasks. A delayed item
+ * finishes first. A turn then drains further due items in a batch, until the
+ * queue has nothing due, the turn has run `maxBatchItems` items (64 by default),
+ * or `maxBatchMs` milliseconds have passed (8 by default). Whatever is still due
+ * after that is posted with `setTimeout(0)`, so a reaction that retriggers itself
+ * cannot starve timers or other macrotasks. The item cap matters on a clock that
+ * does not move during synchronous code, such as `FakeClock`. A delayed item
  * waits with `setTimeout` until its due time.
  *
  * Items are ordered by due time, then by the order they were queued. There is no
@@ -90,16 +94,31 @@ export class Scheduler {
   }
 
   /**
-   * @param {string | { name?: string, clock?: import("./clock.js").realClock | import("./clock.js").FakeClock }} [options]
+   * @param {string | { name?: string, clock?: import("./clock.js").realClock | import("./clock.js").FakeClock, maxBatchMs?: number, maxBatchItems?: number }} [options]
+   * `maxBatchMs` (default 8) and `maxBatchItems` (default 64) bound how much due work one turn runs before yielding.
    */
   constructor(options) {
     let name;
     let clock;
+    let maxBatchMs = 8;
+    let maxBatchItems = 64;
     if (typeof options === "string") {
       name = options;
     } else if (options != null) {
       name = options.name;
       clock = options.clock;
+      if (options.maxBatchMs != null) {
+        if (typeof options.maxBatchMs !== "number" || !Number.isFinite(options.maxBatchMs) || options.maxBatchMs < 0) {
+          throw new ReactiveException("maxBatchMs must be a non-negative finite number");
+        }
+        maxBatchMs = options.maxBatchMs;
+      }
+      if (options.maxBatchItems != null) {
+        if (!Number.isInteger(options.maxBatchItems) || options.maxBatchItems < 1) {
+          throw new ReactiveException("maxBatchItems must be a positive integer");
+        }
+        maxBatchItems = options.maxBatchItems;
+      }
     }
     if (name != null && (typeof name !== "string" || name.trim() === "")) {
       throw new ReactiveException("name cannot be empty");
@@ -107,6 +126,8 @@ export class Scheduler {
     /** @type {string | undefined} */
     this.name = name;
     this._clock = clock ?? Scheduler.clock ?? realClock;
+    this._maxBatchMs = maxBatchMs;
+    this._maxBatchItems = maxBatchItems;
     this._finishing = false;
     this._finished = false;
     this._completed = false;
@@ -380,17 +401,20 @@ export class Scheduler {
       this._finishShutdown();
       return;
     }
-    const item = this._dequeue(this.now());
-    if (item == null) {
-      if (this._finishing) this._finishShutdown();
-      else this._ensurePump(false);
-      return;
-    }
+    const started = this.now();
+    let ran = 0;
     this._running = true;
     const previous = ambient.current;
     ambient.current = this;
     try {
-      this._runObject(item);
+      while (!this._finishing) {
+        if (ran >= this._maxBatchItems) break;
+        if (ran > 0 && this.now() - started >= this._maxBatchMs) break;
+        const item = this._dequeue(this.now());
+        if (item == null) break;
+        this._runObject(item);
+        ran++;
+      }
     } finally {
       ambient.current = previous;
       this._running = false;
@@ -398,7 +422,9 @@ export class Scheduler {
         this._finishShutdown();
         return;
       }
-      this._ensurePump(true);
+      // Due work left by the item or time budget is posted with setTimeout(0).
+      // A future item waits for its delay. An empty queue posts nothing.
+      this._ensurePump(ran > 0);
     }
   }
 

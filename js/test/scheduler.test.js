@@ -95,7 +95,7 @@ describe("scheduler selection", () => {
 });
 
 describe("ordering and shutdown", () => {
-  it("runs the first queued reaction as a microtask and the next one on a later turn", () => {
+  it("runs due reactions queued before the turn together on the first microtask", () => {
     const box = harness();
     try {
       const reactor = box.reactor();
@@ -105,8 +105,6 @@ describe("ordering and shutdown", () => {
       reactor.add(() => order.push("b"));
       assert.deepEqual(order, []);
       box.clock.flush();
-      assert.deepEqual(order, ["a"]);
-      box.drain();
       assert.deepEqual(order, ["a", "b"]);
     } finally {
       box.close();
@@ -273,5 +271,146 @@ describe("FakeClock", () => {
     assert.equal(fired, 1);
     assert.equal(clock.time, 15);
     assert.throws(() => clock.advance(-1), Error);
+  });
+});
+
+describe("batching", () => {
+  /** @param {import("../src/clock.js").FakeClock} clock */
+  function countTimers(clock) {
+    const counter = { timers: 0, zero: 0 };
+    const original = clock.setTimeout.bind(clock);
+    clock.setTimeout = (fn, ms) => {
+      counter.timers++;
+      if (ms === 0) counter.zero++;
+      return original(fn, ms);
+    };
+    return counter;
+  }
+
+  it("drains twenty due actions in one scheduled turn", () => {
+    const box = harness();
+    try {
+      const scheduler = box.scheduler();
+      const counter = countTimers(box.clock);
+      let ran = 0;
+      for (let i = 0; i < 20; i++) {
+        scheduler.queue(() => {
+          ran++;
+        });
+      }
+      box.clock.flush();
+      assert.equal(ran, 20);
+      assert.equal(counter.zero, 0);
+      assert.equal(counter.timers, 0);
+    } finally {
+      box.close();
+    }
+  });
+
+  it("yields with setTimeout(0) when the item budget is used up, then resumes", () => {
+    const box = harness();
+    let scheduler;
+    try {
+      scheduler = new Scheduler({ name: "items", clock: box.clock, maxBatchItems: 8 });
+      const counter = countTimers(box.clock);
+      let ran = 0;
+      for (let i = 0; i < 20; i++) {
+        scheduler.queue(() => {
+          ran++;
+        });
+      }
+      box.clock.flush();
+      assert.equal(ran, 8);
+      assert.equal(counter.zero, 1);
+      box.drain();
+      assert.equal(ran, 20);
+      assert.equal(counter.zero, 2);
+    } finally {
+      if (scheduler) scheduler.shutdown();
+      box.close();
+    }
+  });
+
+  it("yields when the time budget is used up, then resumes", () => {
+    const box = harness();
+    let scheduler;
+    try {
+      scheduler = new Scheduler({ name: "time", clock: box.clock, maxBatchMs: 8, maxBatchItems: 1000 });
+      const counter = countTimers(box.clock);
+      let ran = 0;
+      for (let i = 0; i < 5; i++) {
+        scheduler.queue(() => {
+          ran++;
+          box.clock._time += 5;
+        });
+      }
+      box.clock.flush();
+      // Each item costs 5 ms, so the 8 ms budget lets two items run before the turn yields.
+      assert.equal(ran, 2);
+      assert.equal(counter.zero, 1);
+      // drain() only fires timers due when it was called, and these items move the clock,
+      // so the next zero-delay turn is picked up by the following drain.
+      box.drain();
+      assert.equal(ran, 4);
+      assert.equal(counter.zero, 2);
+      box.drain();
+      assert.equal(ran, 5);
+    } finally {
+      if (scheduler) scheduler.shutdown();
+      box.close();
+    }
+  });
+
+  it("stops the batch when shutdown is called inside an item", () => {
+    const box = harness();
+    try {
+      const scheduler = box.scheduler();
+      /** @type {number[]} */
+      const ran = [];
+      scheduler.queue(() => {
+        ran.push(1);
+        scheduler.shutdown();
+      });
+      scheduler.queue(() => ran.push(2));
+      scheduler.queue(() => ran.push(3));
+      box.drain();
+      assert.deepEqual(ran, [1]);
+      assert.equal(scheduler.isFinished, true);
+    } finally {
+      box.close();
+    }
+  });
+
+  it("lets a reaction that retriggers itself yield, so shutdown can finish", () => {
+    const box = harness();
+    try {
+      const scheduler = new Scheduler({ name: "loop", clock: box.clock, maxBatchItems: 16 });
+      const reactor = new Reactor(scheduler);
+      const reg = new Register(0);
+      let runs = 0;
+      reactor.add(() => {
+        runs++;
+        reg.value;
+        reg.value = reg.value + 1;
+      });
+      box.clock.flush();
+      assert.equal(runs, 16);
+      scheduler.shutdown();
+      box.drain();
+      assert.equal(runs, 16);
+      assert.equal(scheduler.isFinished, true);
+    } finally {
+      box.close();
+    }
+  });
+
+  it("rejects a negative batch budget", () => {
+    const box = harness();
+    try {
+      assert.throws(() => new Scheduler({ name: "bad", clock: box.clock, maxBatchMs: -1 }), ReactiveException);
+      assert.throws(() => new Scheduler({ name: "bad", clock: box.clock, maxBatchItems: 0 }), ReactiveException);
+    } finally {
+      box.close();
+    }
   });
 });

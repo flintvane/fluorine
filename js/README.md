@@ -2,7 +2,7 @@
 
 A zero-dependency port of the [Fluorine](../README.md) reactive library. State lives in registers. A reaction does not declare what it reads: every register it touches while it runs becomes a dependency, and a later change queues the reaction again. The dependencies are recorded again on every run.
 
-Reactions run on a scheduler, after the current turn, one at a time. This build is single-threaded. It uses `queueMicrotask` for work that is already due and `setTimeout` for delays. There are no packages to install and no build step.
+Reactions run on a scheduler, after the current turn, one at a time. This build is single-threaded. It uses `queueMicrotask` for work that is already due and `setTimeout` for delays. One turn drains due items in a batch, up to 64 items or about 8 ms, and only then yields with `setTimeout(0)`. There are no packages to install and no build step.
 
 ## Install
 
@@ -177,7 +177,7 @@ Queued work runs earliest due time first. Items with the same due time run in th
 
 - One thread. Schedulers share the event loop and never run a turn inside another turn. `Scheduler.current` is set only while a turn or `execute` is running. It is not installed for the life of the page. Cross-thread glitches from the spec do not arise unless your own code reenters the clock.
 - `scheduler.run` from inside another scheduler's turn throws. The thread cannot block and wait.
-- The first due item after your code is posted with `queueMicrotask`. The item after that is posted with `setTimeout(0)`, so a reaction that keeps retriggering itself yields to timers and other tasks.
+- Due work after your code is posted with `queueMicrotask`. One turn then runs due items in a batch, until nothing is due, 64 items have run, or about 8 ms have passed (`maxBatchItems` and `maxBatchMs` on the constructor). Work still due after that is posted with `setTimeout(0)`, so a reaction that keeps retriggering itself yields to timers and other tasks.
 - Equality defaults to `Object.is`. `NaN` equals `NaN`, and `-0` does not equal `0`. Pass `equals` for value objects. There is no `object.Equals`.
 - Delays are milliseconds, not `TimeSpan`.
 - `Reactive.shutdown()` returns a promise. It does not wait for the scheduler whose turn is running.
