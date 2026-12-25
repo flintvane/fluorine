@@ -172,13 +172,13 @@ public sealed class DispatcherScheduler : Scheduler
         queueRunQueued = true;
         _dispatcher.BeginInvoke(DispatcherPriority.Normal, PostedRun, this);
     }
-    
+
     private void QueueRun()
     {
         object exe;
         _timer.Stop();
         long stop = Scheduler.Now + SliceMs;
-        bool willContinueAfterwards=true;
+        bool willContinueAfterwards = true;
         while (willContinueAfterwards)
         {
             lock (this)
@@ -189,6 +189,7 @@ public sealed class DispatcherScheduler : Scheduler
                     queueRunQueued = false;
                     return;
                 }
+
                 var now = Now;
                 exe = Dequeue(now, out var nextDue);
                 if (exe == null)
@@ -198,10 +199,11 @@ public sealed class DispatcherScheduler : Scheduler
                     if (!QueueEmpty) WakeUpIn(wait);
                     return;
                 }
-                willContinueAfterwards = Scheduler.Now < stop;
-                if (!willContinueAfterwards)
-                    queueRunQueued = false;
+
+                willContinueAfterwards = now < stop;
+                queueRunQueued = willContinueAfterwards;
             }
+
             RunObject(exe);
         }
 
