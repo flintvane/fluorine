@@ -90,7 +90,22 @@ reactor.computed(empty, () => count.value === 0);
 
 Readers of `empty` run when the result changes, not on every change of `count`.
 
-## Reactive lists
+## Reactive collections
+
+All ten reactive collections from the C# library are included:
+
+- **`ReactiveList`** (picture: `ListVersion`) — variable-length sequence with per-index and per-element presence subscriptions.
+- **`ReactiveArray`** (picture: `ArrayVersion`) — fixed-length sequence with per-index and per-element presence subscriptions.
+- **`ReactiveQueue`** — reactive FIFO queue / deque (`enqueue`, `dequeue`, `peek`, `pushFront`, `popBack`, `count`, `clear`).
+- **`ReactiveSet`** (picture: `SetVersion`) — insertion-ordered (or optionally `compare`-sorted) set with per-element `contains` subscriptions, `set`, `apply`, and `diff`.
+- **`ReactiveSortedSet`** (picture: `SortedSetVersion`) — always-sorted set backed by a persistent B+ tree (`compare` order, structural sharing, O(changed) `diff`).
+- **`ReactiveHashedSet`** (picture: `HashedSetVersion`) — hashed set backed by a persistent 32-way hash trie (`equals`/`hash`, structural sharing, O(changed) `diff`).
+- **`ReactiveDictionary`** (picture: `DictionaryVersion`) — key-value map with per-key presence (`containsKey`) and value (`tryGetValue`/`get`) subscriptions, `set`/`setValue`/`exchange`/`add`/`remove`/`apply`, and `diff`.
+- **`ReactiveSortedDictionary`** (picture: `SortedDictionaryVersion`) — always-sorted dictionary backed by a persistent B+ tree.
+- **`ReactiveHashedDictionary`** (picture: `HashedDictionaryVersion`) — hashed dictionary backed by a persistent 32-way hash trie.
+- **`ReactiveMultiDictionary`** (picture: `MultiDictVersion`) — key-to-multiple-values map with per-key and per-pair subscriptions.
+
+### Reactive lists
 
 `ReactiveList` is a variable-length sequence and a register for the whole list. `value` is a frozen `ListVersion`, a picture of the element references at that moment. Reading `value`, `count`, `indexOf`, or walking the list with `for...of` subscribes to every change of that picture. `get(index)` and `at(index)` subscribe to that position only. The watch follows the index: an insert or a removal notifies a watched index at or after the edit only when the value there now differs. `contains(item)` subscribes to whether that value occurs. It runs again when the number of matches goes from zero to one or from one to zero, including when `clear` removes the last one.
 
@@ -193,6 +208,15 @@ clock.advance(1000); // the delayed run
 | `Register` | A value. `value`, `setValue`, `exchange`, `recordRead`, `triggerReactions`. Equality is `Object.is` or a custom `equals` |
 | `ReactiveList` | A variable-length sequence. `value` is a `ListVersion`. `count`, `get` / `at`, `set`, `contains`, `indexOf`, `add`, `insert`, `remove`, `removeAt`, `clear` |
 | `ListVersion` | Immutable picture. `count`, `at` / `get`, `contains`, `indexOf`, iteration, `diff`. Reads record nothing |
+| `ReactiveArray`, `ArrayVersion` | Fixed-length reactive array and its immutable picture |
+| `ReactiveQueue` | Reactive FIFO queue / deque |
+| `ReactiveSet`, `SetVersion` | Reactive set (insertion-ordered or `compare`-sorted) and its immutable picture |
+| `ReactiveSortedSet`, `SortedSetVersion` | Persistent B+ tree sorted reactive set and its immutable picture |
+| `ReactiveHashedSet`, `HashedSetVersion` | Persistent 32-way hash trie reactive set and its immutable picture |
+| `ReactiveDictionary`, `DictionaryVersion` | Reactive dictionary with per-key presence and value subscriptions, and its picture |
+| `ReactiveSortedDictionary`, `SortedDictionaryVersion` | Persistent B+ tree sorted reactive dictionary and its picture |
+| `ReactiveHashedDictionary`, `HashedDictionaryVersion` | Persistent 32-way hash trie reactive dictionary and its picture |
+| `ReactiveMultiDictionary`, `MultiDictVersion` | Reactive multi-valued dictionary and its immutable picture |
 | `ChangeKind` | `added`, `removed`, and `updated`, the `kind` of a picture diff |
 | `unwrap` | A proxy of an object. Plain `Register` properties read and write as their value. Collections are not unwrapped |
 | `ReactiveObject` | Base class whose constructor returns `unwrap(this)`, so subclass register fields need no `.value` |
@@ -216,4 +240,4 @@ Queued work runs earliest due time first. Items with the same due time run in th
 - A pause scope belongs to the run that created it. Disposing it after that run has ended does not affect a later reaction.
 - `computed(..., true)` calls `dispose()` on a replaced value when that value has one.
 - A promise returned by a lambda is not part of the run. A rejection is reported. Reads after an `await` are not recorded.
-- Reactive lists are in this port. Sets, dictionaries, queues, and fixed arrays are not. No weak listeners, source generator, or UI bindings. A list picture is a frozen snapshot of element references, not a tree of shared blocks.
+- All reactive collections (list, array, queue, set, sorted set, hashed set, dictionary, sorted dictionary, hashed dictionary, multi-dictionary) are in this port; sorted and hashed collections use persistent B+ trees and 32-way hash tries with structural sharing. No weak listeners, source generator, or UI bindings.
