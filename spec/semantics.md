@@ -121,7 +121,7 @@ Example: a label on screen shows a person's full name. `first` and `last` are re
 9.1 Every platform provides a way to run code in which reads do not subscribe (called pausing the reaction/recording). It exists in whichever shapes suit the language: a scoped block, a function wrapper, or a function returning a value. It is needed, for example, when raising UI events from inside a reaction triggers layout that reads many registers and would subscribe the reaction to all of them.
 9.2 Pause scopes are reentrant.
 9.2a A paused read does not subscribe and does not keep an existing subscription alive (7.3a).
-9.3 The pause counter belongs to the running reaction. If a reaction finishes with an unbalanced pause counter, the counter ends with it, so that a reaction never ends up recording nothing any more.
+9.3 Pause state belongs to the running reaction. If a reaction finishes while still paused, the pause ends with it, so that a reaction never ends up recording nothing any more.
 
 ## 10. Execution model and async
 
@@ -223,9 +223,8 @@ Example: a label on screen shows a person's full name. `first` and `last` are re
 ## 15. Logging and monitoring
 
 15.1 All unhandled exceptions from reactions must be logged. An exception that reaches the event loop is logged as a programming error. Where the log goes is left to the platform.
-15.2 Errors in how the library is used are programming errors that are thrown to the caller as ordinary exceptions and are not logged: creating a reactor without a scheduler (11.4), starting a reaction while another one is running (10.4), inline execution off the logical thread or while a reaction is recording (10.6, 10.7), and ending a pause more often than it was started (15.4). Logging is for exceptions from user code that has no caller to receive them (15.1).
+15.2 Errors in how the library is used are programming errors that are thrown to the caller as ordinary exceptions and are not logged: creating a reactor without a scheduler (11.4), starting a reaction while another one is running (10.4), and inline execution off the logical thread or while a reaction is recording (10.6, 10.7). Logging is for exceptions from user code that has no caller to receive them (15.1).
 15.3 Reactions and registers may be named, for logs and debugging. Names are always kept.
-15.4 Ending a pause more often than it was started is a programming error, and an exception is thrown to the caller (9.3, 15.2).
 
 ## 16. Timed runs
 
