@@ -1,0 +1,148 @@
+@page "/"
+@implements IDisposable
+@inject Scheduler Scheduler
+@inject IJSRuntime JS
+
+<PageTitle>Fluorine balls on WebAssembly</PageTitle>
+<h1>Fluorine balls on WebAssembly</h1>
+
+<p>
+    <button id="add" @onclick="AddBall">Add ball</button>
+    <button id="animate" @onclick="ToggleAnimation">@(_animating.Value ? "Stop" : "Animate")</button>
+    <span id="status"></span>
+</p>
+
+<canvas @ref="_canvas" id="balls" width="@Width" height="@Height"
+        style="border: 1px solid #888; touch-action: none; cursor: grab;"
+        @onpointerdown="PointerDown" @onpointermove="PointerMove"
+        @onpointerup="PointerUp" @onpointercancel="PointerUp"></canvas>
+
+<p>Drag a ball to move it. Every move writes <code>ball.X</code> and <code>ball.Y</code>; the drawing reaction repaints the canvas.</p>
+
+@code {
+    const int Width = 700;
+    const int Height = 420;
+    static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(16);   // about 60 frames per second
+    static readonly string[] Palette = ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7"];
+
+    // The balls, in drawing order. Reading Value inside a reaction connects that reaction to additions.
+    readonly ReactiveList<Ball> _balls = new(
+    [
+        new Ball(110, 110, 32, "#4e79a7", "1", 2.1, 1.3),
+        new Ball(290, 90, 26, "#f28e2b", "2", -1.7, 2.0),
+        new Ball(500, 130, 36, "#e15759", "3", 1.4, -1.9),
+        new Ball(170, 300, 28, "#76b7b2", "4", -2.3, -1.2),
+        new Ball(370, 280, 34, "#59a14f", "5", 1.9, 1.6),
+        new Ball(580, 310, 24, "#b07aa1", "6", -1.5, -2.2),
+    ]);
+
+    // True while the animation reaction keeps moving the balls.
+    readonly Register<bool> _animating = new(false);
+
+    ElementReference _canvas;
+    Reactor _reactor;
+    int _draws;              // how often the drawing reaction has run
+    int _added;              // how many balls "Add ball" has added
+    Ball _dragged;           // the ball being dragged, or null
+    double _grabX, _grabY;   // where on the dragged ball the pointer went down, relative to its centre
+
+    // The canvas exists only after the first render, so the reactions start here.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        // Component code runs outside the scheduler's items, so Scheduler.Current is null here.
+        _reactor = new Reactor(Scheduler, false);
+
+        // Draws the canvas whenever the list of balls, or any drawn property of any ball, changes.
+        _reactor.Add("draw", () =>
+        {
+            var snapshot = new List<BallView>();
+            foreach (var ball in _balls.Value)
+                snapshot.Add(ball.Snapshot());
+            _draws++;
+            ((IJSInProcessRuntime)JS).InvokeVoid("ballsCanvas.draw", _canvas, snapshot, _draws);
+        });
+
+        // Moves the balls every 16 ms while _animating is true. Turning it off or on triggers this reaction,
+        // because it reads _animating; while it is off, nothing queues the next step.
+        _reactor.Add("animate", () =>
+        {
+            if (!_animating.Value)
+                return;
+            // Paused: moving reads each ball's X, Y and Radius and writes X and Y. If those reads were recorded,
+            // every move would trigger this reaction again and it would run flat out instead of every 16 ms.
+            Reaction.Pause(() =>
+            {
+                foreach (var ball in _balls.Value)
+                    Move(ball);
+            });
+            Reaction.RunAfter(Frame);
+        });
+    }
+
+    // One animation step: move the ball, and bounce it off the edges of the canvas.
+    void Move(Ball ball)
+    {
+        if (ball == _dragged)
+            return;   // the pointer moves a ball while it is dragged
+
+        var r = ball.Radius.Value;
+        var x = ball.X.Value + ball.Vx;
+        var y = ball.Y.Value + ball.Vy;
+        if (x < r) { x = r; ball.Vx = -ball.Vx; }
+        else if (x > Width - r) { x = Width - r; ball.Vx = -ball.Vx; }
+        if (y < r) { y = r; ball.Vy = -ball.Vy; }
+        else if (y > Height - r) { y = Height - r; ball.Vy = -ball.Vy; }
+        ball.X.Value = x;
+        ball.Y.Value = y;
+    }
+
+    void AddBall()
+    {
+        _added++;
+        var n = _balls.Count + 1;
+        var x = 60 + (_added * 97) % (Width - 120);
+        var y = 60 + (_added * 61) % (Height - 120);
+        var color = Palette[(_added - 1) % Palette.Length];
+        var vx = (_added % 2 == 0 ? 1 : -1) * (1.2 + (_added % 3) * 0.5);
+        var vy = (_added % 3 == 0 ? 1 : -1) * (1.1 + (_added % 2) * 0.7);
+        _balls.Add(new Ball(x, y, 28, color, n.ToString(), vx, vy));
+    }
+
+    void ToggleAnimation() => _animating.Value = !_animating.Value;
+
+    void PointerDown(PointerEventArgs e)
+    {
+        // The topmost ball is the last one drawn that contains the pointer.
+        var balls = _balls.Value;
+        for (var i = balls.Count - 1; i >= 0; i--)
+        {
+            var ball = balls[i];
+            var dx = e.OffsetX - ball.X.Value;
+            var dy = e.OffsetY - ball.Y.Value;
+            var r = ball.Radius.Value;
+            if (dx * dx + dy * dy <= r * r)
+            {
+                _dragged = ball;
+                _grabX = dx;
+                _grabY = dy;
+                ((IJSInProcessRuntime)JS).InvokeVoid("ballsCanvas.capture", _canvas, e.PointerId);
+                return;
+            }
+        }
+    }
+
+    void PointerMove(PointerEventArgs e)
+    {
+        if (_dragged == null)
+            return;
+        _dragged.X.Value = e.OffsetX - _grabX;
+        _dragged.Y.Value = e.OffsetY - _grabY;
+    }
+
+    void PointerUp(PointerEventArgs e) => _dragged = null;
+
+    public void Dispose() => _reactor?.Dispose();   // stops the drawing and animation reactions
+}
