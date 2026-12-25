@@ -64,8 +64,8 @@ const edges = new ReactiveList();
 const startBalls = initialBalls();
 const startEdges = initialEdges(startBalls);
 const startPlaces = startBalls.map((ball) => ({
-  x: ball.x.value,
-  y: ball.y.value,
+  x: ball.x,
+  y: ball.y,
   vx: ball.vx,
   vy: ball.vy,
 }));
@@ -178,15 +178,15 @@ app.add("hud", () => {
   Reaction.pause(() => {
     for (const [ball, view] of ballViews) {
       ballRows.push({
-        label: ball.label.value,
+        label: ball.label,
         updates: view.updates,
-        x: ball.x.value,
-        y: ball.y.value,
+        x: ball.x,
+        y: ball.y,
       });
     }
     for (const [edge, view] of edgeViews) {
       arrowRows.push({
-        label: `${edge.from.label.value}→${edge.to.label.value}`,
+        label: `${edge.from.label}→${edge.to.label}`,
         updates: view.updates,
       });
     }
@@ -231,8 +231,8 @@ function reset() {
     const place = startPlaces[index];
     ball.vx = place.vx;
     ball.vy = place.vy;
-    ball.x.value = place.x;
-    ball.y.value = place.y;
+    ball.x = place.x;
+    ball.y = place.y;
   }
 }
 
@@ -270,9 +270,9 @@ function removeBall() {
  */
 function stepBall(ball) {
   if (ball === dragged) return;
-  const radius = ball.radius.value;
-  let x = ball.x.value + ball.vx;
-  let y = ball.y.value + ball.vy;
+  const radius = ball.radius;
+  let x = ball.x + ball.vx;
+  let y = ball.y + ball.vy;
   if (x < radius) {
     x = radius;
     ball.vx = -ball.vx;
@@ -300,8 +300,8 @@ function onPointerDown(event) {
   dragged = ball;
   drag = {
     ball,
-    startX: ball.x.value,
-    startY: ball.y.value,
+    startX: ball.x,
+    startY: ball.y,
     originX: point.x,
     originY: point.y,
   };
@@ -321,8 +321,8 @@ function onPointerMove(event) {
     return;
   }
   const point = world.clientToSvg(event);
-  drag.ball.x.value = drag.startX + (point.x - drag.originX);
-  drag.ball.y.value = drag.startY + (point.y - drag.originY);
+  drag.ball.x = drag.startX + (point.x - drag.originX);
+  drag.ball.y = drag.startY + (point.y - drag.originY);
 }
 
 function onPointerUp() {

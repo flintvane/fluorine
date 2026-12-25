@@ -228,11 +228,11 @@ export function createBallView(ball, api) {
   let paintedColor = "";
 
   function apply() {
-    const x = ball.x.value;
-    const y = ball.y.value;
-    const radius = ball.radius.value;
-    const color = ball.color.value;
-    const label = ball.label.value;
+    const x = ball.x;
+    const y = ball.y;
+    const radius = ball.radius;
+    const color = ball.color;
+    const label = ball.label;
 
     group.position.set(x, -y, 0);
     mesh.scale.setScalar(Math.max(radius, 0.001));
@@ -327,12 +327,12 @@ export function createArrowView(edge, api) {
   };
 
   function apply() {
-    const x1 = edge.from.x.value;
-    const y1 = edge.from.y.value;
-    const r1 = edge.from.radius.value;
-    const x2 = edge.to.x.value;
-    const y2 = edge.to.y.value;
-    const r2 = edge.to.radius.value;
+    const x1 = edge.from.x;
+    const y1 = edge.from.y;
+    const r1 = edge.from.radius;
+    const x2 = edge.to.x;
+    const y2 = edge.to.y;
+    const r2 = edge.to.radius;
     const dx = x2 - x1;
     const dy = y2 - y1;
     const distance = Math.hypot(dx, dy);
