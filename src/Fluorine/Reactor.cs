@@ -107,10 +107,10 @@ public class Reactor : IDisposable
     /// <exception cref="ReactiveException"><paramref name="scheduler"/> is null.</exception>
     public Reactor(Scheduler scheduler, bool keepAlive)
     {
-        _scheduler = scheduler ?? throw new ReactiveException("A reactor requires a scheduler.");
+        _scheduler = scheduler ?? Scheduler.Default ?? throw new ReactiveException("A reactor requires a scheduler.");
         if (!keepAlive)
             _weakHandle = new WeakReference<Reactor>(this);
-        if (!scheduler.TryAddReactor(this))
+        if (!_scheduler.TryAddReactor(this))
             _disposed = 1;
     }
 

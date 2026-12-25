@@ -423,6 +423,12 @@ public abstract class Scheduler
     public static Scheduler Current => _tCurrent;
     
     /// <summary>
+    /// If there is no scheduler and a reactor is created, then the default scheduler will be
+    /// used
+    /// </summary>
+    public static Scheduler Default; 
+    
+    /// <summary>
     /// True when the calling thread is running this scheduler's work, that is, when <see cref="Current"/> is
     /// this scheduler. Derived schedulers use it to decide between running work directly during shutdown and
     /// posting it to the loop.
