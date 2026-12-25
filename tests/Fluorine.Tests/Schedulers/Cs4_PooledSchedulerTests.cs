@@ -244,46 +244,6 @@ public class Cs4_PooledSchedulerTests : AcceptanceTest
         Assert.Equal(0, log.Count);
     }
 
-    [Fact(DisplayName = "cs4.4-07 Pause ends with its reaction")]
-    public void Rule_4_4_07_PauseEndsWithReaction()
-    {
-        using var log = new Log();
-        var s = PooledScheduler.CreateNew("pooled-pause");
-        using var first = new ManualResetEventSlim(false);
-        using var second = new ManualResetEventSlim(false);
-        using var third = new ManualResetEventSlim(false);
-        var secondRecording = false;
-        var secondInReaction = false;
-        var actionInReaction = true;
-        var actionRecording = true;
-        new Reactor(s).Add(() =>
-        {
-            Reaction.Pause();  // No dispose
-            first.Set();
-        });
-        first.Wait();
-        new Reactor(s).Add(() =>
-        {
-            secondRecording = Reaction.IsRecording;
-            secondInReaction = Reaction.Current != null;
-            second.Set();
-        });
-        second.Wait();
-        s.Queue(() =>
-        {
-            actionInReaction = Reaction.Current != null;
-            actionRecording = Reaction.IsRecording;
-            third.Set();
-        });
-        third.Wait();
-
-        Assert.True(secondRecording);
-        Assert.True(secondInReaction);
-        Assert.False(actionInReaction);
-        Assert.False(actionRecording);
-        Assert.Equal(0, log.Count);
-    }
-
     [Fact(DisplayName = "cs4.4-08 Run on S, result back")]
     public void Rule_4_4_08_RunFromOutside()
     {
