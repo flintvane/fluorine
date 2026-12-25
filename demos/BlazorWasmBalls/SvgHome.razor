@@ -11,54 +11,50 @@
 
 <h1>Fluorine balls on WebAssembly (SVG)</h1>
 
-<p>
-    <button id="add" @onclick="AddBall">Add ball</button>
-    <button id="animate" @onclick="ToggleAnimation">@(_animating.Value ? "Stop" : "Animate")</button>
-    <button id="reset" @onclick="Reset">Reset</button>
-    <span id="status">@_balls.Count balls, @_edges.Count arrows</span>
-</p>
+<AutoRender>
+    <p>
+        <button id="add" @onclick="AddBall">Add ball</button>
+        <button id="animate" @onclick="ToggleAnimation">@(Animating ? "Stop" : "Animate")</button>
+        <button id="reset" @onclick="Reset">Reset</button>
+        <span id="status">@_balls.Count balls, @_edges.Count arrows</span>
+    </p>
+</AutoRender>
 
 <AutoRender>
     <svg id="balls" width="@Width" height="@Height" style="border: 1px solid #888; touch-action: none; user-select: none;"
          @onpointermove="PointerMove" @onpointerup="PointerUp" @onpointercancel="PointerUp">
         <defs>
             <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M 0 0 L 10 5 L 0 10 z" fill="#555555" />
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#555555"/>
             </marker>
         </defs>
 
         @* The arrows first, so the balls are drawn on top of them. *@
         @foreach (var edge in _edges.Value)
         {
-            <SvgArrow @key="edge" From="edge.From" To="edge.To" />
+            <SvgArrow @key="edge" From="edge.From" To="edge.To"/>
         }
         @foreach (var ball in _balls.Value)
         {
-            <SvgBall @key="ball" Ball="ball" OnGrab="GrabBall" />
+            <SvgBall @key="ball" Ball="ball" OnGrab="GrabBall"/>
         }
     </svg>
 </AutoRender>
 
-<p>Drag a ball to move it. Every ball and every arrow is SVG inside its own <code>&lt;AutoRender&gt;</code>, with no JavaScript: dragging one ball re-renders only that ball and the arrows connected to it. The small number above each ball is how often that ball has been rendered.</p>
+<p>Drag a ball to move it. Every ball and every arrow is SVG inside its own <code>&lt;AutoRender&gt;</code>, with no JavaScript: dragging one ball re-renders only that ball and the
+    arrows connected to it. The small number above each ball is how often that ball has been rendered.</p>
 
 @code {
     const int Width = 720;
     const int Height = 420;
-    static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(16);   // about 60 frames per second
+    static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(16); // about 60 frames per second
     static readonly string[] Palette = ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7"];
 
-    // The balls and the directed arrows between them: a small reaction/listener graph.
-    readonly ReactiveList<Ball> _balls = new();
-    readonly ReactiveList<Edge> _edges = new();
-
-    // True while the animation reaction keeps moving the balls.
-    readonly Register<bool> _animating = new(false);
-
     Reactor _reactor;
-    int _added;              // how many balls "Add ball" has added
-    Ball _dragged;           // the ball being dragged, or null
-    double _startBallX, _startBallY;       // where the dragged ball was when the pointer went down
-    double _startClientX, _startClientY;   // where the pointer went down, in client coordinates
+    int _added; // how many balls "Add ball" has added
+    Ball _dragged; // the ball being dragged, or null
+    double _startBallX, _startBallY; // where the dragged ball was when the pointer went down
+    double _startClientX, _startClientY; // where the pointer went down, in client coordinates
 
     protected override void OnInitialized() => Reset();
 
@@ -75,7 +71,7 @@
         // because it reads _animating; while it is off, nothing queues the next step.
         _reactor.Add("animate", () =>
         {
-            if (!_animating.Value)
+            if (!Animating)
                 return;
             // Paused: moving reads each ball's X, Y and Radius and writes X and Y. If those reads were recorded,
             // every move would trigger this reaction again and it would run flat out instead of every 16 ms.
@@ -92,15 +88,33 @@
     void Move(Ball ball)
     {
         if (ball == _dragged)
-            return;   // the pointer moves a ball while it is dragged
+            return; // the pointer moves a ball while it is dragged
 
         var r = ball.Radius;
         var x = ball.X + ball.Vx;
         var y = ball.Y + ball.Vy;
-        if (x < r) { x = r; ball.Vx = -ball.Vx; }
-        else if (x > Width - r) { x = Width - r; ball.Vx = -ball.Vx; }
-        if (y < r) { y = r; ball.Vy = -ball.Vy; }
-        else if (y > Height - r) { y = Height - r; ball.Vy = -ball.Vy; }
+        if (x < r)
+        {
+            x = r;
+            ball.Vx = -ball.Vx;
+        }
+        else if (x > Width - r)
+        {
+            x = Width - r;
+            ball.Vx = -ball.Vx;
+        }
+
+        if (y < r)
+        {
+            y = r;
+            ball.Vy = -ball.Vy;
+        }
+        else if (y > Height - r)
+        {
+            y = Height - r;
+            ball.Vy = -ball.Vy;
+        }
+
         ball.X = x;
         ball.Y = y;
     }
@@ -108,7 +122,7 @@
     // The six balls A to F, with the arrows A -> B, A -> C, B -> D, C -> D, D -> E and E -> F.
     void Reset()
     {
-        _animating.Value = false;
+        Animating = false;
         _dragged = null;
         _added = 0;
         _edges.Clear();
@@ -144,7 +158,7 @@
             _edges.Add(new Edge(previous, ball));
     }
 
-    void ToggleAnimation() => _animating.Value = !_animating.Value;
+    void ToggleAnimation() => Animating = !Animating;
 
     void GrabBall((Ball Ball, PointerEventArgs Event) grab)
     {
@@ -167,11 +181,11 @@
 
     void PointerUp(PointerEventArgs e) => _dragged = null;
 
-    public void Dispose() => _reactor?.Dispose();   // stops the animation reaction
+    public void Dispose() => _reactor?.Dispose(); // stops the animation reaction
 
     // A directed arrow from one ball to another.
     public sealed record Edge(Ball From, Ball To);
-    
+
     // This disables autorender after a DOM Event
     // We disable it to show how reactive correctly updates the relevant data
     Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem item, object? arg)
