@@ -33,7 +33,7 @@ public class QueuedItem
     /// <param name="other">The item to compare with. Null comes after this item.</param>
     /// <returns>A negative number when this item comes first, zero when both are the same item, and a positive
     /// number when <paramref name="other"/> comes first.</returns>
-    public int CompareTo(QueuedItem other)
+    internal int CompareTo(QueuedItem other)
     {
         if (ReferenceEquals(this, other)) return 0;
         if (other is null) return 1;

@@ -70,7 +70,11 @@ public abstract class Scheduler
     // The reaction running on this scheduler, and its pause count. Reached through Scheduler.Current.
     internal Reaction CurrentReaction;
     internal Reaction Recording;
-    internal void ContinueRecording() => Recording = CurrentReaction;
+    internal void ContinueRecording()
+    {
+        if (Recording != null) throw new ReactiveException("Cannot continue a reaction on top of an already recording one");
+        Recording = CurrentReaction;
+    }
 
     internal Scheduler PauseRecording()
     {
