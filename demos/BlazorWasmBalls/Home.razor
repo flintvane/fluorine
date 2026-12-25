@@ -107,11 +107,11 @@
     {
         _added++;
         var n = _balls.Count + 1;
-        var x = 60 + (_added * 97) % (Width - 120);
-        var y = 60 + (_added * 61) % (Height - 120);
+        var x = 60 + _added * 97 % (Width - 120);
+        var y = 60 + _added * 61 % (Height - 120);
         var color = Palette[(_added - 1) % Palette.Length];
-        var vx = (_added % 2 == 0 ? 1 : -1) * (1.2 + (_added % 3) * 0.5);
-        var vy = (_added % 3 == 0 ? 1 : -1) * (1.1 + (_added % 2) * 0.7);
+        var vx = (_added % 2 == 0 ? 1 : -1) * (1.2 + _added % 3 * 0.5);
+        var vy = (_added % 3 == 0 ? 1 : -1) * (1.1 + _added % 2 * 0.7);
         _balls.Add(new Ball(x, y, 28, color, n.ToString(), vx, vy));
     }
 

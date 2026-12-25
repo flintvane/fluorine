@@ -36,6 +36,43 @@ public partial class Ball: AutoNotify
     // What the JavaScript drawing helper receives for this ball. Reading the registers here, inside the
     // drawing reaction, makes that reaction depend on them.
     public BallView Snapshot() => new(X, Y, Radius, Color, Label);
+
+    public void Move(double sx, double sy)
+    {
+        var r = Radius;
+        var x = X + Vx;
+        var y = Y + Vy;
+        if (x < r)
+        {
+            x = r;
+            Vx = -Vx;
+        }
+        else if (x > sx - r)
+        {
+            x = sx - r;
+            Vx = -Vx;
+        }
+
+        if (y < r)
+        {
+            y = r;
+            Vy = -Vy;
+        }
+        else if (y > sy - r)
+        {
+            y = sy - r;
+            Vy = -Vy;
+        }
+
+        X = x;
+        Y = y;
+    }
+
+    public void MoveTo(double x, double y)
+    {
+        X = x;
+        Y = y;
+    }
 }
 
 // A plain copy of one ball's drawn properties, passed to JavaScript as { x, y, radius, color, label }.
