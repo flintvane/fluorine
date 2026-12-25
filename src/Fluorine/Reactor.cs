@@ -429,11 +429,10 @@ public class Reactor : IDisposable
     /// <param name="a"></param>
     public void When(Func<bool> func, Action a)
     {
-        Reaction r=null;
-        r = Add(() =>
+        Add(() =>
         {
             if (!func()) return;
-            r.Dispose();
+            Reaction.Current.Dispose();
             Reaction.Pause(a);
         });
     }
