@@ -16,8 +16,7 @@ namespace Fluorine;
 /// <see cref="object.Equals(object, object)"/>: an equal write stores nothing, publishes nothing and triggers
 /// nothing.</para>
 /// <para>Reading and writing can be done from any thread, and creating an array needs no scheduler. A picture
-/// shares unchanged blocks with the picture it was built from and keeps no older picture alive.
-/// See semantics-cs.md 12.28–12.30.</para>
+/// shares unchanged blocks with the picture it was built from and keeps no older picture alive.</para>
 /// </remarks>
 /// <typeparam name="T">The element type.</typeparam>
 /// <example>
@@ -66,14 +65,13 @@ public sealed class ReactiveArray<T> : Register, IEnumerable<T>, IUnregisterMe
     }
 
     /// <summary>The number of slots, fixed at construction. The same number as <see cref="Count"/>.</summary>
-    /// <remarks>Records a read on the whole array. See semantics-cs.md 12.28 and 12.30.</remarks>
+    /// <remarks>Records a read on the whole array.</remarks>
     public int Length => Count;
 
     /// <summary>
     /// The current picture of the array. Read it to enumerate the elements, or keep it to <c>Diff</c> against later.
     /// </summary>
-    /// <remarks>Records a read on the whole array: every write that changes the picture triggers the reaction.
-    /// See semantics-cs.md 12.28 and 12.30.</remarks>
+    /// <remarks>Records a read on the whole array: every write that changes the picture triggers the reaction.</remarks>
     public Version Value
     {
         get
@@ -85,7 +83,7 @@ public sealed class ReactiveArray<T> : Register, IEnumerable<T>, IUnregisterMe
     }
 
     /// <summary>The number of elements.</summary>
-    /// <remarks>Records a read on the whole array. See semantics-cs.md 12.30.</remarks>
+    /// <remarks>Records a read on the whole array.</remarks>
     public int Count
     {
         get
@@ -102,7 +100,7 @@ public sealed class ReactiveArray<T> : Register, IEnumerable<T>, IUnregisterMe
     /// </summary>
     /// <remarks>
     /// The getter records a read on the value at that index; changing that slot triggers the reaction, another
-    /// slot does not. The setter writes like <see cref="SetValue(int, T)"/>. See semantics-cs.md 12.29.
+    /// slot does not. The setter writes like <see cref="SetValue(int, T)"/>.
     /// </remarks>
     /// <param name="index">The slot, from 0 to <see cref="Length"/> - 1.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside the array. Nothing is recorded or written.</exception>
@@ -133,7 +131,7 @@ public sealed class ReactiveArray<T> : Register, IEnumerable<T>, IUnregisterMe
     /// </summary>
     /// <remarks>
     /// An equal value stores nothing, publishes nothing and triggers nothing, and the stored instance stays.
-    /// An out-of-range write throws and publishes nothing. Records no read. See semantics-cs.md 12.29.
+    /// An out-of-range write throws and publishes nothing. Records no read.
     /// </remarks>
     /// <param name="index">The position to write.</param>
     /// <param name="value">The value to store.</param>
@@ -150,7 +148,7 @@ public sealed class ReactiveArray<T> : Register, IEnumerable<T>, IUnregisterMe
     /// <remarks>
     /// <paramref name="oldValue"/> is read without recording: use it to release the old value, not for control flow
     /// in a reaction. When the equality check throws, <paramref name="oldValue"/> is the stored value and nothing is
-    /// stored or triggered. See semantics-cs.md 12.29.
+    /// stored or triggered.
     /// </remarks>
     /// <param name="index">The position to write.</param>
     /// <param name="value">The value to store.</param>
@@ -180,7 +178,7 @@ public sealed class ReactiveArray<T> : Register, IEnumerable<T>, IUnregisterMe
     }
 
     /// <summary>Enumerates the current picture, <see cref="Value"/>, in index order.</summary>
-    /// <remarks>Records a read on the whole array. See semantics-cs.md 12.30.</remarks>
+    /// <remarks>Records a read on the whole array.</remarks>
     /// <returns>An enumerator over the current elements.</returns>
     public IEnumerator<T> GetEnumerator() => Value.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -250,7 +248,7 @@ public sealed class ReactiveArray<T> : Register, IEnumerable<T>, IUnregisterMe
     /// </summary>
     /// <remarks>
     /// A picture never changes, and reads on it record nothing. Enumeration is in index order. A picture keeps no
-    /// older picture alive. See semantics-cs.md 12.30.
+    /// older picture alive.
     /// </remarks>
     public sealed class Version : IEnumerable<T>
     {
@@ -296,7 +294,7 @@ public sealed class ReactiveArray<T> : Register, IEnumerable<T>, IUnregisterMe
         /// <see cref="ChangeKind.Added"/> for an index past the older length, and <see cref="ChangeKind.Removed"/> for an
         /// index past the newer length. Changes come in index order.</para>
         /// <para>Diff changes neither picture and does not mark either as seen. Blocks both pictures still share are
-        /// skipped. See semantics-cs.md 12.30.</para>
+        /// skipped.</para>
         /// </remarks>
         /// <param name="previous">An earlier picture of this array. Null counts as empty.</param>
         /// <returns>The changes, or an empty array when the pictures hold the same values.</returns>
@@ -382,7 +380,6 @@ public sealed class ReactiveArray<T> : Register, IEnumerable<T>, IUnregisterMe
     }
 
     /// <summary>The kind of one entry in the result of <see cref="Version.Diff"/>.</summary>
-    /// <remarks>See semantics-cs.md 12.30.</remarks>
     public enum ChangeKind
     {
         /// <summary>The index is past the older length: a value appeared there.</summary>

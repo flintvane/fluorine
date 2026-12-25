@@ -16,7 +16,7 @@ namespace Fluorine;
 /// same element.</para>
 /// <para>All reading, writing and triggering rules are those of <see cref="ReactiveSet{T}"/>. A picture shares
 /// unchanged structure with the picture it was built from and does not point back at it, so a picture
-/// nobody holds can be collected. See semantics-cs.md 12.1–12.16.</para>
+/// nobody holds can be collected.</para>
 /// </remarks>
 /// <typeparam name="T">The element type.</typeparam>
 public sealed class ReactiveHashedSet<T> : ReactiveSet<T>, IUnregisterMe
@@ -65,7 +65,6 @@ public sealed class ReactiveHashedSet<T> : ReactiveSet<T>, IUnregisterMe
     }
 
     /// <summary>The comparer that matches the elements of this set.</summary>
-    /// <remarks>See semantics-cs.md 12.2.</remarks>
     public IEqualityComparer<T> Comparer => _comparer;
 
     /// <inheritdoc/>
@@ -410,7 +409,6 @@ public sealed class ReactiveHashedSet<T> : ReactiveSet<T>, IUnregisterMe
     /// </summary>
     /// <remarks>
     /// It never changes and reads on it record nothing. Enumeration order is not specified.
-    /// See semantics-cs.md 12.11–12.15.
     /// </remarks>
     internal sealed class Version : SetVersion<T>
     {

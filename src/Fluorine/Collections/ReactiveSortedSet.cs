@@ -17,7 +17,7 @@ namespace Fluorine;
 /// only when the comparer accepts it.</para>
 /// <para>All reading, writing and triggering rules are those of <see cref="ReactiveSet{T}"/>. A picture shares
 /// unchanged blocks with the picture it was built from and does not point back at it, so a picture nobody
-/// holds can be collected. See semantics-cs.md 12.1–12.16 and 12.24–12.27.</para>
+/// holds can be collected.</para>
 /// </remarks>
 /// <typeparam name="T">The element type.</typeparam>
 public sealed class ReactiveSortedSet<T> : ReactiveSet<T>, IUnregisterMe
@@ -66,7 +66,6 @@ public sealed class ReactiveSortedSet<T> : ReactiveSet<T>, IUnregisterMe
     }
 
     /// <summary>The comparer that orders and matches the elements of this set.</summary>
-    /// <remarks>See semantics-cs.md 12.24.</remarks>
     public IComparer<T> Comparer => _comparer;
 
     /// <inheritdoc/>
@@ -427,7 +426,6 @@ public sealed class ReactiveSortedSet<T> : ReactiveSet<T>, IUnregisterMe
     /// </summary>
     /// <remarks>
     /// It never changes and reads on it record nothing. Enumeration and <c>Diff</c> run in comparer order.
-    /// See semantics-cs.md 12.11–12.15 and 12.25.
     /// </remarks>
     internal sealed class Version : SetVersion<T>
     {

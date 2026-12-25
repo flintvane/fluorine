@@ -21,8 +21,7 @@ namespace Fluorine;
 /// the queue, with its delays and suspensions, so every scheduler honours timed runs. Override
 /// <see cref="OnQueueModified"/> to wake your loop, take due items with <see cref="Dequeue"/> and run them with
 /// <see cref="RunObject"/>. Take part in shutdown through <see cref="InitiateShutdown"/>,
-/// <see cref="IsFinishing"/> and <see cref="FinishShutdown"/>. <see cref="ThreadScheduler"/> is a compact example.
-/// See semantics-cs.md 3.1–3.16.</para>
+/// <see cref="IsFinishing"/> and <see cref="FinishShutdown"/>. <see cref="ThreadScheduler"/> is a compact example.</para>
 /// </remarks>
 /// <example>
 /// <code>
@@ -143,7 +142,7 @@ public abstract class Scheduler
     /// <remarks>
     /// It never runs the reaction inline and raises no exception of its own. After the shutdown has begun,
     /// the run is not queued. A merge change (from a trigger or a suspension) is ignored on a reaction that
-    /// is being disposed. See semantics-cs.md 3.2.
+    /// is being disposed.
     /// </remarks>
     /// <param name="reaction">The reaction to run.</param>
     /// <param name="change">Computes the new timing from the current one. Called under the scheduler lock,
@@ -394,7 +393,7 @@ public abstract class Scheduler
     /// </summary>
     /// <remarks>
     /// The scheduler is announced to <see cref="Reactive"/>, so <see cref="Reactive.Shutdown"/> reaches it,
-    /// and <see cref="Current"/> knows it. See semantics-cs.md 3.6, 3.9 and 3.13.
+    /// and <see cref="Current"/> knows it.
     /// </remarks>
     /// <exception cref="ReactiveException">The calling thread already has a scheduler.</exception>
     protected Scheduler()
@@ -419,7 +418,7 @@ public abstract class Scheduler
     /// </summary>
     /// <remarks>
     /// <see cref="Reactor()"/> uses it. It stays set during a shutdown and is null once the shutdown has
-    /// finished. See semantics-cs.md 3.6.
+    /// finished.
     /// </remarks>
     public static Scheduler Current => _tCurrent;
     
@@ -438,7 +437,6 @@ public abstract class Scheduler
     /// <remarks>
     /// Call it on the scheduler's own thread, outside <c>lock (this)</c>. It does nothing for null. An exception
     /// from the reaction or the action is logged.
-    /// See semantics-cs.md 3.4 and 3.5.
     /// </remarks>
     /// <param name="obj">The reaction or action to run.</param>
     /// <exception cref="ReactiveException">Another reaction is running on this thread, which means the
@@ -459,7 +457,7 @@ public abstract class Scheduler
     /// <remarks>
     /// The action is queued at once. An action still waiting for its delay when the shutdown begins does not
     /// run. The base <see cref="Scheduler"/> keeps the queue, so every scheduler, built-in or written by the user,
-    /// honors the delay. See semantics-cs.md 3.23.
+    /// honors the delay.
     /// </remarks>
     /// <param name="delay">How long the action waits, a positive time span.</param>
     /// <param name="action">The work to execute on the scheduler's thread.</param>
@@ -488,8 +486,7 @@ public abstract class Scheduler
     /// <para>The shutdown has finished when the reactors that are still alive have been disposed and the
     /// scheduler has been removed from its thread, so <see cref="Current"/> is null there. The cleanup happens
     /// on the scheduler's own thread, once the item that is running has returned. A scheduler created by
-    /// <c>CreateNew</c> then ends its loop; one attached to an existing loop leaves that loop running.
-    /// See semantics-cs.md 3.6–3.8.</para>
+    /// <c>CreateNew</c> then ends its loop; one attached to an existing loop leaves that loop running.</para>
     /// </remarks>
     public void Shutdown()
     {
@@ -575,7 +572,7 @@ public abstract class Scheduler
     /// <remarks>
     /// Never run the action inline, and never block. A reaction queues its runs through
     /// this method. Work that arrives after the shutdown began is dropped, and queued items no longer run
-    /// once it has begun. See semantics-cs.md 3.2–3.4.
+    /// once it has begun.
     /// </remarks>
     /// <param name="action">The work to execute on the scheduler's thread.</param>
     public void Queue(Action action)
@@ -679,7 +676,7 @@ public abstract class Scheduler
     /// Called on the thread of the scheduler itself, it runs the action inline. From any other thread it
     /// queues the action, in order with the other queued work, and waits for it. The action is not a
     /// reaction and records no reads. An exception that the action throws is thrown again in the caller and
-    /// is not logged. See semantics-cs.md 3.17.
+    /// is not logged.
     /// </remarks>
     /// <param name="action">The work to run. Null does nothing.</param>
     /// <exception cref="ReactiveException">The scheduler finished before the action ran.</exception>
@@ -742,7 +739,6 @@ public abstract class Scheduler
     /// <remarks>
     /// It follows <see cref="Run(System.Action)"/>: inline on the thread of the scheduler, queued and awaited from
     /// any other thread. An exception that the function throws is thrown again in the caller and is not logged.
-    /// See semantics-cs.md 3.18.
     /// </remarks>
     /// <typeparam name="T">The type of the result.</typeparam>
     /// <param name="action">The function to run. Null returns <c>default(T)</c>.</param>

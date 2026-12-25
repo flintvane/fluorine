@@ -13,7 +13,7 @@ namespace Fluorine;
 /// </summary>
 /// <remarks>
 /// A marked property stays marked in derived classes, including overrides. A property declared with
-/// <c>new</c> hides it and is marked only if it carries the attribute itself. See semantics-cs.md 11.2.
+/// <c>new</c> hides it and is marked only if it carries the attribute itself.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class AutoNotifyAttribute : Attribute
@@ -35,7 +35,7 @@ public sealed class AutoNotifyAttribute : Attribute
 /// <see cref="ReactiveAttribute"/> become reactions in the constructor. The scheduler does not keep the
 /// object alive, so once nothing references it, it can be collected without being disposed, even if a
 /// marked method has a side effect such as logging. Keep a reference to objects that must keep working.
-/// <see cref="Reactor.Dispose"/> is how to stop notifications early. See semantics-cs.md 11.1–11.6.</para>
+/// <see cref="Reactor.Dispose"/> is how to stop notifications early.</para>
 /// </remarks>
 /// <example>
 /// <code>
@@ -69,7 +69,6 @@ public class AutoNotify : Reactor, INotifyPropertyChanged
     /// The scheduler does not keep the object alive, so it can be collected without being disposed, even
     /// if a method marked <see cref="ReactiveAttribute"/> has a side effect such as logging. Keep a
     /// reference to objects that must keep working.
-    /// See semantics-cs.md 11.1 and 11.4.
     /// </remarks>
     /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
     public AutoNotify() : base(keepAlive: false)
@@ -83,7 +82,7 @@ public class AutoNotify : Reactor, INotifyPropertyChanged
     /// </summary>
     /// <remarks>
     /// It is raised on the thread of the object's scheduler. The value a getter has when observation begins
-    /// raises no event; a change after a handler attaches is always notified. See semantics-cs.md 11.3 and 11.4.
+    /// raises no event; a change after a handler attaches is always notified.
     /// </remarks>
     public event PropertyChangedEventHandler PropertyChanged
     {

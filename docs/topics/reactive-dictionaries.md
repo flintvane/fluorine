@@ -200,8 +200,4 @@ static void ReportNew(
 
 `ReactiveDictionary<string, int>.Create()` and `ReactiveDictionary<string, int>.Create(preferSorting: true)` are both valid arguments. The `Diff` is between two pictures of the dictionary that was passed in.
 
----
-
-*Key and value reads follow register recording (§7.1, cs 12.8–12.11); writing follows cs 12.5; `Apply` follows cs 12.17; versions and `Diff` follow cs 12.12–12.15; `ReactiveDictionary<TKey, TValue>` follows cs 12.1; `Create` follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
-
 [← Reactive sets](reactive-sets.md) · [Topics](../index.md) · [Reactive sorted sets →](reactive-sorted-sets.md)

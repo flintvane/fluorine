@@ -122,8 +122,4 @@ Order inside one run follows the same rules. A `TryPopFront` that finds the queu
 
 Each element is taken by exactly one pop, at either end, from a reaction or from outside one. Pushes from one thread keep their order. Which of several popping reactions takes which element is not specified.
 
----
-
-*The queue follows cs 12.34–12.37. Recording follows §7.1. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
-
 [← Reactive lists](reactive-lists.md) · [Topics](../index.md) · [The WPF scheduler →](wpf-scheduler.md)

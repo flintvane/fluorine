@@ -23,7 +23,7 @@ namespace Fluorine;
 /// after the last, when <see cref="TryPopFront"/> returns false. A reaction that drains the queue in one run gets
 /// one follow-up run, which finds it empty. Each element is taken by exactly one pop; pushes from one thread
 /// keep their order. Pushing and popping can be done from any thread, and creating a queue needs no
-/// scheduler. See semantics-cs.md 12.34–12.37.</para>
+/// scheduler.</para>
 /// </remarks>
 /// <typeparam name="T">The element type.</typeparam>
 /// <example>
@@ -70,7 +70,6 @@ public sealed class ReactiveQueue<T> : Register
     /// </summary>
     /// <remarks>
     /// Records a read on the number of elements. Every write that changes it triggers the reaction.
-    /// See semantics-cs.md 12.35 and 12.36.
     /// </remarks>
     public int Count
     {
@@ -90,7 +89,6 @@ public sealed class ReactiveQueue<T> : Register
     /// <remarks>
     /// Records nothing. It triggers the poppers at the tail and the readers of <see cref="Count"/>, and the
     /// poppers at the head only when the queue was empty, because the element is then the new head.
-    /// See semantics-cs.md 12.35 and 12.36.
     /// </remarks>
     /// <param name="item">The element to add.</param>
     public void PushBack(T item)
@@ -114,7 +112,6 @@ public sealed class ReactiveQueue<T> : Register
     /// <remarks>
     /// Records nothing. It triggers the poppers at the head and the readers of <see cref="Count"/>, and the
     /// poppers at the tail only when the queue was empty, because the element is then the new tail.
-    /// See semantics-cs.md 12.35 and 12.36.
     /// </remarks>
     /// <param name="item">The element to add.</param>
     public void PushFront(T item)
@@ -138,7 +135,7 @@ public sealed class ReactiveQueue<T> : Register
     /// </summary>
     /// <remarks>
     /// Records a read on whether a new element is available at the head, also when the queue is empty. Removing
-    /// an element triggers the poppers at the head. See semantics-cs.md 12.35 and 12.36.
+    /// an element triggers the poppers at the head.
     /// </remarks>
     /// <returns>The element that was at the head.</returns>
     /// <exception cref="InvalidOperationException">The queue is empty. The read is recorded first.</exception>
@@ -152,7 +149,6 @@ public sealed class ReactiveQueue<T> : Register
     /// Records a read on whether a new element is available at the head, also when the queue is empty, so the
     /// reaction runs again after the next push into an empty queue. Removing an element triggers the poppers at
     /// the head and the readers of <see cref="Count"/>, and the poppers at the tail when it empties the queue.
-    /// See semantics-cs.md 12.35 and 12.36.
     /// </remarks>
     /// <param name="item">The element taken, when the method returns true.</param>
     /// <returns>True when an element was taken; false when the queue was empty.</returns>
@@ -164,7 +160,7 @@ public sealed class ReactiveQueue<T> : Register
     /// </summary>
     /// <remarks>
     /// Records a read on whether a new element is available at the tail, also when the queue is empty. Removing
-    /// an element triggers the poppers at the tail. See semantics-cs.md 12.35 and 12.36.
+    /// an element triggers the poppers at the tail.
     /// </remarks>
     /// <returns>The element that was at the tail.</returns>
     /// <exception cref="InvalidOperationException">The queue is empty. The read is recorded first.</exception>
@@ -178,7 +174,6 @@ public sealed class ReactiveQueue<T> : Register
     /// Records a read on whether a new element is available at the tail, also when the queue is empty, so the
     /// reaction runs again after the next push. Removing an element triggers the poppers at the tail and the
     /// readers of <see cref="Count"/>, and the poppers at the head when it empties the queue.
-    /// See semantics-cs.md 12.35 and 12.36.
     /// </remarks>
     /// <param name="item">The element taken, when the method returns true.</param>
     /// <returns>True when an element was taken; false when the queue was empty.</returns>
@@ -189,7 +184,7 @@ public sealed class ReactiveQueue<T> : Register
     /// </summary>
     /// <remarks>
     /// Records nothing. Clearing a non-empty queue triggers the poppers at both ends and the readers of
-    /// <see cref="Count"/>; clearing an empty queue triggers nothing. See semantics-cs.md 12.36.
+    /// <see cref="Count"/>; clearing an empty queue triggers nothing.
     /// </remarks>
     public void Clear()
     {

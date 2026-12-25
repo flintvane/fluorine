@@ -52,9 +52,9 @@ Augusta Byron
 
 ## What happened
 
-1. **The scheduler.** `ThreadScheduler.CreateNew("loop")` starts a thread named `loop` with its own event loop and returns its scheduler (cs 4.2). Reactions need a scheduler to run on.
-2. **The registers.** `new Register<string>("Ada")` creates a register with an initial value. Storing an initial value triggers nothing (cs 1.7).
-3. **The reactor and the reaction.** `new Reactor(loop)` creates a reactor on the given scheduler (cs 2.3). `Add` creates the reaction and queues its first run on that loop (cs 2.7). The first run prints *Ada Lovelace*. While it runs, it reads `first` and `last`, so it now depends on both.
+1. **The scheduler.** `ThreadScheduler.CreateNew("loop")` starts a thread named `loop` with its own event loop and returns its scheduler. Reactions need a scheduler to run on.
+2. **The registers.** `new Register<string>("Ada")` creates a register with an initial value. Storing an initial value triggers nothing.
+3. **The reactor and the reaction.** `new Reactor(loop)` creates a reactor on the given scheduler. `Add` creates the reaction and queues its first run on that loop. The first run prints *Ada Lovelace*. While it runs, it reads `first` and `last`, so it now depends on both.
 4. **The writes.** Writing `last` queues a run. Writing `first` before that run has started queues nothing more: the run is already waiting. The single run sees both new values and prints *Augusta Byron*. The intermediate state *Ada Byron* is skipped, which is by design ([When reactions run](when-reactions-run.md)).
 5. **Shutdown.** `loop.Run(() => { })` waits until the loop has run what was queued before it. `Reactive.Shutdown()` then stops every scheduler, disposes their reactors and returns when all are done ([Shutting down](shutdown.md)).
 
@@ -84,9 +84,5 @@ reactor.Add(() => nameLabel.Content = first.Value + " " + last.Value);
 See [Schedulers](schedulers.md). To raise `INotifyPropertyChanged` for WPF bindings, derive the model from `AutoNotify` ([AutoNotify](autonotify.md)). To bind WinForms controls, use `FormsReactor` ([Binding a model to WinForms](winforms-binding.md)). [PersonEditor](person-editor.md) shows both frontends sharing one model.
 
 *Elsewhere: the same scenario in MobX, Vue, Solid, Knockout, Tracker, SignalsDotnet and Rx.NET: [Side by side: First reaction](side-by-side/first-reaction.md).*
-
----
-
-*Spec references: semantics §2; cs 1.7, 2.2, 2.3, 2.7, 4.2, 3.11. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← What Fluorine is](introduction.md) · [Topics](../index.md) · [Registers →](registers.md)

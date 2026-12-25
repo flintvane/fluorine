@@ -11,7 +11,6 @@ namespace Fluorine;
 /// <remarks>
 /// A picture never changes. Reads on it record nothing, so holding and enumerating it subscribes nothing
 /// further. A picture keeps no older picture alive. Each set has its own concrete picture type.
-/// See semantics-cs.md 12.1, 12.11, 12.12 and 12.15.
 /// </remarks>
 /// <typeparam name="T">The element type.</typeparam>
 public abstract class SetVersion<T>: IReadOnlyCollection<T>
@@ -19,7 +18,7 @@ public abstract class SetVersion<T>: IReadOnlyCollection<T>
     /// <summary>
     /// Tells whether this picture holds <paramref name="item"/>, using the comparer of its set.
     /// </summary>
-    /// <remarks>Records nothing. See semantics-cs.md 12.11 and 12.12.</remarks>
+    /// <remarks>Records nothing.</remarks>
     /// <param name="item">The element to look for.</param>
     /// <returns>True when the picture holds the element.</returns>
     public abstract bool Contains(T item);
@@ -34,8 +33,7 @@ public abstract class SetVersion<T>: IReadOnlyCollection<T>
     /// picture and <see cref="SetChange{T}.Previous"/> the one in <paramref name="previous"/>. A sorted set
     /// yields the changes in comparer order.</para>
     /// <para>Diff changes neither picture and does not mark either of them as seen; store this picture
-    /// yourself. The result can be passed to <see cref="ReactiveSet{T}.Apply"/> of another set.
-    /// See semantics-cs.md 12.13 and 12.25.</para>
+    /// yourself. The result can be passed to <see cref="ReactiveSet{T}.Apply"/> of another set.</para>
     /// </remarks>
     /// <param name="previous">An earlier picture of the same set. Null counts as empty.</param>
     /// <returns>The changes, or an empty array when the pictures hold the same members.</returns>
@@ -59,7 +57,7 @@ public abstract class SetVersion<T>: IReadOnlyCollection<T>
     /// Enumerates the elements of this picture. A sorted set enumerates in comparer order; a hashed set in no
     /// specified order.
     /// </summary>
-    /// <remarks>Records nothing. See semantics-cs.md 12.25.</remarks>
+    /// <remarks>Records nothing.</remarks>
     /// <returns>An enumerator over the elements.</returns>
     public abstract IEnumerator<T> GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -69,7 +67,6 @@ public abstract class SetVersion<T>: IReadOnlyCollection<T>
 /// The kind of one entry in the result of <c>Diff</c> on a set, dictionary or multi-dictionary picture, and
 /// of one step for <c>Apply</c>.
 /// </summary>
-/// <remarks>See semantics-cs.md 12.13, 12.16, 12.17, 12.42 and 12.43.</remarks>
 public enum ChangeKind
 {
     /// <summary>The element, key or pair is in the newer picture and not in the older one. <c>Apply</c> adds it.</summary>
@@ -87,7 +84,6 @@ public enum ChangeKind
 /// One change between two pictures of a set, as returned by <see cref="SetVersion{T}.Diff"/> and accepted by
 /// <see cref="ReactiveSet{T}.Apply"/>.
 /// </summary>
-/// <remarks>See semantics-cs.md 12.13 and 12.16.</remarks>
 /// <typeparam name="T">The element type.</typeparam>
 /// <param name="kind">What happened to the element.</param>
 /// <param name="item">The added instance, the removed instance, or the instance now stored.</param>
@@ -129,8 +125,7 @@ public readonly struct SetChange<T>(ChangeKind kind, T item, T previous)
 /// set; <see cref="Contains"/> records a read on the presence of one element. A write that changes the
 /// contents publishes one new picture atomically and triggers the matching reads; a write that changes
 /// nothing triggers nothing. Writes record no read. A set accepts null as an element. Reading and writing
-/// can be done from any thread, and creating a set needs no scheduler.
-/// See semantics-cs.md 12.1–12.16 and 12.23.</para>
+/// can be done from any thread, and creating a set needs no scheduler.</para>
 /// </remarks>
 /// <typeparam name="T">The element type.</typeparam>
 /// <example>
@@ -149,11 +144,11 @@ public abstract class ReactiveSet<T> : Register,  IEnumerable<T>
     /// </summary>
     /// <remarks>
     /// Records a read on the whole set: every write that changes the contents triggers the reaction. The same
-    /// picture object is returned until the contents change. See semantics-cs.md 12.10 and 12.12.
+    /// picture object is returned until the contents change.
     /// </remarks>
     public abstract SetVersion<T> Values { get; }
     /// <summary>The number of elements.</summary>
-    /// <remarks>Records a read on the whole set. See semantics-cs.md 12.10.</remarks>
+    /// <remarks>Records a read on the whole set.</remarks>
     public abstract int Count { get; }
     /// <summary>
     /// Tells whether <paramref name="item"/> is in the set. Inside a reaction, this subscribes to the presence of
@@ -161,7 +156,7 @@ public abstract class ReactiveSet<T> : Register,  IEnumerable<T>
     /// </summary>
     /// <remarks>
     /// The read is recorded also when the element is absent. Adding or removing the element, including through
-    /// <see cref="Clear"/>, triggers the reaction; other elements do not. See semantics-cs.md 12.8.
+    /// <see cref="Clear"/>, triggers the reaction; other elements do not.
     /// </remarks>
     /// <param name="item">The element to look for.</param>
     /// <returns>True when the set holds the element.</returns>
@@ -171,7 +166,6 @@ public abstract class ReactiveSet<T> : Register,  IEnumerable<T>
     /// </summary>
     /// <remarks>
     /// When the element is present, the stored instance stays and nothing is triggered. Records no read.
-    /// See semantics-cs.md 12.4, 12.6 and 12.27.
     /// </remarks>
     /// <param name="item">The element to add.</param>
     /// <returns>True when the element was added; false when it was present.</returns>
@@ -179,7 +173,7 @@ public abstract class ReactiveSet<T> : Register,  IEnumerable<T>
     /// <summary>
     /// Removes <paramref name="item"/> when it is present.
     /// </summary>
-    /// <remarks>Records no read. See semantics-cs.md 12.4.</remarks>
+    /// <remarks>Records no read.</remarks>
     /// <param name="item">The element to remove.</param>
     /// <returns>True when the element was removed; false when it was absent.</returns>
     public abstract bool Remove(T item);
@@ -188,7 +182,7 @@ public abstract class ReactiveSet<T> : Register,  IEnumerable<T>
     /// </summary>
     /// <remarks>
     /// It triggers whole-set reads and the presence reads of the elements that were there. On an empty set it
-    /// triggers nothing. Records no read. See semantics-cs.md 12.4 and 12.8.
+    /// triggers nothing. Records no read.
     /// </remarks>
     public abstract void Clear();
     /// <summary>
@@ -198,7 +192,6 @@ public abstract class ReactiveSet<T> : Register,  IEnumerable<T>
     /// <remarks>
     /// The stored instance of an element already present stays. One picture is published. Whole-set reads are
     /// triggered once, and presence reads only for elements added or removed. Records no read.
-    /// See semantics-cs.md 12.4.
     /// </remarks>
     /// <param name="items">The new contents.</param>
     /// <returns>True when the contents changed.</returns>
@@ -215,7 +208,7 @@ public abstract class ReactiveSet<T> : Register,  IEnumerable<T>
     /// <c>Removed</c> steps run first, then the <c>Added</c> steps, then the <c>Updated</c> steps, each on the
     /// contents left by the steps before it.</para>
     /// <para>One picture is published. Whole-set reads are triggered once, and presence reads only for elements
-    /// added or removed. Records no read. See semantics-cs.md 12.16.</para>
+    /// added or removed. Records no read.</para>
     /// </remarks>
     /// <param name="changes">The steps to execute, such as the result of <see cref="SetVersion{T}.Diff"/>.</param>
     /// <returns>True when the contents changed.</returns>
@@ -240,7 +233,7 @@ public abstract class ReactiveSet<T> : Register,  IEnumerable<T>
     /// <summary>
     /// Enumerates the current picture, <see cref="Values"/>.
     /// </summary>
-    /// <remarks>Records a read on the whole set, as <see cref="Values"/> does. See semantics-cs.md 12.10.</remarks>
+    /// <remarks>Records a read on the whole set, as <see cref="Values"/> does.</remarks>
     /// <returns>An enumerator over the current elements.</returns>
     public abstract IEnumerator<T> GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -251,7 +244,6 @@ public abstract class ReactiveSet<T> : Register,  IEnumerable<T>
     /// <remarks>
     /// A hash code must stay stable while its element is present. A type such as
     /// <see cref="System.StringComparer"/> implements both comparer interfaces; cast it to pick this overload.
-    /// See semantics-cs.md 12.2 and 12.23.
     /// </remarks>
     /// <param name="comparer">The equality comparer for the elements.</param>
     /// <returns>A new, empty hashed set.</returns>
@@ -268,7 +260,7 @@ public abstract class ReactiveSet<T> : Register,  IEnumerable<T>
     /// <remarks>
     /// Ordering replaces <c>Equals</c> and <c>GetHashCode</c>: two elements the comparer reports as zero are the
     /// same element. A comparison result must stay stable while the element is present. Null means
-    /// <see cref="Comparer{T}.Default"/>. See semantics-cs.md 12.23 and 12.24.
+    /// <see cref="Comparer{T}.Default"/>.
     /// </remarks>
     /// <param name="comparer">The comparer for the elements.</param>
     /// <returns>A new, empty sorted set.</returns>
@@ -291,7 +283,7 @@ public abstract class ReactiveSet<T> : Register,  IEnumerable<T>
     /// implements <see cref="System.IComparable{T}"/> or <see cref="System.IComparable"/>, is an enum, or is a
     /// <see cref="System.Nullable{T}"/> of such a type.</para>
     /// <para>The sorted set uses <see cref="Comparer{T}.Default"/>, the hashed set
-    /// <see cref="EqualityComparer{T}.Default"/>. See semantics-cs.md 12.23.</para>
+    /// <see cref="EqualityComparer{T}.Default"/>.</para>
     /// </remarks>
     /// <param name="preferSorting">True to get a set that enumerates and diffs in order, when the type allows it.</param>
     /// <returns>A new, empty set.</returns>

@@ -2,7 +2,7 @@
 
 # 9. Threads and consistency
 
-Registers can be read and written from any thread (§1.3). Reactions stay on their own scheduler, and a thread has at most one scheduler, of any type (cs 3.13). This page explains what a reaction can see.
+Registers can be read and written from any thread. Reactions stay on their own scheduler, and a thread has at most one scheduler, of any type. This page explains what a reaction can see.
 
 ## Writes from any thread
 
@@ -14,11 +14,11 @@ Task.Run(() =>
 });
 ```
 
-A writer never waits for a reaction (§13.8). The value written is visible to the reaction when it runs (§7.6).
+A writer never waits for a reaction. The value written is visible to the reaction when it runs.
 
 ## Same loop: writes are seen together
 
-Writes made on one loop are seen together by reactions on that loop, because no reaction runs in between (§11.11):
+Writes made on one loop are seen together by reactions on that loop, because no reaction runs in between:
 
 ```csharp
 // On the UI loop:
@@ -29,11 +29,11 @@ last.Value  = "Byron";
 
 ## Across threads: each register on its own
 
-A reaction on another thread may see some writes and not yet others (§11.12). Each register on its own is always consistent; a combination of registers can be from different moments. This is called a *glitch*, and Fluorine allows it (§5.1). Reaction code tolerates such combinations; the run guarantee ensures that a run with the final values follows (§4.1).
+A reaction on another thread may see some writes and not yet others. Each register on its own is always consistent; a combination of registers can be from different moments. This is called a *glitch*, and Fluorine allows it. Reaction code tolerates such combinations; the run guarantee ensures that a run with the final values follows.
 
 ## Consistent state: one aggregate value
 
-When several values must always fit together, put them in one immutable value in one register, and replace it as a whole (§5.3, §11.13):
+When several values must always fit together, put them in one immutable value in one register, and replace it as a whole:
 
 ```csharp
 sealed class Address : IEquatable<Address>
@@ -55,10 +55,6 @@ Every reader sees a complete address.
 
 ## Values do not tear
 
-A read always returns a whole value, also for large structs and for 64-bit values in a 32-bit process (cs 1.18, §13.1).
-
----
-
-*Spec references: §1.3, §5, §7.6, §11.10-11.13, §13; cs 1.18. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+A read always returns a whole value, also for large structs and for 64-bit values in a 32-bit process.
 
 [← Schedulers](schedulers.md) · [Topics](../index.md) · [Pausing: reads that do not subscribe →](pausing.md)

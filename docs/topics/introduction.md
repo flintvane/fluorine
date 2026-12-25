@@ -43,8 +43,4 @@ That gives three properties you can rely on:
 
 Fluorine suits programs built around event loops, such as desktop UIs: view models, labels, enabled states, derived values, outputs that must match the current state. The following pages introduce these pieces one at a time, starting with a complete small program in [Your first reaction](first-reaction.md).
 
----
-
-*Spec references: §Purpose, §0. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
-
 [Topics](../index.md) · [Your first reaction →](first-reaction.md)

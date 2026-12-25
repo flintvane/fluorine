@@ -18,7 +18,7 @@ namespace Fluorine;
 /// <see cref="ArgumentNullException"/>. Replacing a value keeps the stored key instance.</para>
 /// <para>All reading, writing and triggering rules are those of <see cref="ReactiveDictionary{TKey,TValue}"/>.
 /// A picture shares unchanged blocks with the picture it was built from and does not point back at it, so a
-/// picture nobody holds can be collected. See semantics-cs.md 12.1–12.17 and 12.24–12.26.</para>
+/// picture nobody holds can be collected.</para>
 /// </remarks>
 /// <typeparam name="TKey">The key type.</typeparam>
 /// <typeparam name="TValue">The value type.</typeparam>
@@ -100,7 +100,6 @@ public sealed class ReactiveSortedDictionary<TKey, TValue> : ReactiveDictionary<
     }
 
     /// <summary>The comparer that orders and matches the keys of this dictionary.</summary>
-    /// <remarks>See semantics-cs.md 12.24.</remarks>
     public IComparer<TKey> Comparer => _keys;
         
     /// <inheritdoc/>
@@ -511,7 +510,6 @@ public sealed class ReactiveSortedDictionary<TKey, TValue> : ReactiveDictionary<
     /// </summary>
     /// <remarks>
     /// It never changes and reads on it record nothing. Enumeration and <c>Diff</c> run in key order.
-    /// See semantics-cs.md 12.11–12.15 and 12.25.
     /// </remarks>
     internal sealed class Version : DictionaryVersion<TKey, TValue>
     {

@@ -22,8 +22,7 @@ namespace Fluorine;
 /// made by <see cref="CreateNew(string, ApartmentState?)"/> ends the dispatcher thread it created, and one attached with
 /// <see cref="AttachToCurrent"/> leaves the application's dispatcher running, so the application ends it as usual.
 /// <see cref="Scheduler.Current"/> is null on that thread afterwards, and work offered later is dropped.
-/// Work that is still queued when the shutdown is requested does not run.
-/// See semantics-cs.md 3.7, 3.8 and 5.1–5.4.</para>
+/// Work that is still queued when the shutdown is requested does not run.</para>
 /// </remarks>
 /// <example>
 /// <code>
@@ -115,7 +114,7 @@ public sealed class DispatcherScheduler : Scheduler
     /// The thread is not set to a single-threaded apartment; to create windows in the action, use
     /// <c>CreateNew(name, ApartmentState.STA)</c> and <see cref="Scheduler.Run(System.Action)"/> instead.
     /// If the action throws, the exception reaches the caller of <c>CreateNew</c> and is not logged; the
-    /// new scheduler keeps running. See semantics-cs.md 5.2.
+    /// new scheduler keeps running.
     /// </remarks>
     /// <param name="name">The thread name, shown in logs and debuggers. It must not be null or empty.</param>
     /// <param name="action">The action to run on the new thread.</param>
@@ -134,8 +133,7 @@ public sealed class DispatcherScheduler : Scheduler
     /// </summary>
     /// <remarks>
     /// Calling it again on the same thread returns the scheduler that is already attached. The scheduler uses the
-    /// dispatcher that is already running, so the shutdown leaves that dispatcher running
-    /// (semantics-cs.md 3.7). See semantics-cs.md 5.3.
+    /// dispatcher that is already running, so the shutdown leaves that dispatcher running.
     /// </remarks>
     /// <returns>The scheduler of the calling thread.</returns>
     /// <exception cref="ReactiveException">The calling thread already has a scheduler of another type.</exception>

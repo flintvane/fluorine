@@ -5,8 +5,7 @@ namespace Fluorine;
 /// <summary>
 /// Library-wide entry points: the error log for exceptions that have no caller, and the shutdown of every scheduler.
 /// </summary>
-/// <remarks>Every scheduler announces itself here; nothing has to be registered by hand.
-/// See semantics-cs.md 3.9, 3.11 and 7.1.</remarks>
+/// <remarks>Every scheduler announces itself here; nothing has to be registered by hand.</remarks>
 public static class Reactive
 {
     /// <summary>
@@ -17,7 +16,6 @@ public static class Reactive
     /// The handler runs on the thread where the exception happened. Without a handler, a warning is written
     /// to the console. When a handler throws, a warning with both exceptions is written to the console and
     /// the loop continues. <see cref="ReactiveException"/> is thrown to its caller and does not come here.
-    /// See semantics-cs.md 7.1–7.3.
     /// </remarks>
     /// <example>
     /// <code>
@@ -33,7 +31,7 @@ public static class Reactive
     /// It requests the shutdown of all schedulers without waiting between them, then waits for all of them,
     /// except the scheduler of the calling thread, which it does not wait for. It can be called from inside a
     /// reaction. The rules of <see cref="Scheduler.Shutdown"/> apply to each scheduler: work that is still
-    /// queued does not run, so finish what must happen first. See semantics-cs.md 3.8 and 3.11.
+    /// queued does not run, so finish what must happen first.
     /// </remarks>
     public static void Shutdown()
     {
@@ -67,7 +65,6 @@ public static class Reactive
     /// Runs a user action and logs any exception it throws through
     /// <see cref="Reactive.UnhandledException"/>.
     /// </summary>
-    /// <remarks>See semantics-cs.md 3.3 and 7.3.</remarks>
     /// <param name="action">The action to run. Null does nothing.</param>
     internal static void SafeInvoke(Action action)
     {

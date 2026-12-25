@@ -57,7 +57,7 @@ internal struct TimingChange
     
     /// <summary>
     /// The timing of the run that detaches a disposed reaction: queued to start immediately,
-    /// no longer suspended (semantics.md 16.10). Position it far in the past will do the same 
+    /// no longer suspended. Position it far in the past will do the same 
     /// </summary>
     public static TimingChange Immediate => new(false, long.MinValue, long.MinValue);
     public static TimingChange Unschedule => new(false, long.MaxValue, long.MinValue);

@@ -10,7 +10,6 @@ namespace Fluorine;
 /// </summary>
 /// <remarks>
 /// <see cref="Kind"/> is <see cref="ChangeKind.Added"/> or <see cref="ChangeKind.Removed"/>.
-/// See semantics-cs.md 12.42 and 12.43.
 /// </remarks>
 /// <typeparam name="TKey">The key type.</typeparam>
 /// <typeparam name="TValue">The value type.</typeparam>
@@ -42,7 +41,7 @@ public readonly struct MultiDictChange<TKey, TValue>(ChangeKind kind, TKey key, 
 /// key. <see cref="TryGetValues"/> and <see cref="Contains"/> record a read on the whole group of one key. A write
 /// that changes the contents publishes one picture and returns true; one that changes nothing publishes and
 /// triggers nothing. Writes record no read. A null key throws <see cref="ArgumentNullException"/>. Reading and
-/// writing can be done from any thread, and creating one needs no scheduler. See semantics-cs.md 12.38–12.45.</para>
+/// writing can be done from any thread, and creating one needs no scheduler.</para>
 /// </remarks>
 /// <typeparam name="TKey">The key type.</typeparam>
 /// <typeparam name="TValue">The value type.</typeparam>
@@ -76,7 +75,6 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     /// <summary>
     /// Creates an empty multi-dictionary with unordered keys and unordered values, matched by the given comparers.
     /// </summary>
-    /// <remarks>See semantics-cs.md 12.39.</remarks>
     /// <param name="keyComp">The equality comparer for the keys. Null means <see cref="EqualityComparer{T}.Default"/>.</param>
     /// <param name="valComp">The equality comparer for the values. Null means <see cref="EqualityComparer{T}.Default"/>.</param>
     /// <returns>A new, empty multi-dictionary.</returns>
@@ -86,7 +84,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     /// <summary>
     /// Creates an empty multi-dictionary with unordered keys and ordered values.
     /// </summary>
-    /// <remarks>The values of a key enumerate and diff in the order of <paramref name="valComp"/>. See semantics-cs.md 12.39.</remarks>
+    /// <remarks>The values of a key enumerate and diff in the order of <paramref name="valComp"/>.</remarks>
     /// <param name="keyComp">The equality comparer for the keys. Null means <see cref="EqualityComparer{T}.Default"/>.</param>
     /// <param name="valComp">The comparer for the values. Null means <see cref="Comparer{T}.Default"/>.</param>
     /// <returns>A new, empty multi-dictionary.</returns>
@@ -96,7 +94,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     /// <summary>
     /// Creates an empty multi-dictionary with ordered keys and unordered values.
     /// </summary>
-    /// <remarks>The keys enumerate and diff in the order of <paramref name="keyComp"/>. See semantics-cs.md 12.39.</remarks>
+    /// <remarks>The keys enumerate and diff in the order of <paramref name="keyComp"/>.</remarks>
     /// <param name="keyComp">The comparer for the keys. Null means <see cref="Comparer{T}.Default"/>.</param>
     /// <param name="valComp">The equality comparer for the values. Null means <see cref="EqualityComparer{T}.Default"/>.</param>
     /// <returns>A new, empty multi-dictionary.</returns>
@@ -106,8 +104,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     /// <summary>
     /// Creates an empty multi-dictionary with ordered keys and ordered values.
     /// </summary>
-    /// <remarks>Pairs enumerate and diff key by key in key order, and the values of a key in value order.
-    /// See semantics-cs.md 12.39 and 12.44.</remarks>
+    /// <remarks>Pairs enumerate and diff key by key in key order, and the values of a key in value order.</remarks>
     /// <param name="keyComp">The comparer for the keys. Null means <see cref="Comparer{T}.Default"/>.</param>
     /// <param name="valComp">The comparer for the values. Null means <see cref="Comparer{T}.Default"/>.</param>
     /// <returns>A new, empty multi-dictionary.</returns>
@@ -122,7 +119,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     /// Both flags are preferences: a side whose type is not comparable is quietly unordered.
     /// <see cref="KeysSorted"/> and <see cref="ValuesSorted"/> report the result. A type is comparable when it
     /// implements <see cref="IComparable{T}"/> or <see cref="IComparable"/>, is an enum, or is a
-    /// <see cref="Nullable{T}"/> of such a type. See semantics-cs.md 12.23 and 12.39.
+    /// <see cref="Nullable{T}"/> of such a type.
     /// </remarks>
     /// <param name="preferSortedKeys">True to order the keys, when the key type allows it.</param>
     /// <param name="preferSortedValues">True to order the values of each key, when the value type allows it.</param>
@@ -222,16 +219,15 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     }
 
     /// <summary>True when the keys are ordered, so they enumerate and diff in comparer order.</summary>
-    /// <remarks>Use it after <see cref="Create(bool, bool)"/> to learn whether the preference was honoured. See semantics-cs.md 12.39.</remarks>
+    /// <remarks>Use it after <see cref="Create(bool, bool)"/> to learn whether the preference was honoured.</remarks>
     public bool KeysSorted => _keysSorted;
 
     /// <summary>True when the values of each key are ordered, so they enumerate and diff in comparer order.</summary>
-    /// <remarks>Use it after <see cref="Create(bool, bool)"/> to learn whether the preference was honoured. See semantics-cs.md 12.39.</remarks>
+    /// <remarks>Use it after <see cref="Create(bool, bool)"/> to learn whether the preference was honoured.</remarks>
     public bool ValuesSorted => _valuesSorted;
 
     /// <summary>The number of pairs, counted over all keys.</summary>
-    /// <remarks>Records a read on the whole multi-dictionary. Use <see cref="KeyCount"/> for the number of keys.
-    /// See semantics-cs.md 12.44.</remarks>
+    /// <remarks>Records a read on the whole multi-dictionary. Use <see cref="KeyCount"/> for the number of keys.</remarks>
     public int Count
     {
         get
@@ -243,7 +239,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     }
 
     /// <summary>The number of keys.</summary>
-    /// <remarks>Records a read on the whole multi-dictionary. See semantics-cs.md 12.44.</remarks>
+    /// <remarks>Records a read on the whole multi-dictionary.</remarks>
     public int KeyCount
     {
         get
@@ -259,7 +255,6 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     /// </summary>
     /// <remarks>
     /// Records a read on the whole multi-dictionary. The same picture object is returned until the contents change.
-    /// See semantics-cs.md 12.41, 12.44 and 12.45.
     /// </remarks>
     public MultiDictVersion<TKey, TValue> Entries
     {
@@ -272,7 +267,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     }
 
     /// <summary>The keys of the current picture, the same as <c>Entries.Keys</c>; in key order when <see cref="KeysSorted"/> is true.</summary>
-    /// <remarks>Records a read on the whole multi-dictionary. See semantics-cs.md 12.44.</remarks>
+    /// <remarks>Records a read on the whole multi-dictionary.</remarks>
     public IEnumerable<TKey> Keys => Entries.Keys;
 
     /// <summary>
@@ -280,7 +275,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     /// presence of that key only.
     /// </summary>
     /// <remarks>The read is recorded also when the key is absent. Adding or removing values that keep the key present
-    /// does not trigger it. See semantics-cs.md 12.44.</remarks>
+    /// does not trigger it.</remarks>
     /// <param name="key">The key to look for.</param>
     /// <returns>True when the key is present.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
@@ -295,7 +290,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     /// whole group of that key.
     /// </summary>
     /// <remarks>The read is recorded also when the key is absent: adding or removing the key, or any change to its
-    /// values, triggers the reaction. Other keys do not. See semantics-cs.md 12.41 and 12.44.</remarks>
+    /// values, triggers the reaction. Other keys do not.</remarks>
     /// <param name="key">The key to look up.</param>
     /// <param name="values">The values of the key, when the method returns true.</param>
     /// <returns>True when the key is present.</returns>
@@ -311,7 +306,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     /// this subscribes to the whole group of that key.
     /// </summary>
     /// <remarks>The read is recorded also when the key is absent. Any change to the values of that key triggers the
-    /// reaction, including a change to a value other than <paramref name="value"/>. See semantics-cs.md 12.44.</remarks>
+    /// reaction, including a change to a value other than <paramref name="value"/>.</remarks>
     /// <param name="key">The key.</param>
     /// <param name="value">The value.</param>
     /// <returns>True when the pair is present.</returns>
@@ -325,7 +320,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     }
 
     /// <summary>Adds the pair of <paramref name="key"/> and <paramref name="value"/> when it is absent.</summary>
-    /// <remarks>An equal value already stored under the key stays in place. Records no read. See semantics-cs.md 12.40 and 12.43.</remarks>
+    /// <remarks>An equal value already stored under the key stays in place. Records no read.</remarks>
     /// <param name="key">The key.</param>
     /// <param name="value">The value to add under the key.</param>
     /// <returns>True when the pair was added; false when it was present.</returns>
@@ -354,7 +349,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     }
 
     /// <summary>Removes <paramref name="key"/> with all its values.</summary>
-    /// <remarks>Records no read. See semantics-cs.md 12.43.</remarks>
+    /// <remarks>Records no read.</remarks>
     /// <param name="key">The key to remove.</param>
     /// <returns>True when the key was removed; false when it was absent.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
@@ -373,7 +368,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     }
 
     /// <summary>Removes the pair of <paramref name="key"/> and <paramref name="value"/>. The key leaves with its last value.</summary>
-    /// <remarks>Records no read. See semantics-cs.md 12.38 and 12.43.</remarks>
+    /// <remarks>Records no read.</remarks>
     /// <param name="key">The key.</param>
     /// <param name="value">The value to remove from the key.</param>
     /// <returns>True when the pair was removed; false when it was absent.</returns>
@@ -399,7 +394,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     }
 
     /// <summary>Removes every pair.</summary>
-    /// <remarks>On an empty multi-dictionary it publishes and triggers nothing. Records no read. See semantics-cs.md 12.43.</remarks>
+    /// <remarks>On an empty multi-dictionary it publishes and triggers nothing. Records no read.</remarks>
     public void Clear()
     {
         lock (SyncRoot)
@@ -419,7 +414,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     /// <remarks>
     /// The stored instance of every pair already present stays. One picture is published. Whole-collection reads are
     /// triggered once, presence reads for keys added or removed, and group reads for keys whose values changed. Records
-    /// no read. See semantics-cs.md 12.43.
+    /// no read.
     /// </remarks>
     /// <param name="items">The new pairs.</param>
     /// <returns>True when the contents changed.</returns>
@@ -480,7 +475,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
     /// comparers of this multi-dictionary. The <c>Removed</c> steps run first, then the <c>Added</c> steps, each on the
     /// contents left by the steps before it.</para>
     /// <para>One picture is published. Whole-collection reads are triggered once, presence reads for keys added or
-    /// removed, and group reads for keys whose values changed. Records no read. See semantics-cs.md 12.43.</para>
+    /// removed, and group reads for keys whose values changed. Records no read.</para>
     /// </remarks>
     /// <param name="changes">The steps to execute, such as the result of <see cref="MultiDictVersion{TKey,TValue}.Diff"/>.</param>
     /// <returns>True when the contents changed.</returns>
@@ -531,7 +526,7 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
 
     /// <summary>Enumerates the pairs of the current picture, key by key.</summary>
     /// <remarks>Records a read on the whole multi-dictionary. Ordered keys come in key order, and ordered values in
-    /// value order within their key. See semantics-cs.md 12.44.</remarks>
+    /// value order within their key.</remarks>
     /// <returns>An enumerator over the current pairs.</returns>
     public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => Entries.GetEnumerator();
 
@@ -673,7 +668,6 @@ public sealed class ReactiveMultiDictionary<TKey, TValue> : Register, IEnumerabl
 /// </summary>
 /// <remarks>
 /// A picture never changes, and reads on it record nothing. A picture keeps no older picture alive.
-/// See semantics-cs.md 12.11, 12.15 and 12.41.
 /// </remarks>
 /// <typeparam name="TKey">The key type.</typeparam>
 /// <typeparam name="TValue">The value type.</typeparam>
@@ -733,7 +727,7 @@ public sealed class MultiDictVersion<TKey, TValue> : IEnumerable<KeyValuePair<TK
     /// A pair present in both pictures is no change. When a key holds an equal value as a different instance of a
     /// reference type, the old instance is <c>Removed</c> and the new one <c>Added</c>. The changes follow the
     /// enumeration order of the pictures.</para>
-    /// <para>Diff changes neither picture and does not mark either as seen. See semantics-cs.md 12.42 and 12.44.</para>
+    /// <para>Diff changes neither picture and does not mark either as seen.</para>
     /// </remarks>
     /// <param name="previous">An earlier picture of the same multi-dictionary. Null counts as empty.</param>
     /// <returns>The changes, or an empty array when the pictures hold the same pairs.</returns>

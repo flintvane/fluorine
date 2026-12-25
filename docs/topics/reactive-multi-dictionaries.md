@@ -186,6 +186,6 @@ The `Diff` is between two pictures of the same multi-dictionary.
 
 ---
 
-*The multi-dictionary derives from `Register` and has its `Name` (cs 12.1, 1.9). A pair is present or absent, and a key leaves with its last value (cs 12.38). `Create`, `KeysSorted` and `ValuesSorted` follow cs 12.39. A null key throws `ArgumentNullException` (cs 12.40). `ContainsKey` follows cs 12.44 and 12.8; `TryGetValues` and `Contains` record a read on the key's whole group (cs 12.44). Whole-collection reads and `Entries` follow cs 12.44 and 12.10; writing, including `Set` and `Apply`, follows cs 12.43; pictures and `Diff` follow cs 12.41–12.42 and 12.45. Queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*The multi-dictionary derives from `Register` and has its `Name`. A pair is present or absent, and a key leaves with its last value. A null key throws `ArgumentNullException`. `TryGetValues` and `Contains` record a read on the key's whole group. Queued runs coalesce as usual.*
 
 [← Reactive sorted dictionaries](reactive-sorted-dictionaries.md) · [Topics](../index.md) · [Reactive arrays →](reactive-arrays.md)

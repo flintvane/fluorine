@@ -13,15 +13,15 @@ Fluorine shares its central idea with several well-known libraries: dependencies
 | Aspect | Fluorine (C#) |
 |---|---|
 | State | `Register<T>`, `Register` for pure signals |
-| Dependencies | Every read during a run; rediscovered each run (§7.3) |
-| When dependents run | Queued on the reaction's scheduler, coalesced, after the current work (§1.4, §4.4) |
-| Threads | Registers on any thread; each reaction pinned to one scheduler (§1.2, §1.3) |
-| Equality | `object.Equals`; a write that changes nothing triggers nothing (cs 1.16) |
-| Consistency | Each register consistent on its own; consistent state in one aggregate register (§5) |
-| Untracked reads | `Reaction.Pause` (cs 2.24) |
-| Lifetime | Explicit: a reactor owns its reactions and is disposed by its owner (§12) |
-| Errors | Logged through `Reactive.UnhandledException`; the reaction stays connected (§8.1, cs 7.1) |
-| Self-writes | A reaction may trigger itself to follow a state (§6.1) |
+| Dependencies | Every read during a run; rediscovered each run |
+| When dependents run | Queued on the reaction's scheduler, coalesced, after the current work |
+| Threads | Registers on any thread; each reaction pinned to one scheduler |
+| Equality | `object.Equals`; a write that changes nothing triggers nothing |
+| Consistency | Each register consistent on its own; consistent state in one aggregate register |
+| Untracked reads | `Reaction.Pause` |
+| Lifetime | Explicit: a reactor owns its reactions and is disposed by its owner |
+| Errors | Logged through `Reactive.UnhandledException`; the reaction stays connected |
+| Self-writes | A reaction may trigger itself to follow a state |
 
 ## Closest by model
 
@@ -37,11 +37,11 @@ Fluorine shares its central idea with several well-known libraries: dependencies
 
 **Compose snapshot state.** Snapshot state objects record their reads and carry an equality policy (`SnapshotMutationPolicy`), much like registers. `snapshotFlow` documents that its block "may run more than once for equal sets of inputs or only once after many rapid snapshot changes", which matches Fluorine's run guarantee. Compose makes several writes atomic with `Snapshot.withMutableSnapshot`; in Fluorine, state that must change together lives in one aggregate register.
 
-**MobX.** MobX "reacts to any observable property that is read during the execution of a tracked function". `autorun` and `reaction` return a disposer, comparable to `Reaction.Dispose()`. Reads after an `await` are not tracked in MobX, as in Fluorine (cs 9.1).
+**MobX.** MobX "reacts to any observable property that is read during the execution of a tracked function". `autorun` and `reaction` return a disposer, comparable to `Reaction.Dispose()`. Reads after an `await` are not tracked in MobX, as in Fluorine.
 
 **Knockout.** A computed observable re-runs its evaluator when something it read changes, and disposes subscriptions it no longer uses, the same per-run rediscovery as Fluorine. `peek` and `ko.ignoreDependencies` correspond to a pause. Updates are synchronous by default, with `deferUpdates` and `rateLimit` for deferral; Fluorine always queues the run.
 
-**Vue 3.** Reads through a reactive Proxy are tracked; component and watcher jobs are queued, de-duplicated and flushed in a microtask (`Promise.resolve().then(flushJobs)` in the scheduler). This is the closest mainstream match to "queued at most once, run later" (§4.4). Vue limits recursive updates with a `RECURSION_LIMIT` in development builds; in Fluorine a self-triggering reaction is a normal way to follow a state, and each step is a separate queued run.
+**Vue 3.** Reads through a reactive Proxy are tracked; component and watcher jobs are queued, de-duplicated and flushed in a microtask (`Promise.resolve().then(flushJobs)` in the scheduler). This is the closest mainstream match to "queued at most once, run later". Vue limits recursive updates with a `RECURSION_LIMIT` in development builds; in Fluorine a self-triggering reaction is a normal way to follow a state, and each step is a separate queued run.
 
 **Leptos** ([reactive_graph](https://book.leptos.dev/appendix_reactive_graph.html)) tracks dependencies dynamically, runs effects asynchronously on the next tick of the host async runtime, and stops effects when their `Owner` is disposed: asynchronous runs and explicit ownership, as in Fluorine.
 
@@ -84,7 +84,7 @@ Fluorine's own path to WPF is `AutoNotify`: marked getters raise `INotifyPropert
 - exceptions in effects are caught and the effect keeps working;
 - its README states that signals are not thread-safe; in our concurrent-writer test, 2000 writes gave 802 effect runs.
 
-Fluorine registers accept writes from any thread, and reactions always run on their own scheduler (§1.3, §11.1).
+Fluorine registers accept writes from any thread, and reactions always run on their own scheduler.
 
 ## Side by side
 
@@ -92,6 +92,6 @@ Eight small programs, written in Fluorine and in seven of these frameworks and r
 
 ---
 
-*Spec references: §1–§12; cs 1.16, 2.24, 7.1, 8.1. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6). Sources: research/landscape.md (2026-10-17), research/dotnet-demo/RESULT.md (2026-10-18).*
+*Sources: research/landscape.md (2026-10-17), research/dotnet-demo/RESULT.md (2026-10-18).*
 
 [← PersonEditor: one model in two windows](person-editor.md) · [Topics](../index.md) · [Side by side →](side-by-side/index.md)

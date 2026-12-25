@@ -26,7 +26,7 @@ namespace Fluorine;
 /// immediate or timed, do not keep it alive, and a queued run whose reactor was collected before the
 /// run started does not happen. An
 /// <see cref="AutoNotify"/> object is created that way, so it needs no <see cref="Dispose"/> to be
-/// freed. <see cref="Dispose"/> is how to stop a reaction early. See semantics-cs.md 2.1–2.12.</para>
+/// freed. <see cref="Dispose"/> is how to stop a reaction early.</para>
 /// </remarks>
 /// <example>
 /// <code>
@@ -52,7 +52,7 @@ public class Reactor : IDisposable
     /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.
     /// </summary>
     /// <remarks>Use it on a UI thread after attaching its scheduler. The same as
-    /// <see cref="Reactor(bool)"/> with <c>keepAlive: true</c>. See semantics-cs.md 2.2.</remarks>
+    /// <see cref="Reactor(bool)"/> with <c>keepAlive: true</c>.</remarks>
     /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
     public Reactor() : this(Scheduler.Current, true)
     {
@@ -81,8 +81,7 @@ public class Reactor : IDisposable
     /// Creates a reactor whose reactions run on <paramref name="scheduler"/>. Any reactor can use any scheduler.
     /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.
     /// </summary>
-    /// <remarks>The same as <see cref="Reactor(Scheduler, bool)"/> with <c>keepAlive: true</c>.
-    /// See semantics-cs.md 2.3, 2.4 and 3.12.</remarks>
+    /// <remarks>The same as <see cref="Reactor(Scheduler, bool)"/> with <c>keepAlive: true</c>.</remarks>
     /// <param name="scheduler">The scheduler that runs the reactions of this reactor.</param>
     /// <exception cref="ReactiveException"><paramref name="scheduler"/> is null.</exception>
     public Reactor(Scheduler scheduler) : this(scheduler, true)
@@ -122,7 +121,6 @@ public class Reactor : IDisposable
     /// <summary>
     /// A name for logs and debugging. It has no effect on behavior.
     /// </summary>
-    /// <remarks>See semantics-cs.md 2.5.</remarks>
     public string Name { get; set; }
 
     /// <summary>
@@ -132,7 +130,7 @@ public class Reactor : IDisposable
     /// <remarks>
     /// The action is not a reaction: its reads are not recorded. It never runs inline, and an exception from
     /// it is logged through <see cref="Reactive.UnhandledException"/>. On a disposed reactor the call does
-    /// nothing. See semantics-cs.md 2.1 and 3.3.
+    /// nothing.
     /// </remarks>
     /// <param name="action">The work to run on the scheduler's thread.</param>
     public void Queue(Action action)
@@ -148,7 +146,7 @@ public class Reactor : IDisposable
     /// </summary>
     /// <remarks>
     /// On a disposed reactor the call does nothing. An action still waiting for its delay when the shutdown
-    /// begins does not run. The base <see cref="Scheduler"/> keeps the queue, so every scheduler, built-in or written by the user, honours the delay. See semantics-cs.md 3.23.
+    /// begins does not run. The base <see cref="Scheduler"/> keeps the queue, so every scheduler, built-in or written by the user, honours the delay.
     /// </remarks>
     /// <param name="delay">How long the action waits, a positive time span.</param>
     /// <param name="action">The work to run on the scheduler's thread.</param>
@@ -168,7 +166,6 @@ public class Reactor : IDisposable
     /// <remarks>
     /// The first run is queued on the scheduler of this reactor and never runs inline, also not when the
     /// caller is on that thread. A null lambda acts as an empty one. On a disposed reactor nothing is created.
-    /// See semantics-cs.md 2.7–2.9 and 2.13.
     /// </remarks>
     /// <param name="lambda">The code of the reaction. Every register it reads becomes a dependency.</param>
     /// <returns>The new reaction, or null when this reactor is disposed or its scheduler is shutting down.</returns>
@@ -183,7 +180,6 @@ public class Reactor : IDisposable
     /// Creates a named reaction, like <see cref="Add(Action)"/>. The name shows up in
     /// <see cref="Reaction.Name"/> for logs and debugging.
     /// </summary>
-    /// <remarks>See semantics-cs.md 2.7 and 2.16.</remarks>
     /// <param name="name">The name of the reaction.</param>
     /// <param name="lambda">The code of the reaction. A null lambda acts as an empty one.</param>
     /// <returns>The new reaction, or null when this reactor is disposed or its scheduler is shutting down.</returns>
@@ -215,8 +211,7 @@ public class Reactor : IDisposable
     /// the result with an ordinary write, so the register triggers only when the result differs. The first run
     /// is queued; until then the register keeps its value. A null function writes <c>default(T)</c>.</para>
     /// <para>An exception from the function is logged and leaves the register unchanged. Disposing the
-    /// reaction or the reactor stops the computation, and the register keeps its last value.
-    /// See semantics-cs.md 8.1–8.7.</para>
+    /// reaction or the reactor stops the computation, and the register keeps its last value.</para>
     /// </remarks>
     /// <typeparam name="T">The type of the computed value.</typeparam>
     /// <param name="register">The register that receives the result. It belongs to the caller.</param>
@@ -363,7 +358,7 @@ public class Reactor : IDisposable
     /// Disposes every reaction of this reactor and detaches the reactor from its scheduler. Afterward
     /// <see cref="Add(Action)"/> creates nothing and <see cref="Queue(Action)"/> does nothing.
     /// </summary>
-    /// <remarks>Disposing twice is harmless. See semantics-cs.md 2.9 and 2.11.</remarks>
+    /// <remarks>Disposing twice is harmless.</remarks>
     public virtual void Dispose()
     {
         DisposeCore(false);

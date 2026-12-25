@@ -12,7 +12,6 @@ namespace Fluorine;
 /// A register remembers which reactions have read it and triggers exactly those.
 /// Registers can be inherited, and reading and triggering can be done from any thread.
 /// For a register that holds a value, use <see cref="Register{T}"/>.
-/// See semantics-cs.md 1.1, 1.3–1.5 and 1.11.
 /// </remarks>
 /// <example>
 /// <code>
@@ -33,7 +32,7 @@ public class Register
     /// <summary>
     /// A name for logs and debugging. It has no effect on behavior.
     /// </summary>
-    /// <remarks>The name is kept as set. See semantics-cs.md 1.9 and 1.10.</remarks>
+    /// <remarks>The name is kept as set.</remarks>
     public string Name { get; set; }
 
     /// <summary>
@@ -43,7 +42,7 @@ public class Register
     /// <remarks>
     /// The read goes to <see cref="Reaction.Current"/> while <see cref="Reaction.IsRecording"/> is true.
     /// Outside a reaction, and while the reaction is paused, the call does nothing.
-    /// It can be called from any thread. See semantics-cs.md 1.3 and 1.5.
+    /// It can be called from any thread.
     /// </remarks>
     public void RecordRead() => Scheduler.Current?.Recording?.Subscribe(this);
 
@@ -64,7 +63,7 @@ public class Register
     /// <remarks>
     /// Each connected reaction is queued on its own scheduler; none runs inline.
     /// <see cref="Register{T}"/> calls it for you when a write changes the value.
-    /// It can be called from any thread. See semantics-cs.md 1.4 and 1.5.
+    /// It can be called from any thread.
     /// </remarks>
     public void TriggerReactions()
     {
@@ -127,7 +126,7 @@ public class Register
 /// Equality is <see cref="object.Equals(object, object)"/>. An exception from the equality check
 /// reaches the writer, and nothing is stored or triggered.</para>
 /// <para>The constructors, the getter and the setter can be called from any thread, and values do
-/// not tear. See semantics-cs.md 1.6–1.18.</para>
+/// not tear.</para>
 /// </remarks>
 /// <typeparam name="T">The type of the stored value.</typeparam>
 /// <example>
@@ -157,7 +156,6 @@ public class Register<T>(T initial) : Register
     /// <remarks>
     /// Reading it records nothing, and setting it stores the value without comparing and without
     /// triggering. Use <see cref="Value"/> or <see cref="SetValue(T)"/> for an ordinary read or write.
-    /// See semantics-cs.md 1.12.
     /// </remarks>
     protected T StoredValue
     {
@@ -181,7 +179,7 @@ public class Register<T>(T initial) : Register
     /// The getter records a read and then returns the stored value. The setter compares the new value
     /// with the stored one using <see cref="object.Equals(object, object)"/>: an equal value stores
     /// nothing and triggers nothing; a different value is stored and triggers every reaction that read
-    /// this register. Both can be called from any thread. See semantics-cs.md 1.8, 1.13 and 1.16.
+    /// this register. Both can be called from any thread.
     /// </remarks>
     /// <value>The stored value.</value>
     public T Value
@@ -199,7 +197,7 @@ public class Register<T>(T initial) : Register
     /// Writes <paramref name="newValue"/> like the <see cref="Value"/> setter, and tells whether
     /// the value changed.
     /// </summary>
-    /// <remarks>Records no read. See semantics-cs.md 1.14.</remarks>
+    /// <remarks>Records no read.</remarks>
     /// <param name="newValue">The value to store.</param>
     /// <returns>True when the value was different and has been stored; false when it was equal.</returns>
     public bool SetValue(T newValue)
@@ -223,7 +221,7 @@ public class Register<T>(T initial) : Register
     /// <remarks>
     /// <paramref name="oldValue"/> is set also when the method returns false. The method records no
     /// read, so <paramref name="oldValue"/> is an untracked read: use it to release the old value,
-    /// not for control flow in a reaction. See semantics-cs.md 1.15.
+    /// not for control flow in a reaction.
     /// </remarks>
     /// <param name="newValue">The value to store.</param>
     /// <param name="oldValue">The value the register held before the call.</param>

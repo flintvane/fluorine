@@ -89,6 +89,6 @@ For the lower-level pattern of wrapping a control that holds its own data, see [
 
 ---
 
-*FormsReactor builds on reactors, pausing and `WinFormsScheduler` (cs 2, 2.24, 6). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*FormsReactor builds on reactors, pausing and `WinFormsScheduler`.*
 
 [← The WinForms scheduler](winforms-scheduler.md) · [Topics](../index.md) · [PersonEditor →](person-editor.md)

@@ -17,8 +17,7 @@ namespace Fluorine;
 /// read on the whole list. Values are compared with <see cref="object.Equals(object, object)"/>; an equal write
 /// stores nothing and triggers nothing.</para>
 /// <para>Reading and writing can be done from any thread, and creating a list needs no scheduler. A picture
-/// shares unchanged blocks with the picture it was built from and keeps no older picture alive.
-/// See semantics-cs.md 12.31–12.33.</para>
+/// shares unchanged blocks with the picture it was built from and keeps no older picture alive.</para>
 /// </remarks>
 /// <typeparam name="T">The element type.</typeparam>
 /// <example>
@@ -70,8 +69,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     /// <summary>
     /// The current picture of the list. Read it to enumerate the elements, or keep it to <c>Diff</c> against later.
     /// </summary>
-    /// <remarks>Records a read on the whole list: every write that changes the picture triggers the reaction.
-    /// See semantics-cs.md 12.31 and 12.32.</remarks>
+    /// <remarks>Records a read on the whole list: every write that changes the picture triggers the reaction.</remarks>
     public Version Value
     {
         get
@@ -83,7 +81,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     }
 
     /// <summary>The number of elements.</summary>
-    /// <remarks>Records a read on the whole list. See semantics-cs.md 12.32.</remarks>
+    /// <remarks>Records a read on the whole list.</remarks>
     public int Count
     {
         get
@@ -101,7 +99,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     /// <remarks>
     /// The getter records a read on that position and then, when the position is past the end, throws; a later
     /// write triggers the reaction when a value appears at that position or changes there. The watch follows the
-    /// index, not the element. The setter writes like <see cref="SetValue(int, T)"/>. See semantics-cs.md 12.31 and 12.32.
+    /// index, not the element. The setter writes like <see cref="SetValue(int, T)"/>.
     /// </remarks>
     /// <param name="index">The position.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is negative (nothing is recorded), or
@@ -142,7 +140,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     /// The reaction is triggered when the number of matches goes from zero to one or from one to zero, including
     /// through <see cref="Clear"/>. A further copy, or removing one copy while another remains, does not trigger it.
     /// Matching uses <see cref="object.Equals(object, object)"/>; <see cref="object.GetHashCode"/> must agree with it
-    /// and stay stable while the value is present. See semantics-cs.md 12.33.
+    /// and stay stable while the value is present.
     /// </remarks>
     /// <param name="item">The value to look for.</param>
     /// <returns>True when the value occurs at least once.</returns>
@@ -164,7 +162,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     /// <summary>
     /// Returns the first position whose value <see cref="object.Equals(object, object)"/> accepts.
     /// </summary>
-    /// <remarks>Records a read on the whole list. See semantics-cs.md 12.32.</remarks>
+    /// <remarks>Records a read on the whole list.</remarks>
     /// <param name="item">The value to look for.</param>
     /// <returns>The first matching index, or -1.</returns>
     public int IndexOf(T item)
@@ -173,7 +171,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     }
 
     /// <summary>Appends <paramref name="item"/> at the end.</summary>
-    /// <remarks>Records no read. See semantics-cs.md 12.31.</remarks>
+    /// <remarks>Records no read.</remarks>
     /// <param name="item">The element to append.</param>
     public void Add(T item)
     {
@@ -193,7 +191,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     /// </summary>
     /// <remarks>
     /// Watched positions at or after <paramref name="index"/> are triggered when their value now differs; earlier
-    /// positions are not. Records no read. See semantics-cs.md 12.31 and 12.32.
+    /// positions are not. Records no read.
     /// </remarks>
     /// <param name="index">The position, from 0 to <see cref="Count"/>; <see cref="Count"/> appends.</param>
     /// <param name="item">The element to insert.</param>
@@ -216,7 +214,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     /// <summary>
     /// Removes the first element that <see cref="object.Equals(object, object)"/> accepts, and shifts later positions.
     /// </summary>
-    /// <remarks>Records no read. See semantics-cs.md 12.31 and 12.32.</remarks>
+    /// <remarks>Records no read.</remarks>
     /// <param name="item">The value to remove.</param>
     /// <returns>True when an element was removed; false when there is none.</returns>
     public bool Remove(T item)
@@ -248,7 +246,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     /// </summary>
     /// <remarks>
     /// Watched positions at or after <paramref name="index"/> are triggered when their value now differs, including
-    /// the position that becomes absent at the end. Records no read. See semantics-cs.md 12.31 and 12.32.
+    /// the position that becomes absent at the end. Records no read.
     /// </remarks>
     /// <param name="index">The position to remove.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside the list.</exception>
@@ -275,7 +273,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     /// </summary>
     /// <remarks>
     /// An equal value stores nothing, publishes nothing and triggers nothing, and the stored instance stays.
-    /// An index outside the list throws and publishes nothing. Records no read. See semantics-cs.md 12.29 and 12.31.
+    /// An index outside the list throws and publishes nothing. Records no read.
     /// </remarks>
     /// <param name="index">The position to write.</param>
     /// <param name="value">The value to store.</param>
@@ -292,7 +290,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     /// <remarks>
     /// <paramref name="oldValue"/> is read without recording: use it to release the old value, not for control flow
     /// in a reaction. When the equality check throws, <paramref name="oldValue"/> is the stored value and nothing is
-    /// stored or triggered. See semantics-cs.md 12.29.
+    /// stored or triggered.
     /// </remarks>
     /// <param name="index">The position to write.</param>
     /// <param name="value">The value to store.</param>
@@ -324,7 +322,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     /// <summary>Removes every element.</summary>
     /// <remarks>
     /// It triggers whole-list reads, watched positions that held a value, and presence reads of values that were
-    /// there. On an empty list it triggers nothing. Records no read. See semantics-cs.md 12.31 and 12.33.
+    /// there. On an empty list it triggers nothing. Records no read.
     /// </remarks>
     public void Clear()
     {
@@ -354,7 +352,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     }
 
     /// <summary>Enumerates the current picture, <see cref="Value"/>, in index order.</summary>
-    /// <remarks>Records a read on the whole list. See semantics-cs.md 12.32.</remarks>
+    /// <remarks>Records a read on the whole list.</remarks>
     /// <returns>An enumerator over the current elements.</returns>
     public IEnumerator<T> GetEnumerator() => Value.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -693,7 +691,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     /// </summary>
     /// <remarks>
     /// A picture never changes, and reads on it record nothing. Enumeration is in index order. A picture keeps no
-    /// older picture alive. See semantics-cs.md 12.30 and 12.31.
+    /// older picture alive.
     /// </remarks>
     public sealed class Version : IEnumerable<T>
     {
@@ -761,7 +759,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
         /// <see cref="ChangeKind.Added"/> for an index past the older length, and <see cref="ChangeKind.Removed"/> for an
         /// index past the newer length. Changes come in index order. An insert in the middle therefore shows as <c>Updated</c> at the shifted indexes and <c>Added</c> at the new tail.</para>
         /// <para>Diff changes neither picture and does not mark either as seen. Blocks both pictures still share are
-        /// skipped. See semantics-cs.md 12.30 and 12.33.</para>
+        /// skipped.</para>
         /// </remarks>
         /// <param name="previous">An earlier picture of this list. Null counts as empty.</param>
         /// <returns>The changes, or an empty array when the pictures hold the same values.</returns>
@@ -857,7 +855,6 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
     }
 
     /// <summary>The kind of one entry in the result of <see cref="Version.Diff"/>.</summary>
-    /// <remarks>See semantics-cs.md 12.30.</remarks>
     public enum ChangeKind
     {
         /// <summary>The index is past the older length: a value appeared there.</summary>

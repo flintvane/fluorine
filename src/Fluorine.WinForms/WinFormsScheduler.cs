@@ -21,8 +21,7 @@ namespace Fluorine;
 /// <see cref="Reactive.UnhandledException"/> and the loop keeps going.</para>
 /// <para>After the shutdown has finished, a scheduler made by <see cref="CreateNew(string)"/> ends the message loop it
 /// created, and one attached with <see cref="AttachToCurrent"/> leaves the application's loop running.
-/// <see cref="Scheduler.Current"/> is null on that thread afterwards, and work offered later is dropped.
-/// See semantics-cs.md 3.7, 3.8 and 6.1–6.3.</para>
+/// <see cref="Scheduler.Current"/> is null on that thread afterwards, and work offered later is dropped.</para>
 /// </remarks>
 /// <example>
 /// <code>
@@ -77,8 +76,7 @@ public sealed class WinFormsScheduler : Scheduler
     /// constructed. <c>Application.Run(new Form())</c> constructs the form first, so attaching in the form
     /// constructor finds no context and throws.</para>
     /// <para>Calling it again on the same thread returns the scheduler that is already attached. The scheduler uses
-    /// the loop that is already running, so the shutdown leaves that loop running (semantics-cs.md 3.7).
-    /// See semantics-cs.md 6.1 and 6.2.</para>
+    /// the loop that is already running, so the shutdown leaves that loop running.</para>
     /// </remarks>
     /// <returns>The scheduler of the calling thread.</returns>
     /// <exception cref="ReactiveException">The calling thread already has a scheduler of another type, or it has no
@@ -299,7 +297,7 @@ public sealed class WinFormsScheduler : Scheduler
     /// </summary>
     /// <remarks>
     /// If the action throws, the exception reaches the caller of <c>CreateNew</c> and is not logged; the new
-    /// scheduler keeps running. See semantics-cs.md 6.1.
+    /// scheduler keeps running.
     /// </remarks>
     /// <param name="name">The thread name, shown in logs and debuggers. It must not be null or empty.</param>
     /// <param name="a">The action to run on the new thread, for example to create a form.</param>

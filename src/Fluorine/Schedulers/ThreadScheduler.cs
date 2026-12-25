@@ -10,7 +10,7 @@ namespace Fluorine;
 /// </summary>
 /// <remarks>
 /// Create it with <see cref="CreateNew(string)"/>. Queueing never blocks. After <see cref="Scheduler.Shutdown"/>
-/// has finished, the thread ends. See semantics-cs.md 4.1–4.3.
+/// has finished, the thread ends.
 /// </remarks>
 /// <example>
 /// <code>
@@ -62,7 +62,7 @@ public sealed class ThreadScheduler : Scheduler
     /// </summary>
     /// <remarks>
     /// If the action throws, the exception reaches the caller of <c>CreateNew</c> and is not logged; the new
-    /// scheduler keeps running. See semantics-cs.md 4.2a.
+    /// scheduler keeps running.
     /// </remarks>
     /// <param name="name">The thread name, shown in logs and debuggers.</param>
     /// <param name="a">The action to run on the new thread, for example to create reactors there.</param>

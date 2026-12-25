@@ -126,8 +126,4 @@ When the two pictures come from the same list, they share the blocks that did no
 
 There is no separate "inserted" or "deleted" event. Those are a position changing, `Contains` changing, or `ChangeKind.Added`, `ChangeKind.Removed` and `ChangeKind.Updated` from `Diff`.
 
----
-
-*Position and presence reads follow register recording (§7.1, cs 12.31–12.33). Versions and `Diff` follow cs 12.30 and 12.15. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
-
 [← Reactive arrays](reactive-arrays.md) · [Topics](../index.md) · [Reactive queues →](reactive-queues.md)

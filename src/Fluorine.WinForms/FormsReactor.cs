@@ -33,8 +33,7 @@ namespace Fluorine;
 /// only when the value it computed differs from the last one it wrote.</para>
 /// <para>When a bound control is disposed first, its binding unhooks its handlers and disposes its reaction.
 /// On a reactor that is already disposed, or whose scheduler has shut down, a <c>Bind*</c> call binds nothing.
-/// The <c>Bind*</c> methods throw <see cref="ArgumentNullException"/> for a null argument.
-/// See semantics-cs.md 2.1–2.24 and 6.1.</para>
+/// The <c>Bind*</c> methods throw <see cref="ArgumentNullException"/> for a null argument.</para>
 /// </remarks>
 /// <example>
 /// <code>
@@ -60,8 +59,7 @@ public class FormsReactor : Reactor
     /// Creates a reactor for one screen on the scheduler of the calling thread, <see cref="Scheduler.Current"/>.
     /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.
     /// </summary>
-    /// <remarks>Call it on the UI thread after <see cref="WinFormsScheduler.AttachToCurrent"/>.
-    /// See semantics-cs.md 2.2.</remarks>
+    /// <remarks>Call it on the UI thread after <see cref="WinFormsScheduler.AttachToCurrent"/>.</remarks>
     /// <exception cref="ReactiveException">The calling thread has no scheduler.</exception>
     public FormsReactor(bool keepAlive=true): base(keepAlive)
     {
@@ -71,7 +69,7 @@ public class FormsReactor : Reactor
     /// Creates a reactor for one screen whose bindings run on <paramref name="scheduler"/>.
     /// The scheduler keeps it alive until it is disposed or the scheduler shuts down.
     /// </summary>
-    /// <remarks>Pass the scheduler of the thread that owns the controls. See semantics-cs.md 2.3.</remarks>
+    /// <remarks>Pass the scheduler of the thread that owns the controls.</remarks>
     /// <param name="scheduler">The scheduler that runs the bindings, normally a <see cref="WinFormsScheduler"/>.</param>
     /// <exception cref="ReactiveException"><paramref name="scheduler"/> is null.</exception>
     public FormsReactor(Scheduler scheduler): base(scheduler)
@@ -294,7 +292,6 @@ public class FormsReactor : Reactor
     /// <remarks>
     /// Dispose it before the child controls: the base <c>Dispose</c> of a <c>UserControl</c> disposes its boxes,
     /// and a reaction must not assign into a disposed box. Calling it again does nothing.
-    /// See semantics-cs.md 2.24.
     /// </remarks>
     public override void Dispose()
     {

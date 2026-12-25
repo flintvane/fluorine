@@ -18,8 +18,7 @@ namespace Fluorine;
 /// values, with <see cref="object.Equals(object, object)"/>, so writing an equal value changes nothing and
 /// triggers nothing. A write that changes the contents publishes one new picture atomically. Writes record
 /// no read. A null key throws <see cref="System.ArgumentNullException"/>; a null value is allowed. Reading and
-/// writing can be done from any thread, and creating a dictionary needs no scheduler.
-/// See semantics-cs.md 12.1–12.17 and 12.23.</para>
+/// writing can be done from any thread, and creating a dictionary needs no scheduler.</para>
 /// </remarks>
 /// <typeparam name="TKey">The key type.</typeparam>
 /// <typeparam name="TValue">The value type.</typeparam>
@@ -41,10 +40,10 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// The current picture of the dictionary. Read it to enumerate the entries, or keep it to <c>Diff</c> against later.
     /// </summary>
     /// <remarks>Records a read on the whole dictionary: every write that changes the contents triggers the
-    /// reaction. See semantics-cs.md 12.10 and 12.12.</remarks>
+    /// reaction.</remarks>
     public abstract DictionaryVersion<TKey, TValue> Entries { get; }
     /// <summary>The number of keys.</summary>
-    /// <remarks>Records a read on the whole dictionary. See semantics-cs.md 12.10.</remarks>
+    /// <remarks>Records a read on the whole dictionary.</remarks>
     public abstract int Count { get; }
     /// <summary>
     /// Gets the value of <paramref name="key"/>, or adds or replaces it. Reading it inside a reaction subscribes
@@ -55,7 +54,7 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// absent key. Adding or removing the key, or changing its value, triggers the reaction; other keys do
     /// not.</para>
     /// <para>The setter writes like <see cref="SetValue(TKey, TValue)"/>: an equal value changes nothing, and
-    /// replacing a value keeps the stored key instance. See semantics-cs.md 12.5, 12.6 and 12.9.</para>
+    /// replacing a value keeps the stored key instance.</para>
     /// </remarks>
     /// <param name="key">The key.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="key"/> is null.</exception>
@@ -63,11 +62,11 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     public abstract TValue this[TKey key] { get; set; }
     /// <summary>The keys of the current picture, the same as <c>Entries.Keys</c>.</summary>
     /// <remarks>Records a read on the whole dictionary, as <see cref="Entries"/> does. A sorted dictionary yields
-    /// its keys in comparer order. See semantics-cs.md 12.10 and 12.25.</remarks>
+    /// its keys in comparer order.</remarks>
     public abstract IEnumerable<TKey> Keys { get; }
     /// <summary>The values of the current picture, the same as <c>Entries.Values</c>.</summary>
     /// <remarks>Records a read on the whole dictionary, as <see cref="Entries"/> does. A sorted dictionary yields
-    /// its values in key order. See semantics-cs.md 12.10 and 12.25.</remarks>
+    /// its values in key order.</remarks>
     public abstract IEnumerable<TValue> Values { get; }
     /// <summary>
     /// Tells whether <paramref name="key"/> is present. Inside a reaction, this subscribes to the presence of that
@@ -76,7 +75,6 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// <remarks>
     /// The read is recorded also when the key is absent. Adding or removing the key, including through
     /// <see cref="Clear"/>, triggers the reaction; replacing its value and other keys do not.
-    /// See semantics-cs.md 12.8.
     /// </remarks>
     /// <param name="key">The key to look for.</param>
     /// <returns>True when the key is present.</returns>
@@ -88,7 +86,7 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// </summary>
     /// <remarks>
     /// The read is recorded also when the key is absent. Adding or removing the key, or changing its value,
-    /// triggers the reaction; other keys do not. See semantics-cs.md 12.9.
+    /// triggers the reaction; other keys do not.
     /// </remarks>
     /// <param name="key">The key to look up.</param>
     /// <param name="value">The value, when the method returns true.</param>
@@ -98,8 +96,7 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// <summary>
     /// Adds <paramref name="key"/> with <paramref name="value"/> when the key is absent.
     /// </summary>
-    /// <remarks>When the key is present, its value stays as it is and nothing is triggered. Records no read.
-    /// See semantics-cs.md 12.5.</remarks>
+    /// <remarks>When the key is present, its value stays as it is and nothing is triggered. Records no read.</remarks>
     /// <param name="key">The key to add.</param>
     /// <param name="value">Its value.</param>
     /// <returns>True when the key was added; false when it was present.</returns>
@@ -111,7 +108,6 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// <remarks>
     /// An equal value stores nothing and triggers nothing. Replacing a value keeps the stored key instance and
     /// triggers the value reads of that key and the whole-dictionary reads. Records no read.
-    /// See semantics-cs.md 12.5 and 12.6.
     /// </remarks>
     /// <param name="key">The key.</param>
     /// <param name="value">The value to store.</param>
@@ -123,7 +119,7 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// </summary>
     /// <remarks>
     /// <paramref name="oldValue"/> is read without recording: use it to release the old value, not for control
-    /// flow in a reaction. See semantics-cs.md 12.5.
+    /// flow in a reaction.
     /// </remarks>
     /// <param name="key">The key.</param>
     /// <param name="value">The value to store.</param>
@@ -134,7 +130,7 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// <summary>
     /// Removes <paramref name="key"/> and its value when the key is present.
     /// </summary>
-    /// <remarks>Records no read. See semantics-cs.md 12.5.</remarks>
+    /// <remarks>Records no read.</remarks>
     /// <param name="key">The key to remove.</param>
     /// <returns>True when the key was removed; false when it was absent.</returns>
     /// <exception cref="System.ArgumentNullException"><paramref name="key"/> is null.</exception>
@@ -144,7 +140,7 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// </summary>
     /// <remarks>
     /// It triggers whole-dictionary reads and the presence and value reads of the keys that were there. On an
-    /// empty dictionary it triggers nothing. Records no read. See semantics-cs.md 12.5 and 12.8.
+    /// empty dictionary it triggers nothing. Records no read.
     /// </remarks>
     public abstract void Clear();
     /// <summary>
@@ -157,8 +153,7 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// uses the key comparer of this dictionary. The <c>Removed</c> steps run first, then the <c>Added</c>
     /// steps, then the <c>Updated</c> steps, each on the contents left by the steps before it.</para>
     /// <para>One picture is published. Whole-dictionary reads are triggered once, presence reads for keys added
-    /// or removed, and value reads for keys added, removed or changed. Records no read.
-    /// See semantics-cs.md 12.17.</para>
+    /// or removed, and value reads for keys added, removed or changed. Records no read.</para>
     /// </remarks>
     /// <param name="changes">The steps to execute, such as the result of <see cref="DictionaryVersion{TKey,TValue}.Diff"/>.</param>
     /// <returns>True when the contents changed.</returns>
@@ -167,7 +162,7 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// <c>Added</c> step a present one. The dictionary is left unchanged.</exception>
     public abstract bool Apply(IEnumerable<DictChange<TKey, TValue>> changes);
     /// <summary>Enumerates the entries of the current picture, <see cref="Entries"/>.</summary>
-    /// <remarks>Records a read on the whole dictionary. See semantics-cs.md 12.10.</remarks>
+    /// <remarks>Records a read on the whole dictionary.</remarks>
     /// <returns>An enumerator over the current entries.</returns>
     public abstract IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -177,7 +172,7 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// </summary>
     /// <remarks>
     /// A hash code must stay stable while its key is present. A type such as <see cref="System.StringComparer"/>
-    /// implements both comparer interfaces; cast it to pick this overload. See semantics-cs.md 12.2 and 12.23.
+    /// implements both comparer interfaces; cast it to pick this overload.
     /// </remarks>
     /// <param name="comparer">The equality comparer for the keys.</param>
     /// <returns>A new, empty hashed dictionary.</returns>
@@ -188,7 +183,7 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// </summary>
     /// <remarks>
     /// Ordering replaces <c>Equals</c> and <c>GetHashCode</c> for the keys. A comparison result must stay stable
-    /// while the key is present. Null means <see cref="Comparer{T}.Default"/>. See semantics-cs.md 12.23 and 12.24.
+    /// while the key is present. Null means <see cref="Comparer{T}.Default"/>.
     /// </remarks>
     /// <param name="comparer">The comparer for the keys.</param>
     /// <returns>A new, empty sorted dictionary.</returns>
@@ -208,7 +203,7 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
     /// <paramref name="preferSorting"/> is a preference. When <typeparamref name="TKey"/> is not comparable, the
     /// result is quietly a <see cref="ReactiveHashedDictionary{TKey,TValue}"/>. A type is comparable when it
     /// implements <see cref="System.IComparable{T}"/> or <see cref="System.IComparable"/>, is an enum, or is a
-    /// <see cref="System.Nullable{T}"/> of such a type. See semantics-cs.md 12.23.
+    /// <see cref="System.Nullable{T}"/> of such a type.
     /// </remarks>
     /// <param name="preferSorting">True to get a dictionary that enumerates and diffs in key order, when the key type allows it.</param>
     /// <returns>A new, empty dictionary.</returns>
@@ -231,7 +226,7 @@ public abstract class ReactiveDictionary<TKey, TValue> : Register, IEnumerable<K
 /// </summary>
 /// <remarks>
 /// A picture never changes. Reads on it record nothing. A picture keeps no older picture alive. Each
-/// dictionary has its own concrete picture type. See semantics-cs.md 12.1, 12.11, 12.12 and 12.15.
+/// dictionary has its own concrete picture type.
 /// </remarks>
 /// <typeparam name="TKey">The key type.</typeparam>
 /// <typeparam name="TValue">The value type.</typeparam>
@@ -247,8 +242,7 @@ public abstract class DictionaryVersion<TKey, TValue> : IReadOnlyDictionary<TKey
     /// <see cref="DictChange{TKey,TValue}.Value"/> and <see cref="DictChange{TKey,TValue}.PreviousValue"/>. A sorted
     /// dictionary yields the changes in key order.</para>
     /// <para>Diff changes neither picture and does not mark either of them as seen; store this picture yourself.
-    /// The result can be passed to <see cref="ReactiveDictionary{TKey,TValue}.Apply"/> of another dictionary.
-    /// See semantics-cs.md 12.13 and 12.25.</para>
+    /// The result can be passed to <see cref="ReactiveDictionary{TKey,TValue}.Apply"/> of another dictionary.</para>
     /// </remarks>
     /// <param name="previous">An earlier picture of the same dictionary. Null counts as empty.</param>
     /// <returns>The changes, or an empty array when the pictures hold the same entries.</returns>
@@ -299,7 +293,6 @@ public abstract class DictionaryVersion<TKey, TValue> : IReadOnlyDictionary<TKey
 /// One change between two pictures of a dictionary, as returned by
 /// <see cref="DictionaryVersion{TKey,TValue}.Diff"/> and accepted by <see cref="ReactiveDictionary{TKey,TValue}.Apply"/>.
 /// </summary>
-/// <remarks>See semantics-cs.md 12.13 and 12.17.</remarks>
 /// <typeparam name="TKey">The key type.</typeparam>
 /// <typeparam name="TValue">The value type.</typeparam>
 /// <param name="kind">What happened to the key.</param>

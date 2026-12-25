@@ -176,8 +176,4 @@ static void ReportNew(
 
 To show a set in a WPF `ItemsControl` or `ListBox`, use `ObservableCollectionConverter` ([Showing a reactive set in WPF](observable-collections.md)).
 
----
-
-*Membership reads follow register recording (§7.1, cs 12.8–12.11); writing, including `Set`, follows cs 12.4; `Apply` follows cs 12.16; versions and `Diff` follow cs 12.12–12.15; `ReactiveSet<T>` follows cs 12.1; `Create` follows cs 12.23; queued runs coalesce as usual (§4.4). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
-
 [← Synchronous calls](synchronous-calls.md) · [Topics](../index.md) · [Reactive dictionaries →](reactive-dictionaries.md)

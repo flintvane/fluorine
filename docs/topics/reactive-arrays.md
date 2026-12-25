@@ -112,8 +112,4 @@ public readonly struct Change
 
 When the two pictures come from the same array, they share the blocks that did not change. `Diff` skips a block both pictures still point at. Two unrelated pictures with the same slots still yield an empty `Diff`, without that shared-block shortcut.
 
----
-
-*Slot reads follow register recording (§7.1, cs 12.28–12.30). Versions and `Diff` follow cs 12.30 and 12.15. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
-
 [← Reactive multi-dictionaries](reactive-multi-dictionaries.md) · [Topics](../index.md) · [Reactive lists →](reactive-lists.md)

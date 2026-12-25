@@ -13,14 +13,14 @@ var loose   = new Reactor(keepAlive: false); // collected when nothing reference
 reactor.Name = "customer view";
 ```
 
-- `Reactor()` captures `Scheduler.Current` (cs 2.2). On a thread without a scheduler it throws `ReactiveException`.
-- `Reactor(Scheduler)` uses the scheduler you pass (cs 2.3).
-- Those two keep the reactor alive. `Reactor(bool keepAlive)` and `Reactor(Scheduler, bool keepAlive)` are the same, and choose whether the scheduler keeps the reactor alive (cs 2.5a). With `keepAlive: false` the scheduler holds the reactor weakly.
-- All reactions of a reactor run on its scheduler (§12.4). Reactions for another loop go into another reactor.
+- `Reactor()` captures `Scheduler.Current`. On a thread without a scheduler it throws `ReactiveException`.
+- `Reactor(Scheduler)` uses the scheduler you pass.
+- Those two keep the reactor alive. `Reactor(bool keepAlive)` and `Reactor(Scheduler, bool keepAlive)` are the same, and choose whether the scheduler keeps the reactor alive. With `keepAlive: false` the scheduler holds the reactor weakly.
+- All reactions of a reactor run on its scheduler. Reactions for another loop go into another reactor.
 
 ## Ownership
 
-Lifetimes are explicit (§12). The typical owner is the object whose state the reactions keep up to date:
+Lifetimes are explicit. The typical owner is the object whose state the reactions keep up to date:
 
 ```csharp
 class CustomerView : IDisposable
@@ -37,9 +37,9 @@ class CustomerView : IDisposable
 }
 ```
 
-Registers and reactions refer to each other strongly (§12.1). A reaction lives until it, or its reactor, is disposed.
+Registers and reactions refer to each other strongly. A reaction lives until it, or its reactor, is disposed.
 
-Whether the scheduler keeps a reactor alive is fixed when the reactor is created (cs 2.5a, §12.13). `Reactor()` and `Reactor(Scheduler)` keep the reactor alive until it is disposed or the scheduler shuts down. `Reactor(bool keepAlive)` and `Reactor(Scheduler, bool keepAlive)` take the choice: with `keepAlive: false` the scheduler holds the reactor weakly, so the reactor lives only as long as its owner or the registers its reactions read still reference it, and it can be collected without being disposed. Queued runs of its reactions, immediate or timed, do not keep the reactor alive; if the reactor is collected before a queued run starts, that run does not happen. A shutdown disposes the reactors that are still alive.
+Whether the scheduler keeps a reactor alive is fixed when the reactor is created. `Reactor()` and `Reactor(Scheduler)` keep the reactor alive until it is disposed or the scheduler shuts down. `Reactor(bool keepAlive)` and `Reactor(Scheduler, bool keepAlive)` take the choice: with `keepAlive: false` the scheduler holds the reactor weakly, so the reactor lives only as long as its owner or the registers its reactions read still reference it, and it can be collected without being disposed. Queued runs of its reactions, immediate or timed, do not keep the reactor alive; if the reactor is collected before a queued run starts, that run does not happen. A shutdown disposes the reactors that are still alive.
 
 An `AutoNotify` object is created with `keepAlive: false`, so it needs no `Dispose` to be freed. A plain `Reactor` lives until `Dispose` or shutdown unless it is created with `keepAlive: false`. A `FormsReactor` has only the constructors without `keepAlive`, so the scheduler keeps it alive. `Dispose` is how to stop a reaction early.
 
@@ -47,18 +47,18 @@ An `AutoNotify` object is created with `keepAlive: false`, so it needs no `Dispo
 
 ## What disposal does
 
-Disposing a reaction removes all its subscriptions, and its lambda never executes again (§12.5, cs 2.17):
+Disposing a reaction removes all its subscriptions, and its lambda never executes again:
 
 - a run that is queued but not started does not execute the lambda;
 - later triggers have no effect;
 - a run in progress completes, and causes no further run;
-- disposing from another thread, from inside the reaction itself, or twice, is fine (§12.6).
+- disposing from another thread, from inside the reaction itself, or twice, is fine.
 
-Disposing a reactor disposes every reaction in it (cs 2.11). Disposing a single reaction removes it from its reactor (cs 2.12).
+Disposing a reactor disposes every reaction in it. Disposing a single reaction removes it from its reactor.
 
 ## A disposed reactor
 
-`Add` on a disposed reactor creates nothing and returns `null` (cs 2.9). This is not an error; it can happen when an add coincides with a shutdown. `Queue(Action)` on a disposed reactor does nothing (cs 2.1). A reactor created on a scheduler that is shutting down behaves as a disposed reactor (cs 2.4).
+`Add` on a disposed reactor creates nothing and returns `null`. This is not an error; it can happen when an add coincides with a shutdown. `Queue(Action)` on a disposed reactor does nothing. A reactor created on a scheduler that is shutting down behaves as a disposed reactor.
 
 ## Marked methods
 
@@ -76,12 +76,8 @@ reactor.AddReactiveMethods(watcher);
 reactor.Queue(() => statusBar.Text = "Saved");
 ```
 
-`Reactor.Queue(Action)` runs the action on the reactor's scheduler (cs 2.1). It is ordinary work: it records no reads. See [Schedulers](schedulers.md).
+`Reactor.Queue(Action)` runs the action on the reactor's scheduler. It is ordinary work: it records no reads. See [Schedulers](schedulers.md).
 
 *Elsewhere: the same scenario in MobX, Vue, Solid, Knockout, Tracker, SignalsDotnet and Rx.NET: [Side by side: Dispose](side-by-side/dispose.md).*
-
----
-
-*Spec references: §12; cs 2.1-2.17. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Equality: what counts as a change](equality.md) · [Topics](../index.md) · [Schedulers →](schedulers.md)

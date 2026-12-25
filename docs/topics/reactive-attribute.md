@@ -174,6 +174,6 @@ A `[Reactive]` property that the generator cannot fill in is reported as an erro
 
 ---
 
-*The method scan and the generator are library helpers built on reactors, registers and `AutoNotify` (cs 2, cs 11). (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*The method scan and the generator are library helpers built on reactors, registers and `AutoNotify`.*
 
 [← Rules of thumb](rules-of-thumb.md) · [Topics](../index.md) · [Timed runs →](timed-runs.md)

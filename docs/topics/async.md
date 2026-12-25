@@ -2,7 +2,7 @@
 
 # 16. Async code inside a reaction
 
-A reaction's lambda is a synchronous call (§10.2). An `async` lambda is still allowed, and its first part belongs to the run (cs 9.1).
+A reaction's lambda is a synchronous call. An `async` lambda is still allowed, and its first part belongs to the run.
 
 ## Which part is the run
 
@@ -46,9 +46,5 @@ reactor.Add(async () =>
 Writing a register after the `await` is ordinary threading: it triggers the reactions that read it, as any write does. A display reaction reading `searchResults` then shows the result.
 
 *Elsewhere: the same scenario in MobX, Vue, Solid, Knockout, Tracker, SignalsDotnet and Rx.NET: [Side by side: Async in a reaction](side-by-side/async.md).*
-
----
-
-*Spec references: §10.2; cs 9.1. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← Shutting down](shutdown.md) · [Topics](../index.md) · [Rules of thumb →](rules-of-thumb.md)

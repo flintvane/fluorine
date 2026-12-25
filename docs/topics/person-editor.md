@@ -138,6 +138,6 @@ Dispose the `FormsReactor` before the child controls. The base `Dispose` dispose
 
 ---
 
-*The demo uses AutoNotify (cs 11), Computed (cs 8), the `[Reactive]` generator, DispatcherScheduler.CreateNew (cs 5.2), WinFormsScheduler (cs 6), FormsReactor and `ObservableCollectionConverter`. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
+*The demo uses AutoNotify, Computed, the `[Reactive]` generator, DispatcherScheduler.CreateNew, WinFormsScheduler, FormsReactor and `ObservableCollectionConverter`.*
 
 [← Binding a model to WinForms](winforms-binding.md) · [Topics](../index.md) · [Comparison with other frameworks →](comparison.md)

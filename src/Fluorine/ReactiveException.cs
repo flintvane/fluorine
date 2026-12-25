@@ -6,9 +6,8 @@ namespace Fluorine;
 /// Signals a usage error of the Fluorine library, such as creating a reactor on a thread without a scheduler.
 /// </summary>
 /// <remarks>
-/// It is thrown to the caller as an ordinary exception and is not logged. The cases are listed in
-/// section 10 of semantics-cs.md. Exceptions from .NET or from your own code keep their own type.
-/// See semantics-cs.md 7.2 and 10.
+/// It is thrown to the caller as an ordinary exception and is not logged.
+/// Exceptions from .NET or from your own code keep their own type.
 /// </remarks>
 public class ReactiveException : Exception
 {

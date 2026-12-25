@@ -2,11 +2,11 @@
 
 # 6. Equality: what counts as a change
 
-A write only counts as a change when the new value differs from the stored one. A write that changes nothing triggers nothing (§3.2).
+A write only counts as a change when the new value differs from the stored one. A write that changes nothing triggers nothing.
 
 ## The comparison
 
-The comparison is `object.Equals(value, stored)` (cs 1.16). That calls the `Equals(object)` override of the type; implementing `IEquatable<T>` alone is not enough.
+The comparison is `object.Equals(value, stored)`. That calls the `Equals(object)` override of the type; implementing `IEquatable<T>` alone is not enough.
 
 ```csharp
 var name = new Register<string>("Ada");
@@ -16,10 +16,10 @@ name.Value = "Augusta";  // different: stored, reactions triggered
 
 ## Choosing value types
 
-Equality decides whether reactions run, so it has to say what you mean (§3.3):
+Equality decides whether reactions run, so it has to say what you mean:
 
 - **Immutable values with value equality** work best: strings, numbers, enums, and your own immutable classes that override `Equals` and `GetHashCode`.
-- **Reference equality** is usually too weak. Changing a field inside an object stored in a register is invisible to the register; give the object its own registers instead (§14.2).
+- **Reference equality** is usually too weak. Changing a field inside an object stored in a register is invisible to the register; give the object its own registers instead.
 - **Floating point:** `double.Equals` treats `NaN` as equal to itself, unlike `==`. That is the comparison Fluorine uses.
 
 ```csharp
@@ -38,11 +38,11 @@ selection.Value = new Range(0, 0);   // equal by value: nothing happens
 
 ## When Equals throws
 
-The comparison is user code and runs outside any lock. An exception from it reaches the code that wrote; nothing is stored and nothing is triggered (cs 1.17, §3.1c).
+The comparison is user code and runs outside any lock. An exception from it reaches the code that wrote; nothing is stored and nothing is triggered.
 
 ## Racing writers
 
-Two threads writing the same register at once can cause at most one extra run, or a write that compares equal to a value that is being replaced. That is equivalent to the writes happening in the other order. No change is lost (§3.1b).
+Two threads writing the same register at once can cause at most one extra run, or a write that compares equal to a value that is being replaced. That is equivalent to the writes happening in the other order. No change is lost.
 
 A hashed set (`ReactiveHashedSet<T>`) uses an `IEqualityComparer<T>` for membership ([Reactive sets](reactive-sets.md)). Hash codes must stay stable while an element is in the set.
 
@@ -55,9 +55,5 @@ A hashed set (`ReactiveHashedSet<T>`) uses an `IEqualityComparer<T>` for members
 `ReactiveQueue<T>` does not compare its elements: an equal value is another element ([Reactive queues](reactive-queues.md)).
 
 `ReactiveMultiDictionary<TKey, TValue>` matches keys the way the dictionary on that side matches keys, and values the way the set on that side matches values. A hash side uses its `IEqualityComparer`. A sorted side uses its `IComparer`, and a comparison of zero is the same element. A hash code or comparison result must stay stable while that key or value is present. Compare two pictures with `Diff` ([Reactive multi-dictionaries](reactive-multi-dictionaries.md)).
-
----
-
-*Spec references: §3, §14.2; cs 1.16, 1.17. (§ = spec/semantics.md 0.10, cs = spec/semantics-cs.md 0.6)*
 
 [← When reactions run](when-reactions-run.md) · [Topics](../index.md) · [Reactors and lifetimes →](reactors.md)
