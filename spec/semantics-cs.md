@@ -42,8 +42,8 @@ The classes below are the standard realisation of a register. Other storage mode
 
 **Reactors**
 2.1 A reactor is associated with exactly one scheduler. It offers the same queueing interface as a scheduler (12.4). `Reactor.Queue(Action)` queues the action on the reactor's scheduler (3.3). On a disposed reactor it does nothing.
-2.2 `Reactor()` creates a reactor on `Scheduler.Current`, captured at creation (11.2). When the calling thread has no scheduler, it throws `ReactiveException` (11.4, 15.2).
-2.3 `Reactor(Scheduler scheduler)` creates a reactor on the given scheduler. Passing null throws `ReactiveException` (15.2).
+2.2 `Reactor()` creates a reactor on `Scheduler.Current`, or on `Scheduler.Default` when `Scheduler.Current` is null, captured at creation (11.2, 3.13a). When both are null, it throws `ReactiveException` (11.4, 15.2).
+2.3 `Reactor(Scheduler scheduler)` creates a reactor on the given scheduler, or on `Scheduler.Default` when `scheduler` is null (3.13a). When both are null, it throws `ReactiveException` (11.4, 15.2).
 2.4 A reactor created on a scheduler that has started its shutdown or has shut down is created without an error, and it behaves as a disposed reactor: `Add` creates nothing and returns null (2.9, 11.15).
 2.5 `Reactor.Name` is a settable property, for logs and debugging.
 2.5a `Reactor(bool keepAlive)` and `Reactor(Scheduler scheduler, bool keepAlive)` create a reactor like 2.2 and 2.3. With `keepAlive: false` the scheduler holds the reactor weakly (12.13), and queued runs of its reactions, immediate or timed, do not keep it alive. The constructors without `keepAlive` keep the reactor alive.
@@ -113,6 +113,7 @@ The classes below are the standard realisation of a register. Other storage mode
 3.11 The static class `Reactive` knows all schedulers. A scheduler whose shutdown has finished is removed from that list. `Reactive.Shutdown()` requests the shutdown of every scheduler without waiting between them, and then waits until all of them have finished (11.17), except the scheduler of the calling thread, which is not waited for. It can be called from inside a reaction. The rules of `Scheduler.Shutdown()` apply to each scheduler (3.8).
 3.12 Schedulers work together and never interfere with each other (11.7a). Any reactor can be given any scheduler.
 3.13 `Scheduler.ForThread(Thread)` returns the scheduler of that thread, or null when it has none or its scheduler has shut down. A scheduler that has shut down is no longer kept in the list of schedulers per thread. `Scheduler.Current` is the scheduler of the calling thread (3.6). A thread has at most one scheduler, of any type. Attaching or creating a second scheduler on a thread that already has one throws `ReactiveException` (15.2), except that `AttachToCurrent` returns the scheduler of the same type that is already attached (5.3, 6.1).
+3.13a `Scheduler.Default` is a public static field (initially null) that holds a fallback scheduler used when a reactor is created without a scheduler and the calling thread has no `Scheduler.Current` (2.2, 2.3). Fluorine never sets it on its own.
 3.14 The scheduler of a thread is the same object for as long as the thread lives (3.13, 5.3, 6.1).
 
 **One reaction per thread**
@@ -192,8 +193,8 @@ The continuation resumes on the captured synchronisation context, usually the UI
 
 | Case | Thrown by | Rule |
 |---|---|---|
-| Creating a reactor on a thread without a scheduler | `Reactor()` | 2.2 |
-| Passing a null scheduler to a reactor | `Reactor(Scheduler)` | 2.3 |
+| Creating a reactor when no scheduler is available (`Scheduler.Current` and `Scheduler.Default` are both null) | `Reactor()`, `Reactor(bool)` | 2.2 |
+| Passing a null scheduler to a reactor when `Scheduler.Default` is null | `Reactor(Scheduler)`, `Reactor(Scheduler, bool)` | 2.3 |
 | Attempting to create a second scheduler on a thread | `CreateNew`, `AttachToCurrent` of another type | 3.13 |
 | Starting a reaction while another one runs on the same thread | `Reaction.Run()` | 3.16 |
 | Executing a reaction inline off the logical thread of its scheduler, or while a reaction records | `Reaction.Execute()` | 3.20 |
@@ -206,7 +207,7 @@ The continuation resumes on the captured synchronisation context, usually the UI
 
 ## 11. AutoNotify (WPF)
 
-11.1 `AutoNotify` is a class that implements `INotifyPropertyChanged` and `IDisposable`. Its constructor `AutoNotify()` creates the reactor of the object on the current scheduler. That reactor is created with `keepAlive: false` (2.5a), so an object nothing references any more can be collected without being disposed. An implementation may let `AutoNotify` derive from `Reactor`.
+11.1 `AutoNotify` is a class that implements `INotifyPropertyChanged` and `IDisposable`. Its constructor `AutoNotify()` creates the reactor of the object on `Scheduler.Current`, falling back to `Scheduler.Default` (2.2). That reactor is created with `keepAlive: false` (2.5a), so an object nothing references any more can be collected without being disposed. An implementation may let `AutoNotify` derive from `Reactor`.
 11.2 `[AutoNotify]` (`AutoNotifyAttribute`) marks a property of a class derived from `AutoNotify`. A marked property stays marked in derived classes, including overrides. A property declared with `new` hides it and is marked only if it carries `[AutoNotify]` itself.
 11.3 For every marked property, one reaction is added to that reactor. It reads the getter of the property. It runs on the scheduler of the reactor (2.2, 2.3), so `PropertyChanged` is raised on the thread of that scheduler.
 11.4 The first run of such a reaction is queued, so it happens after the constructor of the derived class has finished. The initial getter value is established when observation begins, no later than when the first handler attaches to `PropertyChanged`, and raises no event. Every run, including the first queued run, records its reads and compares the getter value with the previously recorded value (`Equals`). When they differ, it raises `PropertyChanged` with the name of the property. It stores the new value. A change after a handler attaches must therefore be notified even if it occurs before the first queued run.
