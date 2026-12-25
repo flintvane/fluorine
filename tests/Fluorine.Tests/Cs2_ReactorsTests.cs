@@ -539,7 +539,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         Assert.Same(reaction, seen);
     }
 
-    [Fact(DisplayName = "cs2.19-01 PauseRecording stops recording reads")]
+    [Fact(DisplayName = "cs2.19-01 Pause stops recording reads")]
     public void Rule_2_19_PauseRecordingIncrementsPauseCount()
     {
         using var host = new ThreadHost();
@@ -548,9 +548,10 @@ public class Cs2_ReactorsTests : AcceptanceTest
         host.NewReactor().Add(() =>
         {
             Interlocked.Increment(ref n);
-            Reaction.PauseRecording();
-            var _ = reg.Value;
-            Reaction.ContinueRecording();
+            using (Reaction.Pause())
+            {
+                var _ = reg.Value;
+            }
         });
         WaitUntil.True(() => n == 1, "first");
         reg.Value = 1;
@@ -558,49 +559,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         Assert.Equal(1, n);
     }
 
-    [Fact(DisplayName = "cs2.20-02 Extra ContinueRecording throws, recovers")]
-    public void Rule_2_20_ContinueRecordingAtZeroThrows()
-    {
-        using var host = new ThreadHost();
-        Exception logged = null;
-        Action<Exception> handler = e => logged = e;
-        Reactive.UnhandledException += handler;
-        try
-        {
-            var reg = new Register<int>(0);
-            var n = 0;
-            var caught = false;
-            var recordingAfter = false;
-            host.NewReactor().Add(() =>
-            {
-                Interlocked.Increment(ref n);
-                try
-                {
-                    Reaction.ContinueRecording();
-                }
-                catch (ReactiveException)
-                {
-                    caught = true;
-                }
-                recordingAfter = Reaction.IsRecording;
-                var unused = reg.Value;
-            });
-            host.OnScheduler(() => { });
-            Assert.Equal(1, n);
-            Assert.True(caught);
-            Assert.True(recordingAfter);
-            Assert.Null(logged);
-            reg.Value = 1;
-            host.OnScheduler(() => { });
-            Assert.Equal(2, n);
-        }
-        finally
-        {
-            Reactive.UnhandledException -= handler;
-        }
-    }
-
-    [Fact(DisplayName = "cs2.20-01 ContinueRecording resumes recording")]
+    [Fact(DisplayName = "cs2.20-01 Disposing Pause resumes recording")]
     public void Rule_2_20_01_ContinueRecordingResumes()
     {
         var s = Harness.Create();
@@ -609,8 +568,9 @@ public class Cs2_ReactorsTests : AcceptanceTest
         new Reactor(s).Add(() =>
         {
             runs++;
-            Reaction.PauseRecording();
-            Reaction.ContinueRecording();
+            using (Reaction.Pause())
+            {
+            }
             var unused = reg.Value;
         });
         Harness.Barrier(s);
@@ -619,16 +579,16 @@ public class Cs2_ReactorsTests : AcceptanceTest
         Assert.Equal(2, runs);
     }
 
-    [Fact(DisplayName = "cs2.21-01 Pause/Continue outside reaction: no-op")]
+    [Fact(DisplayName = "cs2.21-01 Pause outside a reaction is a no-op")]
     public void Rule_2_21_01_PauseContinueOutsideReactionNoEffect()
     {
         using var log = new Log();
         var s = Harness.Create();
         var ex = Record.Exception(() =>
         {
-            Reaction.PauseRecording();
-            Reaction.ContinueRecording();
-            Reaction.ContinueRecording();
+            var td = Reaction.Pause();
+            td.Dispose();
+            td.Dispose();
         });
         Assert.Null(ex);
         Assert.False(Reaction.IsRecording);
@@ -638,9 +598,9 @@ public class Cs2_ReactorsTests : AcceptanceTest
         {
             try
             {
-                Reaction.PauseRecording();
-                Reaction.ContinueRecording();
-                Reaction.ContinueRecording();
+                var td = Reaction.Pause();
+                td.Dispose();
+                td.Dispose();
                 recording = Reaction.IsRecording;
             }
             catch (Exception ex2)
@@ -673,7 +633,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         Assert.True(after);
     }
 
-    [Fact(DisplayName = "cs2.23-01 Unbalanced pause resets at next run")]
+    [Fact(DisplayName = "cs2.23-01 Undisposed pause ends with its run")]
     public void Rule_2_23_01_UnbalancedPauseEndsWithRun()
     {
         var s = Harness.Create();
@@ -684,7 +644,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         {
             runs++;
             if (runs == 1)
-                Reaction.PauseRecording();
+                Reaction.Pause();  // No dispose -> unbalanced run
             else
             {
                 var unused = reg.Value;
@@ -698,6 +658,28 @@ public class Cs2_ReactorsTests : AcceptanceTest
         reg.Value = 1;
         Harness.Barrier(s);
         Assert.Equal(3, runs);
+
+        // A later reaction and a plain action on the same scheduler start unpaused too.
+        bool laterRecording = false;
+        bool laterInReaction = false;
+        new Reactor(s).Add(() =>
+        {
+            laterRecording = Reaction.IsRecording;
+            laterInReaction = Reaction.Current != null;
+        });
+        Harness.Barrier(s);
+        bool actionInReaction = true;
+        bool actionRecording = true;
+        s.Queue(() =>
+        {
+            actionInReaction = Reaction.Current != null;
+            actionRecording = Reaction.IsRecording;
+        });
+        Harness.Barrier(s);
+        Assert.True(laterRecording);
+        Assert.True(laterInReaction);
+        Assert.False(actionInReaction);
+        Assert.False(actionRecording);
     }
 
     [Fact(DisplayName = "cs2.24-01 using Pause() stops recording")]
@@ -707,17 +689,25 @@ public class Cs2_ReactorsTests : AcceptanceTest
         var reg = new Register<int>(0);
         int runs = 0;
         bool recordingAfter = false;
+        bool staleDisposeKeptPause = false;
         new Reactor(s).Add(() =>
         {
             runs++;
+            var scope = Reaction.Pause();
+            var unused = reg.Value;
+            scope.Dispose();
+            scope.Dispose();
+            recordingAfter = Reaction.IsRecording;
+            // A stale second dispose must not end a later pause.
             using (Reaction.Pause())
             {
-                var unused = reg.Value;
+                scope.Dispose();
+                staleDisposeKeptPause = !Reaction.IsRecording;
             }
-            recordingAfter = Reaction.IsRecording;
         });
         Harness.Barrier(s);
         Assert.True(recordingAfter);
+        Assert.True(staleDisposeKeptPause);
         reg.Value = 1;
         Harness.Barrier(s);
         Assert.Equal(1, runs);

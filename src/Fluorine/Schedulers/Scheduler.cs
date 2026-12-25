@@ -67,10 +67,19 @@ public abstract class Scheduler
 
     Thread _ownerThread;
 
-    // The reaction running on this scheduler, and its pause count. Reached through Scheduler.Current.
+    // The reaction running on this scheduler, and the reaction that records reads now (null while paused).
+    // Reached through Scheduler.Current.
     internal Reaction CurrentReaction;
-    internal int PauseCount;
+    internal Reaction Recording;
+    internal void ContinueRecording() => Recording = CurrentReaction;
 
+    internal Scheduler PauseRecording()
+    {
+        if (Recording == null) return null;
+        Recording = null;
+        return this;
+    }
+    
     #region Action/Reaction Queue
 
     sealed class QueuedAction : QueuedItem
@@ -93,13 +102,17 @@ public abstract class Scheduler
     {
     }
 
-    readonly SortedSet<QueuedItem> queue = new();
+    // Intrusive binary min-heap ordered by QueuedItem.CompareTo: earliest Due, then lowest Sequence.
+    // Slots past _heapCount are null, and an item's HeapIndex is -1 once it leaves, so the array
+    // does not keep a finished reaction, action or weak node alive.
+    QueuedItem[] _heap;
+    int _heapCount;
     long _nextSequence;
 
     /// <summary>
     /// True when nothing is queued, neither a reaction nor an action. Read it under <c>lock (this)</c>.
     /// </summary>
-    protected bool QueueEmpty => queue.Count == 0;
+    protected bool QueueEmpty => _heapCount == 0;
 
     /// <summary>
     /// Tells whether anything is queued, and if so, when the earliest item is due. Call it under <c>lock (this)</c>.
@@ -109,13 +122,13 @@ public abstract class Scheduler
     /// <returns>True when at least one item is queued.</returns>
     protected bool HasQueued(out long due)
     {
-        if (queue.Count == 0)
+        if (_heapCount == 0)
         {
             due = 0;
             return false;
         }
 
-        due = queue.Min.Due;
+        due = _heap[0].Due;
         return true;
     }
 
@@ -145,39 +158,78 @@ public abstract class Scheduler
             if (reaction.Disposing && change.Merge)
                 return;
 
-            bool weak = IsWeakReaction(reaction, out var weakReaction);
-
             Timing oldTiming = reaction._timing;
-            queue.Remove(reaction);
             Timing newTiming = oldTiming % change;
-            reaction._timing = newTiming;
-            reaction.Due = newTiming.EffectiveStart;
-            if (!oldTiming.Queued && newTiming.Queued)
-                reaction.Sequence = ++_nextSequence;
-            if (newTiming.Queued)
+            bool wasQueued = oldTiming.Queued;
+            bool nowQueued = newTiming.Queued;
+
+            // A suspension of a reaction that is not queued changes nothing the scheduler can see.
+            if (!wasQueued && !nowQueued)
             {
-                if (weak)
-                {
-                    var wr = weakReaction ?? new WeakReaction(reaction);
-                    wr.CopyFrom(reaction);
-                    queue.Add(wr);
-                }
-                else
-                    queue.Add(reaction);
+                reaction._timing = newTiming;
+                reaction.Due = newTiming.EffectiveStart;
+                return;
             }
 
-            OnQueueModified();
+            bool weak = reaction._reactor.WeakHandle != null;
+            QueuedItem item;
+            if (weak)
+            {
+                // The heap holds the cached WeakReaction, never the Reaction itself (semantics.md 12.13).
+                var entry = reaction._weakEntry;
+                if (entry == null)
+                {
+                    if (!nowQueued)
+                    {
+                        reaction._timing = newTiming;
+                        reaction.Due = newTiming.EffectiveStart;
+                        return;
+                    }
+
+                    entry = new WeakReaction(reaction);
+                    reaction._weakEntry = entry;
+                }
+
+                item = entry;
+            }
+            else
+            {
+                item = reaction;
+            }
+
+            long oldDue = item.Due;
+            if (!wasQueued && nowQueued)
+                reaction.Sequence = ++_nextSequence;
+            reaction._timing = newTiming;
+            reaction.Due = newTiming.EffectiveStart;
+            if (weak && nowQueued)
+                item.CopyFrom(reaction);
+
+            if (!nowQueued)
+            {
+                if (item.HeapIndex >= 0)
+                {
+                    HeapRemoveAt(item.HeapIndex);
+                    OnQueueModified();
+                }
+
+                return;
+            }
+
+            if (item.HeapIndex < 0)
+            {
+                HeapPush(item);
+                OnQueueModified();
+                return;
+            }
+
+            // Already queued. Sequence stays, so only a new due time moves the node.
+            if (item.Due != oldDue)
+            {
+                HeapFix(item.HeapIndex);
+                OnQueueModified();
+            }
         }
-    }
-    
-    private bool IsWeakReaction(Reaction reaction, out WeakReaction weakReaction)
-    {
-        bool weak = reaction._reactor.WeakHandle != null;
-        weakReaction = null;
-        if (!weak) return false;
-        queue.TryGetValue(reaction, out var o);
-        weakReaction = o as WeakReaction;
-        return true;
     }
 
     /// <summary>
@@ -191,9 +243,9 @@ public abstract class Scheduler
     /// Null when the queue is empty or its earliest item is still in the future.</returns>
     protected object Dequeue(long now, out long nextDue)
     {
-        while(queue.Count > 0)
+        while (_heapCount > 0)
         {
-           var item = queue.Min;
+            var item = _heap[0];
             // First compare, not through the subtraction, as Due might be an extreme long, which would wrap around.
             if (item.Due > now)
             {
@@ -201,7 +253,7 @@ public abstract class Scheduler
                 return null;
             }
 
-            queue.Remove(item);
+            HeapRemoveAt(0);
             nextDue = 0;
             if (item is Reaction r)
             {
@@ -227,7 +279,109 @@ public abstract class Scheduler
     /// Removes every queued item, so that queued reactions and actions are released.
     /// <see cref="FinishShutdown"/> calls it, under <c>lock (this)</c>, when the shutdown finishes.
     /// </summary>
-    protected void QueueClear() => queue.Clear();
+    protected void QueueClear()
+    {
+        var heap = _heap;
+        for (int i = 0; i < _heapCount; i++)
+        {
+            heap[i].HeapIndex = -1;
+            heap[i] = null;
+        }
+
+        _heapCount = 0;
+    }
+
+    void HeapPush(QueuedItem item)
+    {
+        int count = _heapCount;
+        var heap = _heap;
+        if (heap == null || count == heap.Length)
+        {
+            int capacity = heap == null ? 4 : heap.Length * 2;
+            var grown = new QueuedItem[capacity];
+            if (count > 0)
+                Array.Copy(heap, grown, count);
+            _heap = heap = grown;
+        }
+
+        heap[count] = item;
+        item.HeapIndex = count;
+        _heapCount = count + 1;
+        SiftUp(count);
+    }
+
+    void HeapRemoveAt(int index)
+    {
+        int last = _heapCount - 1;
+        var removed = _heap[index];
+        removed.HeapIndex = -1;
+        _heapCount = last;
+        if (index == last)
+        {
+            _heap[last] = null;
+            return;
+        }
+
+        var moved = _heap[last];
+        _heap[last] = null;
+        _heap[index] = moved;
+        moved.HeapIndex = index;
+        HeapFix(index);
+    }
+
+    // The key at index changed, or a leaf was moved there. Restore the heap property both ways.
+    void HeapFix(int index)
+    {
+        if (index > 0 && _heap[index].CompareTo(_heap[(index - 1) >> 1]) < 0)
+            SiftUp(index);
+        else
+            SiftDown(index);
+    }
+
+    void SiftUp(int index)
+    {
+        var heap = _heap;
+        var item = heap[index];
+        while (index > 0)
+        {
+            int parent = (index - 1) >> 1;
+            var parentItem = heap[parent];
+            if (parentItem.CompareTo(item) <= 0)
+                break;
+            heap[index] = parentItem;
+            parentItem.HeapIndex = index;
+            index = parent;
+        }
+
+        heap[index] = item;
+        item.HeapIndex = index;
+    }
+
+    void SiftDown(int index)
+    {
+        var heap = _heap;
+        int count = _heapCount;
+        var item = heap[index];
+        while (true)
+        {
+            int left = (index << 1) + 1;
+            if (left >= count)
+                break;
+            int smallest = left;
+            int right = left + 1;
+            if (right < count && heap[right].CompareTo(heap[left]) < 0)
+                smallest = right;
+            if (item.CompareTo(heap[smallest]) <= 0)
+                break;
+            var child = heap[smallest];
+            heap[index] = child;
+            child.HeapIndex = index;
+            index = smallest;
+        }
+
+        heap[index] = item;
+        item.HeapIndex = index;
+    }
 
     #endregion
 
@@ -248,6 +402,7 @@ public abstract class Scheduler
 
     // Sets the scheduler of the calling thread and returns the previous one. For schedulers whose
     // items do not run on one fixed thread: set it around each item and restore it afterwards.
+    // This should only be called when no reaction is loaded
     internal static Scheduler SwapCurrent(Scheduler next)
     {
         var previous = _tCurrent;
@@ -324,7 +479,7 @@ public abstract class Scheduler
         lock (this)
         {
             if (IsFinishing) return;
-            queue.Add(new QueuedAction() { Action = action, Due = when, Sequence = ++_nextSequence });
+            HeapPush(new QueuedAction { Action = action, Due = when, Sequence = ++_nextSequence });
             OnQueueModified();
         }
     }
@@ -609,7 +764,7 @@ public abstract class Scheduler
     /// var person = wpf.Run(() =&gt; new Person());   // created on the dispatcher thread
     /// </code>
     /// </example>
-    public T Run<T>(Func<T>? action)
+    public T Run<T>(Func<T> action)
         => action == null ? default(T) : Current == this ? action() : RunElsewhere(action);
 
     private T RunElsewhere<T>(Func<T> action)
@@ -666,7 +821,7 @@ public abstract class Scheduler
             throw new ReactiveException("Cannot execute a reaction when another one is running");
         var beforeR = CurrentReaction;
         var added = beforeR != null && outerReactions.Add(beforeR);
-        var beforeP = PauseCount;
+        var beforeP = Recording;
         try
         {
             var alreadyRunningInOuterScope = outerReactions.Contains(reaction);
@@ -678,7 +833,7 @@ public abstract class Scheduler
         finally
         {
             CurrentReaction = beforeR;
-            PauseCount = beforeP;
+            Recording = beforeP;
             if (added) outerReactions.Remove(beforeR);
         }
     }
@@ -711,4 +866,5 @@ public abstract class Scheduler
     internal static long Later(long now, TimeSpan ts) => (long)(now + ts.TotalMilliseconds);
 
     #endregion
+    
 }

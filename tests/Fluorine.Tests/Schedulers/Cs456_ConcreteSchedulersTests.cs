@@ -811,25 +811,6 @@ public class Cs7_LoggingTests : AcceptanceTest
             Assert.IsType<ReactiveException>(thrown);
         });
         UsageSilent(() => Assert.Throws<ReactiveException>(() => new Reactor(null)));
-        UsageSilent(() =>
-        {
-            var s = Harness.Create();
-            bool caught = false;
-            new Reactor(s).Add(() =>
-            {
-                try
-                {
-                    Reaction.ContinueRecording();
-                }
-                catch (ReactiveException)
-                {
-                    caught = true;
-                }
-            });
-            Harness.Barrier(s);
-            Assert.True(caught);
-            s.Shutdown();
-        });
         UsageSilent(SecondSchedulerType);
         UsageSilent(WinFormsWithoutContext);
         UsageSilent(() =>

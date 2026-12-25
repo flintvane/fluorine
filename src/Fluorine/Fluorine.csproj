@@ -13,6 +13,7 @@
     <InternalsVisibleTo Include="Fluorine.Wpf" />
     <InternalsVisibleTo Include="Fluorine.WinForms" />
     <InternalsVisibleTo Include="Fluorine.Tests" />
+    <InternalsVisibleTo Include="Fluorine.Benchmarks" />
         <InternalsVisibleTo Include="Fluorine.Blazor"/>
   </ItemGroup>
   <ItemGroup>

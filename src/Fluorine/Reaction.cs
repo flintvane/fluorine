@@ -1,5 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+#if NET48
+using System.Linq;
+#endif
+#if NET6_0_OR_GREATER
+using System.Runtime.InteropServices;
+#endif
 using System.Threading;
 
 namespace Fluorine;
@@ -37,24 +44,41 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// True when a read on the calling thread is recorded now: a reaction runs on this thread and is not paused.
     /// </summary>
     /// <remarks>
-    /// False outside a reaction and while the pause count is above zero (<see cref="PauseRecording"/>,
-    /// <see cref="Pause()"/>). <see cref="Register.RecordRead"/> does nothing while it is false.
+    /// False outside a reaction and while the running reaction is paused (<see cref="Pause()"/>).
+    /// <see cref="Register.RecordRead"/> does nothing while it is false.
     /// See semantics-cs.md 2.22.
     /// </remarks>
-    public static bool IsRecording
-    {
-        get
-        {
-            var scheduler = Scheduler.Current;
-            return scheduler != null && scheduler.CurrentReaction != null && scheduler.PauseCount == 0;
-        }
-    }
+    public static bool IsRecording => Scheduler.Current?.Recording != null;
 
     internal readonly Reactor _reactor;
     readonly Dictionary<Register, int> _deps = new();
     Action _lambda;
-    internal Timing _timing=Timing.Unscheduled;
+    internal Timing _timing = Timing.Unscheduled;
+
+    private static readonly ConditionalWeakTable<Reaction, WeakReaction> weakReactions = new ConditionalWeakTable<Reaction, WeakReaction>();
+
+    // Reused queue node for a keepAlive: false reactor. The scheduler heap stores this
+    // WeakReaction, and it holds only a WeakReference, so a queued run does not keep the
+    // reaction or its reactor alive (semantics.md 12.13).
+    internal WeakReaction _weakEntry
+    {
+        get
+        {
+            weakReactions.TryGetValue(this, out WeakReaction r);
+            return r;
+        }
+        set => weakReactions.Add(this, value);
+    }
+
     int _executionCount;
+
+    // How many _deps entries are stamped with _executionCount. Reset to 0 in the
+    // same places _executionCount is incremented (Run, and NestedRun when this
+    // reaction is not already on the stack). A second read of the same register
+    // in that run does not increment it. NestedRun(true) leaves it alone: the
+    // inner UnsubscribeStale then drops entries still unread, so the count matches
+    // _deps.Count again for the rest of the outermost run.
+    int _seenCount;
 
     internal Reaction(Reactor reactor, string name, Action lambda)
     {
@@ -98,48 +122,17 @@ public sealed class Reaction : QueuedItem, IDisposable
     public void Execute() => _reactor.Execute(this);
 
     /// <summary>
-    /// Stops recording reads of the running reaction on this thread until the matching
-    /// <see cref="ContinueRecording"/>.
-    /// </summary>
-    /// <remarks>
-    /// It increments the pause count of the running reaction. While the count is above zero, reads on this
-    /// thread subscribe nothing; the reaction still runs to the end. Pauses nest. Outside a running reaction
-    /// the call has no effect. The count ends with the run. Prefer <see cref="Pause()"/> in a
-    /// <c>using</c> block, or <see cref="Pause(Action)"/>, which always continue.
-    /// See semantics-cs.md 2.19, 2.21 and 2.23.
-    /// </remarks>
-    public static void PauseRecording()
-    {
-        var scheduler = Scheduler.Current;
-        if (scheduler?.CurrentReaction == null)
-            return;
-        scheduler.PauseCount++;
-    }
-
-    /// <summary>
-    /// Ends one <see cref="PauseRecording"/>. Recording resumes when the pause count is back at zero.
-    /// </summary>
-    /// <remarks>Outside a running reaction the call has no effect. See semantics-cs.md 2.20 and 2.21.</remarks>
-    /// <exception cref="ReactiveException">The running reaction has a pause count of zero. The count stays at zero.</exception>
-    public static void ContinueRecording()
-    {
-        var scheduler = Scheduler.Current;
-        if (scheduler?.CurrentReaction == null)
-            return;
-        if (scheduler.PauseCount <= 0)
-            throw new ReactiveException("ContinueRecording called with a pause count of zero.");
-        scheduler.PauseCount--;
-    }
-
-    /// <summary>
     /// Pauses recording until the returned scope is disposed. Use it in a <c>using</c> block around code
     /// whose reads must not subscribe the reaction, such as assigning a control that raises events.
     /// </summary>
     /// <remarks>
-    /// Pauses are reentrant. Outside a running reaction the pause has no effect.
+    /// Pauses are reentrant: a pause inside another pause changes nothing, and recording continues when the
+    /// outermost pause ends. Outside a running reaction the pause has no effect.
     /// See semantics-cs.md 2.24 and semantics.md 9.
     /// </remarks>
-    /// <returns>A <see cref="PauseScope"/> that continues recording when disposed. As a struct it costs no allocation.</returns>
+    /// <returns>A <see cref="PauseScope"/> that continues recording when disposed. As a struct it costs no allocation.
+    /// Disposing it does nothing when no reaction was running, or the running reaction was already paused, when
+    /// <see cref="Pause()"/> was called, and disposing it more than once has no further effect.</returns>
     /// <example>
     /// <code>
     /// reactor.Add(() =&gt;
@@ -152,25 +145,27 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// </example>
     public static PauseScope Pause()
     {
-        PauseRecording();
-        return new PauseScope();
+        return new PauseScope(Scheduler.Current?.PauseRecording());
     }
 
     /// <summary>
     /// Runs <paramref name="action"/> with recording paused, and continues recording afterwards, also when it throws.
     /// </summary>
-    /// <remarks>Pauses are reentrant. See semantics-cs.md 2.24.</remarks>
+    /// <remarks>
+    /// Pauses are reentrant. Outside a running reaction <paramref name="action"/> simply runs.
+    /// See semantics-cs.md 2.24.
+    /// </remarks>
     /// <param name="action">The code whose reads must not be recorded.</param>
     public static void Pause(Action action)
     {
-        PauseRecording();
+        var s = Scheduler.Current?.PauseRecording();
         try
         {
             action?.Invoke();
         }
         finally
         {
-            ContinueRecording();
+            s?.ContinueRecording();
         }
     }
 
@@ -178,7 +173,10 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// Calls <paramref name="func"/> with recording paused and returns its result. Recording continues
     /// afterwards, also when it throws.
     /// </summary>
-    /// <remarks>Use it to peek at a register without subscribing to it. Pauses are reentrant. See semantics-cs.md 2.24.</remarks>
+    /// <remarks>
+    /// Use it to peek at a register without subscribing to it. Pauses are reentrant. Outside a running reaction
+    /// <paramref name="func"/> simply runs. See semantics-cs.md 2.24.
+    /// </remarks>
     /// <typeparam name="T">The result type.</typeparam>
     /// <param name="func">The code whose reads must not be recorded.</param>
     /// <returns>The value <paramref name="func"/> returned.</returns>
@@ -189,14 +187,14 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// </example>
     public static T Pause<T>(Func<T> func)
     {
-        PauseRecording();
+        var s = Scheduler.Current?.PauseRecording();
         try
         {
             return func();
         }
         finally
         {
-            ContinueRecording();
+            s?.ContinueRecording();
         }
     }
 
@@ -244,7 +242,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// one run, at the earliest of their times. A suspension still holds the reaction back. Every scheduler, built-in or written by the user, honours a delay.</para>
     /// </remarks>
     /// <param name="ts">How far in the future the run may start, a positive time span. The default is no delay.</param>
-    public void Trigger(TimeSpan ts=default)
+    public void Trigger(TimeSpan ts = default)
     {
         _reactor.ModifyQueuePos(this, TimingChange.StartIn(ts));
     }
@@ -267,7 +265,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     }
 
     internal bool Disposing => Volatile.Read(ref _lambda) == null;
-        
+
     /// <summary>
     /// Stops this reaction for good and removes it from its reactor.
     /// </summary>
@@ -290,13 +288,32 @@ public sealed class Reaction : QueuedItem, IDisposable
 
     internal void Subscribe(Register register)
     {
-        if (_deps.TryGetValue(register, out _))
+        // One probe where the runtime allows it. Repeating a register in the same
+        // run must not bump _seenCount, or UnsubscribeStale would skip a real stale.
+#if NET6_0_OR_GREATER
+        ref int stamp = ref CollectionsMarshal.GetValueRefOrAddDefault(_deps, register, out bool exists);
+        if (exists)
         {
+            if (stamp == _executionCount) return;
+            stamp = _executionCount;
+            _seenCount++;
+            return;
+        }
+
+        stamp = _executionCount;
+#else
+        if (_deps.TryGetValue(register, out var prev))
+        {
+            if (prev == _executionCount)
+                return;
             _deps[register] = _executionCount;
+            _seenCount++;
             return;
         }
 
         _deps.Add(register, _executionCount);
+#endif
+        _seenCount++;
         register.AddListener(this);
     }
 
@@ -305,14 +322,15 @@ public sealed class Reaction : QueuedItem, IDisposable
         if (Current != null)
             throw new ReactiveException(
                 "A second reaction cannot start while another reaction is running on this thread.");
-            
+
         Interlocked.Increment(ref _executionCount);
+        _seenCount = 0;
         var lambda = Volatile.Read(ref _lambda);
         // The scheduler that runs this reaction is Scheduler.Current here: reactions run on their
         // scheduler's own thread, through Scheduler.Run(Reaction).
         var scheduler = Scheduler.Current;
-        scheduler.PauseCount = 0;
         scheduler.CurrentReaction = this;
+        scheduler.Recording = this;
         try
         {
             lambda?.Invoke();
@@ -323,8 +341,8 @@ public sealed class Reaction : QueuedItem, IDisposable
         }
         finally
         {
+            scheduler.Recording = null;
             UnsubscribeStale(_executionCount);
-            scheduler.PauseCount = 0;
             scheduler.CurrentReaction = null;
         }
     }
@@ -339,11 +357,13 @@ public sealed class Reaction : QueuedItem, IDisposable
         if (!alreadyRunningInOuterScope)
         {
             Interlocked.Increment(ref _executionCount);
+            _seenCount = 0;
         }
+
         var lambda = Volatile.Read(ref _lambda);
         var scheduler = Scheduler.Current;
-        scheduler.PauseCount = 0;
         scheduler.CurrentReaction = this;
+        scheduler.Recording = this;
         try
         {
             lambda?.Invoke();
@@ -354,47 +374,63 @@ public sealed class Reaction : QueuedItem, IDisposable
         }
         finally
         {
+            scheduler.Recording = null;
             UnsubscribeStale(_executionCount);
-            scheduler.PauseCount = 0;
             scheduler.CurrentReaction = null;
         }
     }
 
     internal void UnsubscribeStale(int keep)
     {
-        if (_deps.Count == 0) return;
-        List<Register> stale = null;
-        foreach (var pair in _deps)
-            if (pair.Value != keep)
-            {
-                stale = stale ?? [];
-                stale.Add(pair.Key);
-            }
+        int count = _deps.Count;
+        if (count == 0) return;
+        // _seenCount counts stamps of _executionCount, not of an arbitrary keep.
+        // Shutdown passes 0, and every real stamp is a run count, so that call
+        // must still walk the dictionary and detach everything.
+        if (keep == _executionCount && _seenCount == count) return;
 
-        if (stale == null) return;
-        foreach (var register in stale)
+#if NET48
+        var d = _deps.ToList();
+#else
+        var d = _deps;
+#endif
+        foreach (var pair in d)
         {
-            _deps.Remove(register);
-            register.RemoveListener(this);
+            if (pair.Value == keep)
+                continue;
+            _deps.Remove(pair.Key);
+            pair.Key.RemoveListener(this);
         }
+
+        // Whatever remains is stamped keep. That matches _executionCount only
+        // when keep is this run, and then every remaining entry was seen.
+        _seenCount = keep == _executionCount ? _deps.Count : 0;
     }
 
     /// <summary>
     /// The scope returned by <see cref="Pause()"/>. Disposing it continues recording.
     /// </summary>
-    /// <remarks>Use it in a <c>using</c> block. See semantics-cs.md 2.24.</remarks>
-    public struct PauseScope : IDisposable
+    /// <remarks>
+    /// Use it in a <c>using</c> block. Disposing does nothing when no reaction was running, or the running reaction
+    /// was already paused, when the scope was created, and disposing it more than once has no further effect.
+    /// A scope that is never disposed ends its pause when the running reaction ends, so it never leaves a later
+    /// reaction paused. See semantics-cs.md 2.23 and 2.24.
+    /// </remarks>
+    public struct PauseScope(Scheduler restoringScheduler) : IDisposable
     {
-        int _done;
+        private Scheduler RestoringScheduler = restoringScheduler;
 
         /// <summary>
-        /// Ends the pause started by <see cref="Pause()"/>, like <see cref="ContinueRecording"/>.
+        /// Ends the pause started by <see cref="Pause()"/> and continues recording.
         /// </summary>
+        /// <remarks>
+        /// Does nothing when the scope started no pause of its own, because no reaction was running or the running
+        /// reaction was already paused, and does nothing when called again.
+        /// </remarks>
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _done, 1) != 0)
-                return;
-            ContinueRecording();
+            RestoringScheduler?.ContinueRecording();
+            RestoringScheduler = null;
         }
     }
 }

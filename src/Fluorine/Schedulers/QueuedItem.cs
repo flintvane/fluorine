@@ -11,10 +11,14 @@ namespace Fluorine;
 /// The scheduler keeps its items ordered by due time, and items with the same due time in the order in which
 /// they were queued. A derived scheduler takes items from the queue through <see cref="Scheduler.Dequeue"/>.
 /// </remarks>
-public class QueuedItem : IComparable<QueuedItem>
+public class QueuedItem
 {
     internal long Due;
     internal long Sequence;
+
+    // Slot in the scheduler's heap, or -1 when this item is not queued. The heap clears the
+    // slot and sets this back to -1 on remove, so a finished item is not retained by the array.
+    internal int HeapIndex = -1;
 
     internal void CopyFrom(QueuedItem from)
     {

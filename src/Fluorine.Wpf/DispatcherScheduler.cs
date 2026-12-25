@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Windows.Threading;
 
@@ -44,6 +45,8 @@ namespace Fluorine;
 /// </example>
 public sealed class DispatcherScheduler : Scheduler
 {
+    const long SliceMs = 15;
+
     readonly Dispatcher _dispatcher;
     readonly bool _ownsDispatcher;
     readonly DispatcherTimer _timer;
@@ -160,34 +163,50 @@ public sealed class DispatcherScheduler : Scheduler
 
     private bool queueRunQueued;
 
+    static readonly Action<object> PostedRun = RunPosted;
+    static void RunPosted(object state) => Reactive.SafeInvoke(((DispatcherScheduler)state).QueueRun);
+
     private void QueueQueueRun()
     {
         if (queueRunQueued) return;
         queueRunQueued = true;
-        _dispatcher.Queue(QueueRun);
+        _dispatcher.BeginInvoke(DispatcherPriority.Normal, PostedRun, this);
     }
-
 
     private void QueueRun()
     {
         object exe;
-        _timer.Stop();
-        lock (this)
+        TimerStop();
+        long stop = Scheduler.Now + SliceMs;
+        bool willContinueAfterwards = true;
+        while (willContinueAfterwards)
         {
-            queueRunQueued = false;
-            if (IsFinishing) return;
-            var now = Now;
-            exe = Dequeue(now, out var nextDue);
-            if (exe == null)
+            lock (this)
             {
-                ulong wait = ((ulong)nextDue) - (ulong)now;
-                if (!QueueEmpty)
-                    WakeUpIn(wait);
-                return;
+                // Only at the last one do we decide to clear the flag
+                if (IsFinishing)
+                {
+                    queueRunQueued = false;
+                    return;
+                }
+
+                var now = Now;
+                exe = Dequeue(now, out var nextDue);
+                if (exe == null)
+                {
+                    ulong wait = ((ulong)nextDue) - (ulong)now;
+                    queueRunQueued = false;
+                    if (!QueueEmpty) WakeUpIn(wait);
+                    return;
+                }
+
+                willContinueAfterwards = now < stop;
+                queueRunQueued = willContinueAfterwards;
             }
+
+            RunObject(exe);
         }
 
-        RunObject(exe);
         lock (this)
             if (!QueueEmpty)
                 QueueQueueRun();
@@ -196,13 +215,22 @@ public sealed class DispatcherScheduler : Scheduler
     private void WakeUp(object sender, EventArgs e)
         => QueueRun();
 
+    private bool timerRunning;
     private void WakeUpIn(ulong wait)
     {
         if (wait > 60000) wait = 60000; // Every minute waking up just to check is not too wrong
         _timer.Interval = TimeSpan.FromMilliseconds(wait);
+        timerRunning = true;
         _timer.Start();
     }
 
+    private void TimerStop()
+    {
+        if (!timerRunning) return;
+        timerRunning = false;
+        _timer.Stop();
+    }
+    
     /// <inheritdoc/>
     protected override void InitiateShutdown()
     {
@@ -219,8 +247,7 @@ public sealed class DispatcherScheduler : Scheduler
     protected override void FinishShutdown()
     {
         lock (this) queueRunQueued = false;
-
-        _timer.Stop();
+        TimerStop();
         base.FinishShutdown();
     }
 }

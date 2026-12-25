@@ -21,7 +21,7 @@ namespace Fluorine;
 /// <para>A <c>FormsReactor</c> is a <see cref="Reactor"/>, so its bindings run on its scheduler, normally the
 /// <see cref="WinFormsScheduler"/> of the UI thread. Create it on the UI thread after the scheduler is attached,
 /// for example in <c>OnLoad</c>, make the <c>Bind*</c> calls on that thread, and dispose it before the controls.
-/// It has only <see cref="FormsReactor()"/> and <see cref="FormsReactor(Scheduler)"/>, so the scheduler keeps
+/// It has only <see cref="FormsReactor(bool)"/> and <see cref="FormsReactor(Scheduler)"/>, so the scheduler keeps
 /// it alive until it is disposed or the scheduler shuts down.
 /// <see cref="BindText(Control, Func{string})"/> on a <c>Control</c> is one way, for a label.
 /// <see cref="BindText(TextBoxBase, Func{string}, Action{string})"/> on a text box with a write function is two-way.

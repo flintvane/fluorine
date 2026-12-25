@@ -75,10 +75,18 @@ public sealed class ThreadScheduler : Scheduler
         return r;
     }
 
+    // True only while this thread is inside Monitor.Wait. Guarded by lock (this).
+    // OnQueueModified pulses only in that case: a pulse with no waiter does not
+    // latch, and the runtime transition is wasted while an item runs or the loop
+    // is between items. InitiateShutdown keeps PulseAll unconditional so a
+    // shutdown wake-up cannot be missed across the park/unpark window.
+    bool _waiting;
+
     /// <inheritdoc />
     protected override void OnQueueModified()
     {
-        Monitor.Pulse(this);
+        if (_waiting)
+            Monitor.Pulse(this);
     }
 
     /// <inheritdoc/>
@@ -119,7 +127,16 @@ public sealed class ThreadScheduler : Scheduler
                     return false;
                 if (QueueEmpty)
                 {
-                    Monitor.Wait(this);
+                    _waiting = true;
+                    try
+                    {
+                        Monitor.Wait(this);
+                    }
+                    finally
+                    {
+                        _waiting = false;
+                    }
+
                     continue;
                 }
 
@@ -131,7 +148,16 @@ public sealed class ThreadScheduler : Scheduler
                         continue;
                     // Not due yet. A pulse (a new or moved item, or shutdown) wakes the wait early.
                     ulong wait = unchecked((ulong)nextDue - (ulong)now);
-                    Monitor.Wait(this, (int)Math.Min(wait, int.MaxValue));
+                    _waiting = true;
+                    try
+                    {
+                        Monitor.Wait(this, (int)Math.Min(wait, int.MaxValue));
+                    }
+                    finally
+                    {
+                        _waiting = false;
+                    }
+
                     continue;
                 }
 
