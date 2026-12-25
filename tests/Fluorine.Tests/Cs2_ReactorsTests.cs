@@ -142,7 +142,6 @@ public class Cs2_ReactorsTests : AcceptanceTest
         Assert.Equal(0, log.Count);
     }
 
-
     [DebugOnlyFact(DisplayName = "cs2.5a-01 Reactor(bool): keepAlive false is weak")]
     public void Rule_2_5a_01_KeepAliveFalseIsWeakFromCurrentScheduler()
     {

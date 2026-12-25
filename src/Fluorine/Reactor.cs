@@ -44,7 +44,6 @@ public class Reactor : IDisposable
 
     readonly Scheduler _scheduler;
     readonly HashSet<Reaction> _reactions = [];
-    readonly WeakReference<Reactor> _weakHandle;
     int _disposed;
 
     /// <summary>
@@ -117,14 +116,14 @@ public class Reactor : IDisposable
     {
         _scheduler = scheduler ?? Scheduler.Default ?? throw new ReactiveException("A reactor requires a scheduler.");
         if (!keepAlive)
-            _weakHandle = new WeakReference<Reactor>(this);
+            WeakHandle = new WeakReference<Reactor>(this);
         if (!_scheduler.TryAddReactor(this))
             _disposed = 1;
     }
 
     // Set when the scheduler holds this reactor weakly (keepAlive: false). It is the
     // entry in the scheduler's weak set, so RemoveReactor finds it without a scan.
-    internal WeakReference<Reactor> WeakHandle => _weakHandle;
+    internal WeakReference<Reactor> WeakHandle { get; }
 
     /// <summary>
     /// A name for logs and debugging. It has no effect on behavior.
@@ -165,7 +164,7 @@ public class Reactor : IDisposable
         _scheduler.Queue(delay, action);
     }
 
-    internal void ModifyQueuePos(Reaction reaction, TimingChange change) 
+    internal void ModifyQueuePos(Reaction reaction, TimingChange change)
         => _scheduler.Requeue(reaction, change);
 
     /// <summary>
@@ -416,12 +415,26 @@ public class Reactor : IDisposable
     public void Clear()
     {
         lock (this)
-        {
             foreach (var a in _reactions.ToList())
                 a.Dispose();
-        }
     }
 
-    internal void Execute(Reaction reaction) 
+    internal void Execute(Reaction reaction)
         => _scheduler.Execute(reaction);
+
+    /// <summary>
+    /// waits until func returns true, then executes action once and discards the waiting reaction
+    /// </summary>
+    /// <param name="func"></param>
+    /// <param name="a"></param>
+    public void When(Func<bool> func, Action a)
+    {
+        Reaction r=null;
+        r = Add(() =>
+        {
+            if (!func()) return;
+            r.Dispose();
+            Reaction.Pause(a);
+        });
+    }
 }
