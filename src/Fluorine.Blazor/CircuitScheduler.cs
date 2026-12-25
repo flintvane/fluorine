@@ -77,7 +77,7 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
         if (_scheduled)
             return false;
 
-        if (!HasQueued(out long due))
+        if (!HasQueued(out var due))
         {
             if (!_timerDisposed)
                 _timer.Change(Timeout.Infinite, Timeout.Infinite);
@@ -97,8 +97,8 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
         // if it wakes early (clamp, OS jitter, or fake clock), OnTimer simply re-arms for the remainder.
         if (!_timerDisposed)
         {
-            ulong wait = unchecked((ulong)due - (ulong)now);
-            int delay = (int)Math.Min(wait, (ulong)(int.MaxValue - 1));
+            var wait = unchecked((ulong)due - (ulong)now);
+            var delay = (int)Math.Min(wait, (ulong)(int.MaxValue - 1));
             _timer.Change(delay, Timeout.Infinite);
         }
 

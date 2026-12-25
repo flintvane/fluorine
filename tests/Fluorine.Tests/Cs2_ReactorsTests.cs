@@ -73,7 +73,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
     {
         using var log = new Log();
         Exception thrown = null;
-        int seen = 0;
+        var seen = 0;
         var done = new ManualResetEvent(false);
         var thread = new Thread(() =>
         {
@@ -135,7 +135,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         Reactor reactor = null;
         var ex = Record.Exception(() => reactor = new Reactor(s));
         Assert.Null(ex);
-        bool ran = false;
+        var ran = false;
         Assert.Null(reactor.Add(() => ran = true));
         reactor.Queue(() => ran = true);
         Assert.False(ran);
@@ -167,14 +167,14 @@ public class Cs2_ReactorsTests : AcceptanceTest
     [MethodImpl(MethodImplOptions.NoInlining)]
     static WeakReference[] MakeReactorsOnCurrentScheduler(RunCounter counter)
     {
-        var made = new Reactor[] { new Reactor(), new Reactor(true), new Reactor(false) };
+        var made = new Reactor[] { new(), new(true), new(false) };
         var weak = new WeakReference[made.Length];
         for (var i = 0; i < made.Length; i++)
         {
             var own = new Register<int>(0);
             made[i].Add(() =>
             {
-                var unused = own.Value;
+                _ = own.Value;
                 counter.Hit();
             });
             weak[i] = new WeakReference(made[i]);
@@ -197,7 +197,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
             var reactor = new Reactor(scheduler, false);
             var reaction = reactor.Add(() =>
             {
-                var unused = reg.Value;
+                _ = reg.Value;
                 counter.Hit();
             });
             Assert.NotNull(reaction);
@@ -273,7 +273,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         var s = Harness.Create();
         var reactor = new Reactor(s);
         reactor.Dispose();
-        bool ran = false;
+        var ran = false;
         var reaction = reactor.Add(() => ran = true);
         Harness.Barrier(s);
         Assert.Null(reaction);
@@ -288,19 +288,27 @@ public class Cs2_ReactorsTests : AcceptanceTest
         var reg = new Register<int>(0);
         var reactor = new Reactor(s);
         int n1 = 0, n2 = 0;
-        var r1 = reactor.Add(() => { n1++; var unused = reg.Value; });
-        reactor.Add(() => { n2++; var unused = reg.Value; });
+        var r1 = reactor.Add(() =>
+        {
+            n1++;
+            _ = reg.Value;
+        });
+        reactor.Add(() =>
+        {
+            n2++;
+            _ = reg.Value;
+        });
         Harness.Barrier(s);
         r1.Dispose();
-        int n1Before = n1;
-        int n2Before = n2;
+        var n1Before = n1;
+        var n2Before = n2;
         reg.Value = 1;
         Harness.Barrier(s);
         Assert.Equal(n1Before, n1);
         Assert.True(n2 > n2Before, "r2 did not run");
         var disposeEx = Record.Exception(reactor.Dispose);
         Assert.Null(disposeEx);
-        int n2AfterDispose = n2;
+        var n2AfterDispose = n2;
         reg.Value = 2;
         Harness.Barrier(s);
         Assert.Equal(n2AfterDispose, n2);
@@ -337,12 +345,12 @@ public class Cs2_ReactorsTests : AcceptanceTest
     public void Rule_2_15_02_TriggerNeverInline()
     {
         var s = Harness.Create();
-        int runs = 0;
+        var runs = 0;
         var reaction = new Reactor(s).Add(() => runs++);
         Harness.Barrier(s);
         s.Queue(() =>
         {
-            int before = runs;
+            var before = runs;
             reaction.Trigger();
             Assert.Equal(before, runs);
         });
@@ -355,12 +363,12 @@ public class Cs2_ReactorsTests : AcceptanceTest
     {
         using var log = new Log();
         var s = Harness.Create();
-        int runs = 0;
+        var runs = 0;
         var reaction = new Reactor(s).Add(() => runs++);
         Harness.Barrier(s);
         reaction.Dispose();
         Harness.Barrier(s);
-        int before = runs;
+        var before = runs;
         var ex = Record.Exception(()=>reaction.Trigger());
         Harness.Barrier(s);
         Assert.Null(ex);
@@ -376,7 +384,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         var n = 0;
         var r = host.NewReactor().Add(() =>
         {
-            var _ = reg.Value;
+            _ = reg.Value;
             Interlocked.Increment(ref n);
         });
         WaitUntil.True(() => n == 1, "first");
@@ -394,7 +402,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         var s = Harness.Create();
         var a = new Register<int>(0);
         var b = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         var reaction = new Reactor(s).Add(() =>
         {
             runs++;
@@ -404,7 +412,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         Harness.Barrier(s);
         reaction.Dispose();
         Harness.Barrier(s);
-        int before = runs;
+        var before = runs;
         a.Value = 1;
         b.Value = 1;
         Harness.Barrier(s);
@@ -415,7 +423,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
     public void Rule_2_17_04_QueuedRunAfterDisposeSkipsLambda()
     {
         var s = Harness.Create();
-        int runs = 0;
+        var runs = 0;
         var reaction = new Reactor(s).Add(() => runs++);
         Harness.Barrier(s);
         Assert.Equal(1, runs);
@@ -439,7 +447,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         var s = Harness.Create();
         var a = new Register<int>(0);
         var b = new Register<int>(0);
-        int n = 0;
+        var n = 0;
         Reaction self = null;
         self = new Reactor(s).Add(() =>
         {
@@ -462,14 +470,14 @@ public class Cs2_ReactorsTests : AcceptanceTest
         var s = Harness.Create();
         var a = new Register<int>(0);
         var b = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         var entered = new ManualResetEvent(false);
         var release = new ManualResetEvent(false);
         Reaction reaction = null;
         reaction = new Reactor(s).Add(() =>
         {
             runs++;
-            var unused = a.Value;
+            _ = a.Value;
             entered.Set();
             release.WaitOne();
             var unusedB = b.Value;
@@ -481,7 +489,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
             Assert.Null(ex);
             release.Set();
             Harness.Barrier2(s);
-            int before = runs;
+            var before = runs;
             a.Value = 1;
             b.Value = 2;
             Harness.Barrier2(s);
@@ -512,7 +520,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
     {
         var s = Harness.Create();
         Reaction inAction = null;
-        bool actionRan = false;
+        var actionRan = false;
         s.Queue(() =>
         {
             actionRan = true;
@@ -550,7 +558,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
             Interlocked.Increment(ref n);
             using (Reaction.Pause())
             {
-                var _ = reg.Value;
+                _ = reg.Value;
             }
         });
         WaitUntil.True(() => n == 1, "first");
@@ -564,14 +572,13 @@ public class Cs2_ReactorsTests : AcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         new Reactor(s).Add(() =>
         {
             runs++;
             using (Reaction.Pause())
-            {
-            }
-            var unused = reg.Value;
+                ;
+            _ = reg.Value;
         });
         Harness.Barrier(s);
         reg.Value = 1;
@@ -593,7 +600,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         Assert.Null(ex);
         Assert.False(Reaction.IsRecording);
         Exception actionError = null;
-        bool recording = true;
+        var recording = true;
         s.Queue(() =>
         {
             try
@@ -638,7 +645,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         Reaction reaction = null;
         reaction = new Reactor(s).Add(() =>
         {
@@ -647,7 +654,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
                 Reaction.Pause();  // No dispose -> unbalanced run
             else
             {
-                var unused = reg.Value;
+                _ = reg.Value;
             }
         });
         Harness.Barrier(s);
@@ -719,9 +726,9 @@ public class Cs2_ReactorsTests : AcceptanceTest
         var s = Harness.Create();
         var a = new Register<int>(1);
         var b = new Register<int>(2);
-        int runs = 0;
-        int seenA = 0;
-        int seenB = 0;
+        var runs = 0;
+        var seenA = 0;
+        var seenB = 0;
         new Reactor(s).Add(() =>
         {
             runs++;
@@ -731,7 +738,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
         Harness.Barrier(s);
         Assert.Equal(1, seenA);
         Assert.Equal(2, seenB);
-        int before = runs;
+        var before = runs;
         a.Value = 5;
         b.Value = 6;
         Harness.Barrier(s);
@@ -743,7 +750,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         new Reactor(s).Add(() =>
         {
             runs++;
@@ -754,7 +761,7 @@ public class Cs2_ReactorsTests : AcceptanceTest
             catch (InvalidOperationException)
             {
             }
-            var unused = reg.Value;
+            _ = reg.Value;
         });
         Harness.Barrier(s);
         Assert.Equal(1, runs);
@@ -769,19 +776,19 @@ public class Cs2_ReactorsTests : AcceptanceTest
         var s = Harness.Create();
         var c = new Register<int>(0);
         var d = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         new Reactor(s).Add(() =>
         {
             runs++;
             Reaction.Pause(() =>
             {
                 Reaction.Pause(() => { });
-                var unused = c.Value;
+                _ = c.Value;
             });
             var unusedD = d.Value;
         });
         Harness.Barrier(s);
-        int before = runs;
+        var before = runs;
         c.Value = 1;
         Harness.Barrier(s);
         Assert.Equal(before, runs);

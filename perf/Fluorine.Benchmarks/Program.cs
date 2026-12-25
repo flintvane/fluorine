@@ -83,7 +83,7 @@ static class Program
             }
             catch (Exception ex)
             {
-                string message = Describe(ex);
+                var message = Describe(ex);
                 Console.WriteLine("SKIP " + kind.Name + ": " + message);
                 try { host?.Dispose(); } catch { /* already failing */ }
                 foreach (var scenario in bound)
@@ -116,15 +116,15 @@ static class Program
         }
 
         PrintReport(results, opt);
-        string csv = WriteCsv(opt.CsvPath, opt, results);
+        var csv = WriteCsv(opt.CsvPath, opt, results);
         Console.WriteLine();
         Console.WriteLine("CSV: " + csv);
         SaveEstimates(opt, estimates);
         Console.WriteLine("Sink last value: " + Sink.Last + " (kept so reads and writes stay live)");
         Console.WriteLine($"Finished in {started.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s");
 
-        int errors = results.Count(r => r.Status == "error");
-        int skipped = results.Count(r => r.Status == "skipped");
+        var errors = results.Count(r => r.Status == "error");
+        var skipped = results.Count(r => r.Status == "skipped");
         if (errors == 0 && skipped == 0)
             Console.WriteLine("All measured cells passed.");
         else
@@ -168,7 +168,7 @@ static class Program
 
     static Cell RunCell(Scenario scenario, SchedulerHost? host, Options opt, OpsEstimates estimates)
     {
-        string schedulerName = host?.Name ?? "baseline";
+        var schedulerName = host?.Name ?? "baseline";
         Console.Write($"  {scenario.Id,-8} {scenario.Name,-46} ");
         Console.Out.Flush();
         Work? work = null;
@@ -176,13 +176,13 @@ static class Program
         {
             ForceGc();
             work = scenario.Create(host);
-            OpPlan plan = ChooseOps(work, scenario, opt, estimates, schedulerName);
-            int warmupOps = WarmupOps(plan, opt);
-            for (int i = 0; i < opt.Warmup; i++)
+            var plan = ChooseOps(work, scenario, opt, estimates, schedulerName);
+            var warmupOps = WarmupOps(plan, opt);
+            for (var i = 0; i < opt.Warmup; i++)
                 work.Run(warmupOps);
 
             var samples = new Sample[opt.Rounds];
-            for (int r = 0; r < opt.Rounds; r++)
+            for (var r = 0; r < opt.Rounds; r++)
                 samples[r] = MeasureRound(work, host, plan.Ops, scenario.Id);
 
             var cell = Cell.FromSamples(schedulerName, scenario, samples, opt.Rounds, plan.Source);
@@ -192,7 +192,7 @@ static class Program
         }
         catch (Exception ex)
         {
-            string message = Describe(ex);
+            var message = Describe(ex);
             Console.WriteLine("ERROR " + message);
             if (ex is BenchmarkTimeoutException)
                 host?.Break(message);
@@ -208,7 +208,7 @@ static class Program
                 }
                 catch (Exception ex)
                 {
-                    string message = Describe(ex);
+                    var message = Describe(ex);
                     Console.WriteLine("    dispose: " + message);
                     if (ex is BenchmarkTimeoutException)
                         host?.Break(message);
@@ -219,22 +219,22 @@ static class Program
 
     static OpPlan ChooseOps(Work work, Scenario scenario, Options opt, OpsEstimates estimates, string scheduler)
     {
-        if (estimates.TryGet(scenario.Id, scheduler, out double known))
+        if (estimates.TryGet(scenario.Id, scheduler, out var known))
             return Plan(known, scenario, opt, "estimate");
 
         // No saved rate yet. An untimed probe lets the JIT settle. Timed probes then
         // scale toward the round budget. A tiny or cold sample is timed again, up to
         // three times, and a pass already within 10% is kept. The hot loop itself
         // never reads the clock.
-        int ops = Math.Max(scenario.ProbeOps, scenario.MinOps);
+        var ops = Math.Max(scenario.ProbeOps, scenario.MinOps);
         work.Run(ops);
-        OpPlan plan = new OpPlan(ops, "calibrated");
-        for (int attempt = 0; attempt < 3; attempt++)
+        var plan = new OpPlan(ops, "calibrated");
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             plan = Plan(MeasureRate(work, ops), scenario, opt, "calibrated");
             if (plan.Ops == ops)
                 return plan;
-            double ratio = plan.Ops / (double)ops;
+            var ratio = plan.Ops / (double)ops;
             ops = plan.Ops;
             if (ratio is >= 0.9 and <= 1.1)
                 return plan;
@@ -245,12 +245,12 @@ static class Program
 
     static OpPlan Plan(double opsPerSecond, Scenario scenario, Options opt, string source)
     {
-        long cap = SafetyCap(scenario, opt);
-        double raw = opsPerSecond * opt.RoundSeconds;
+        var cap = SafetyCap(scenario, opt);
+        var raw = opsPerSecond * opt.RoundSeconds;
         if (double.IsNaN(raw) || raw < 0)
             raw = 0;
 
-        string chosen = source;
+        var chosen = source;
         long ops;
         if (double.IsPositiveInfinity(raw) || raw > cap)
         {
@@ -284,8 +284,8 @@ static class Program
     /// </summary>
     static int WarmupOps(OpPlan plan, Options opt)
     {
-        double budget = Math.Min(Options.WarmupSeconds, opt.RoundSeconds);
-        double scaled = plan.Ops * (budget / opt.RoundSeconds);
+        var budget = Math.Min(Options.WarmupSeconds, opt.RoundSeconds);
+        var scaled = plan.Ops * (budget / opt.RoundSeconds);
         if (double.IsNaN(scaled) || scaled < 1)
             return 1;
         if (scaled >= plan.Ops)
@@ -301,9 +301,9 @@ static class Program
     /// </summary>
     static long SafetyCap(Scenario scenario, Options opt)
     {
-        int reactions = Math.Max(1, scenario.ReactionsPerOp);
-        int passes = 1 + opt.Warmup + opt.Rounds;
-        long cap = (long)int.MaxValue / 2 / reactions / passes;
+        var reactions = Math.Max(1, scenario.ReactionsPerOp);
+        var passes = 1 + opt.Warmup + opt.Rounds;
+        var cap = (long)int.MaxValue / 2 / reactions / passes;
         if (scenario.MemoryCap > 0 && scenario.MemoryCap < cap)
             cap = scenario.MemoryCap;
         if (cap < scenario.MinOps)
@@ -323,7 +323,7 @@ static class Program
 
     static double MeasureRate(Work work, int ops)
     {
-        double seconds = Time(work, ops) / (double)Stopwatch.Frequency;
+        var seconds = Time(work, ops) / (double)Stopwatch.Frequency;
         if (seconds <= 0)
             seconds = 1.0 / Stopwatch.Frequency;
         return ops / seconds;
@@ -333,8 +333,8 @@ static class Program
     {
         long schedBefore = 0;
         long schedAfter = 0;
-        int stage = 0;
-        bool single = host is { SingleThread: true };
+        var stage = 0;
+        var single = host is { SingleThread: true };
         if (single)
         {
             host!.Scheduler.Queue(() =>
@@ -346,7 +346,7 @@ static class Program
         }
 
         var clock = new Stopwatch();
-        long callerBefore = GC.GetAllocatedBytesForCurrentThread();
+        var callerBefore = GC.GetAllocatedBytesForCurrentThread();
         clock.Start();
         try
         {
@@ -357,7 +357,7 @@ static class Program
             clock.Stop();
         }
 
-        long callerBytes = GC.GetAllocatedBytesForCurrentThread() - callerBefore;
+        var callerBytes = GC.GetAllocatedBytesForCurrentThread() - callerBefore;
         long schedBytes = -1;
         if (single)
         {
@@ -384,17 +384,17 @@ static class Program
 
     static void PrintHeader(Options opt, OpsEstimates estimates)
     {
-        string gc = GCSettings.IsServerGC ? "server" : "workstation";
+        var gc = GCSettings.IsServerGC ? "server" : "workstation";
         Console.WriteLine("Fluorine benchmarks");
         Console.WriteLine(
             $"Runtime {Environment.Version} | {Environment.ProcessorCount} processors | {gc} GC | {IntPtr.Size * 8}-bit");
-        string mode = opt.Quick ? "quick" : "default";
-        double warmupMs = Math.Min(Options.WarmupSeconds, opt.RoundSeconds) * 1000.0;
+        var mode = opt.Quick ? "quick" : "default";
+        var warmupMs = Math.Min(Options.WarmupSeconds, opt.RoundSeconds) * 1000.0;
         Console.WriteLine(
             $"Mode {mode} | rounds {opt.Rounds.ToString(CultureInfo.InvariantCulture)} | warmup {opt.Warmup.ToString(CultureInfo.InvariantCulture)} x {warmupMs.ToString("0.#", CultureInfo.InvariantCulture)} ms | round {opt.RoundSeconds.ToString("0.###", CultureInfo.InvariantCulture)} s");
         if (estimates.Loaded)
         {
-            string ignored = estimates.SkippedLines > 0
+            var ignored = estimates.SkippedLines > 0
                 ? $", ignored {estimates.SkippedLines.ToString(CultureInfo.InvariantCulture)} bad line(s)"
                 : "";
             Console.WriteLine(
@@ -495,14 +495,14 @@ static class Program
         if (ok.Count == 0)
             return;
 
-        double budget = opt.RoundSeconds * 1000.0;
-        double[] rounds = ok.Select(c => c.RoundMs).OrderBy(v => v).ToArray();
-        double median = rounds.Length % 2 == 1
+        var budget = opt.RoundSeconds * 1000.0;
+        var rounds = ok.Select(c => c.RoundMs).OrderBy(v => v).ToArray();
+        var median = rounds.Length % 2 == 1
             ? rounds[rounds.Length / 2]
             : (rounds[rounds.Length / 2 - 1] + rounds[rounds.Length / 2]) / 2.0;
-        int within = ok.Count(c => Math.Abs(c.RoundMs - budget) <= 0.25 * budget);
-        int capped = ok.Count(c => c.OpsSource == "capped");
-        int atMin = ok.Count(c => c.OpsSource == "min");
+        var within = ok.Count(c => Math.Abs(c.RoundMs - budget) <= 0.25 * budget);
+        var capped = ok.Count(c => c.OpsSource == "capped");
+        var atMin = ok.Count(c => c.OpsSource == "min");
         Console.WriteLine(
             $"Round budget {budget.ToString("0.0", CultureInfo.InvariantCulture)} ms | median round {median.ToString("0.0", CultureInfo.InvariantCulture)} ms | {within.ToString(CultureInfo.InvariantCulture)}/{ok.Count.ToString(CultureInfo.InvariantCulture)} within 25% | {capped.ToString(CultureInfo.InvariantCulture)} capped | {atMin.ToString(CultureInfo.InvariantCulture)} at minimum");
 
@@ -514,8 +514,8 @@ static class Program
         }
 
         Console.WriteLine("Rounds outside 25% of the budget:");
-        int shown = Math.Min(far.Count, 20);
-        for (int i = 0; i < shown; i++)
+        var shown = Math.Min(far.Count, 20);
+        for (var i = 0; i < shown; i++)
         {
             var cell = far[i];
             Console.WriteLine(
@@ -538,7 +538,7 @@ static class Program
                 continue;
             }
 
-            string perReaction = cell.ReactionsPerOp > 0
+            var perReaction = cell.ReactionsPerOp > 0
                 ? FormatTime(cell.MedianNs / cell.ReactionsPerOp)
                 : "-";
             rows.Add([
@@ -572,7 +572,7 @@ static class Program
         {
             var row = new string[ids.Length + 1];
             row[0] = scheduler;
-            for (int i = 0; i < ids.Length; i++)
+            for (var i = 0; i < ids.Length; i++)
             {
                 var cell = results.FirstOrDefault(r => r.Scheduler == scheduler && r.Id == ids[i]);
                 row[i + 1] = cell == null ? "-" : cell.Status == "ok" ? FormatTime(cell.MedianNs) : cell.Status;
@@ -583,7 +583,7 @@ static class Program
 
         var headers = new string[ids.Length + 1];
         headers[0] = "Scheduler";
-        for (int i = 0; i < ids.Length; i++)
+        for (var i = 0; i < ids.Length; i++)
             headers[i + 1] = ids[i];
         PrintTable(headers, rows, leftColumns: 1);
         Console.WriteLine();
@@ -606,7 +606,7 @@ static class Program
         {
             var row = new string[pairs.Length + 1];
             row[0] = scheduler;
-            for (int i = 0; i < pairs.Length; i++)
+            for (var i = 0; i < pairs.Length; i++)
             {
                 var left = results.FirstOrDefault(r => r.Scheduler == scheduler && r.Id == pairs[i].Reconfig && r.Status == "ok");
                 var right = results.FirstOrDefault(r => r.Scheduler == scheduler && r.Id == pairs[i].Static && r.Status == "ok");
@@ -616,9 +616,9 @@ static class Program
                     continue;
                 }
 
-                double delta = left.MedianNs - right.MedianNs;
-                double pct = 100.0 * delta / right.MedianNs;
-                string sign = delta >= 0 ? "+" : "";
+                var delta = left.MedianNs - right.MedianNs;
+                var pct = 100.0 * delta / right.MedianNs;
+                var sign = delta >= 0 ? "+" : "";
                 row[i + 1] = sign + FormatTime(delta) + " (" + sign + pct.ToString("0", CultureInfo.InvariantCulture) + "%)";
             }
 
@@ -627,7 +627,7 @@ static class Program
 
         var headers = new string[pairs.Length + 1];
         headers[0] = "Scheduler";
-        for (int i = 0; i < pairs.Length; i++)
+        for (var i = 0; i < pairs.Length; i++)
             headers[i + 1] = pairs[i].Label;
         PrintTable(headers, rows, leftColumns: 1);
         Console.WriteLine();
@@ -635,13 +635,13 @@ static class Program
 
     static void PrintTable(string[] headers, List<string[]> rows, int leftColumns)
     {
-        int cols = headers.Length;
+        var cols = headers.Length;
         var width = new int[cols];
-        for (int c = 0; c < cols; c++)
+        for (var c = 0; c < cols; c++)
             width[c] = headers[c].Length;
         foreach (var row in rows)
         {
-            for (int c = 0; c < cols; c++)
+            for (var c = 0; c < cols; c++)
                 width[c] = Math.Max(width[c], row[c].Length);
         }
 
@@ -653,7 +653,7 @@ static class Program
 
     static void WriteRow(string[] row, int[] width, int leftColumns)
     {
-        for (int c = 0; c < row.Length; c++)
+        for (var c = 0; c < row.Length; c++)
         {
             if (c > 0)
                 Console.Write("  ");
@@ -667,7 +667,7 @@ static class Program
     {
         if (double.IsNaN(ns) || double.IsInfinity(ns))
             return "n/a";
-        double abs = Math.Abs(ns);
+        var abs = Math.Abs(ns);
         if (abs < 1_000)
             return ns.ToString("0.0", CultureInfo.InvariantCulture) + " ns";
         if (abs < 1_000_000)
@@ -706,10 +706,10 @@ static class Program
     {
         try
         {
-            string full = Path.GetFullPath(path);
+            var full = Path.GetFullPath(path);
             if (Directory.Exists(full) || path.EndsWith(Path.DirectorySeparatorChar) || path.EndsWith(Path.AltDirectorySeparatorChar))
                 full = Path.Combine(full, "fluorine-benchmarks.csv");
-            string? directory = Path.GetDirectoryName(full);
+            var directory = Path.GetDirectoryName(full);
             if (!string.IsNullOrEmpty(directory))
                 Directory.CreateDirectory(directory);
 
@@ -766,7 +766,7 @@ static class Program
         Console.WriteLine("Schedulers");
         foreach (var kind in SchedulerKind.All)
         {
-            string mark = opt.MatchesScheduler(kind) ? "" : " (filtered out)";
+            var mark = opt.MatchesScheduler(kind) ? "" : " (filtered out)";
             Console.WriteLine($"  {kind.Key,-12} {kind.Name}{mark}");
         }
 
@@ -776,7 +776,7 @@ static class Program
         {
             if (!opt.Matches(scenario))
                 continue;
-            string where = scenario.UsesScheduler ? "each scheduler" : "once, no scheduler";
+            var where = scenario.UsesScheduler ? "each scheduler" : "once, no scheduler";
             Console.WriteLine($"  {scenario.Id,-8} {scenario.Name,-46} {where}");
         }
     }
@@ -842,7 +842,7 @@ sealed class Cell
 
     public string Brief()
     {
-        string per = ReactionsPerOp > 0
+        var per = ReactionsPerOp > 0
             ? "  " + (MedianNs / ReactionsPerOp).ToString("0.0", CultureInfo.InvariantCulture) + " ns/reaction"
             : "";
         return string.Create(CultureInfo.InvariantCulture,
@@ -851,15 +851,15 @@ sealed class Cell
 
     public static Cell FromSamples(string scheduler, Scenario scenario, Sample[] samples, int rounds, string opsSource)
     {
-        double[] ns = samples.Select(s => s.Ticks * (1_000_000_000.0 / Stopwatch.Frequency) / s.Ops).ToArray();
+        var ns = samples.Select(s => s.Ticks * (1_000_000_000.0 / Stopwatch.Frequency) / s.Ops).ToArray();
         Array.Sort(ns);
-        double median = Percentile(ns, 0.5);
-        double[] caller = samples.Select(s => s.CallerBytes / (double)s.Ops).ToArray();
+        var median = Percentile(ns, 0.5);
+        var caller = samples.Select(s => s.CallerBytes / (double)s.Ops).ToArray();
         Array.Sort(caller);
-        double bytesSched = double.NaN;
+        var bytesSched = double.NaN;
         if (samples.Length > 0 && samples[0].SchedBytes >= 0)
         {
-            double[] sched = samples.Select(s => s.SchedBytes / (double)s.Ops).ToArray();
+            var sched = samples.Select(s => s.SchedBytes / (double)s.Ops).ToArray();
             Array.Sort(sched);
             bytesSched = Percentile(sched, 0.5);
         }
@@ -914,9 +914,9 @@ sealed class Cell
     {
         if (sorted.Length == 1)
             return sorted[0];
-        double x = p * (sorted.Length - 1);
-        int i = (int)Math.Floor(x);
-        double fraction = x - i;
+        var x = p * (sorted.Length - 1);
+        var i = (int)Math.Floor(x);
+        var fraction = x - i;
         if (i >= sorted.Length - 1)
             return sorted[^1];
         return sorted[i] * (1 - fraction) + sorted[i + 1] * fraction;
@@ -947,7 +947,7 @@ sealed class Options
     {
         if (Filters.Count == 0)
             return true;
-        foreach (string filter in Filters)
+        foreach (var filter in Filters)
         {
             if (scenario.Id.Contains(filter, StringComparison.OrdinalIgnoreCase))
                 return true;
@@ -967,20 +967,20 @@ sealed class Options
 
     public static Options Parse(string[] args)
     {
-        bool help = false;
-        bool list = false;
-        bool quick = false;
-        bool saveEstimates = true;
+        var help = false;
+        var list = false;
+        var quick = false;
+        var saveEstimates = true;
         int? rounds = null;
         double? roundSeconds = null;
-        string csv = DefaultCsv;
-        string estimates = DefaultEstimates;
+        var csv = DefaultCsv;
+        var estimates = DefaultEstimates;
         var filters = new List<string>();
         var schedulers = new List<string>();
 
-        for (int i = 0; i < args.Length; i++)
+        for (var i = 0; i < args.Length; i++)
         {
-            string arg = args[i];
+            var arg = args[i];
             if (arg is "--help" or "-h" or "/?")
                 help = true;
             else if (arg == "--list")
@@ -1024,13 +1024,13 @@ sealed class Options
         if (string.IsNullOrWhiteSpace(estimates))
             throw new OptionsException("--estimates needs a path.");
 
-        foreach (string token in schedulers)
+        foreach (var token in schedulers)
         {
             if (!SchedulerKind.All.Any(kind => kind.Matches(token)))
                 throw new OptionsException("Unknown scheduler '" + token + "'. Use --list to see the names.");
         }
 
-        int warmup = quick ? 1 : 2;
+        var warmup = quick ? 1 : 2;
         return new Options
         {
             Help = help,
@@ -1049,7 +1049,7 @@ sealed class Options
 
     static double ParseDouble(string text, string name)
     {
-        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
             throw new OptionsException(name + " needs a number.");
         return value;
     }
@@ -1064,7 +1064,7 @@ sealed class Options
 
     static int ParseInt(string text, string name)
     {
-        if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value))
+        if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
             throw new OptionsException(name + " needs an integer.");
         return value;
     }

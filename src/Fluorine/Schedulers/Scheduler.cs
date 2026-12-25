@@ -35,9 +35,11 @@ namespace Fluorine;
 public abstract class Scheduler
 {
     [ThreadStatic] static Scheduler _tCurrent;
-
+    
+    // if associated with one thread, we store it here (null for poolschedulers)
+    internal Thread _thread;
+    
     static readonly object StaticLock = new();
-    static readonly Dictionary<Thread, Scheduler> ByThread = new();
     internal static readonly List<Scheduler> All = [];
 
     // Reactors created with keepAlive: true (the default) are held strongly until they are
@@ -65,10 +67,7 @@ public abstract class Scheduler
 
     internal bool IsFinished => _finished.IsSet;
 
-    Thread _ownerThread;
-
-    // The reaction running on this scheduler, and the reaction that records reads now (null while paused).
-    // Reached through Scheduler.Current.
+    // The reaction running on this scheduler, and its pause count. Reached through Scheduler.Current.
     internal Reaction CurrentReaction;
     internal Reaction Recording;
     internal void ContinueRecording() => Recording = CurrentReaction;
@@ -158,10 +157,10 @@ public abstract class Scheduler
             if (reaction.Disposing && change.Merge)
                 return;
 
-            Timing oldTiming = reaction._timing;
-            Timing newTiming = oldTiming % change;
-            bool wasQueued = oldTiming.Queued;
-            bool nowQueued = newTiming.Queued;
+            var oldTiming = reaction._timing;
+            var newTiming = oldTiming % change;
+            var wasQueued = oldTiming.Queued;
+            var nowQueued = newTiming.Queued;
 
             // A suspension of a reaction that is not queued changes nothing the scheduler can see.
             if (!wasQueued && !nowQueued)
@@ -171,7 +170,7 @@ public abstract class Scheduler
                 return;
             }
 
-            bool weak = reaction._reactor.WeakHandle != null;
+            var weak = reaction._reactor.WeakHandle != null;
             QueuedItem item;
             if (weak)
             {
@@ -197,8 +196,8 @@ public abstract class Scheduler
                 item = reaction;
             }
 
-            long oldDue = item.Due;
-            if (!wasQueued && nowQueued)
+            var oldDue = item.Due;
+            if (!wasQueued)
                 reaction.Sequence = ++_nextSequence;
             reaction._timing = newTiming;
             reaction.Due = newTiming.EffectiveStart;
@@ -282,7 +281,7 @@ public abstract class Scheduler
     protected void QueueClear()
     {
         var heap = _heap;
-        for (int i = 0; i < _heapCount; i++)
+        for (var i = 0; i < _heapCount; i++)
         {
             heap[i].HeapIndex = -1;
             heap[i] = null;
@@ -293,14 +292,14 @@ public abstract class Scheduler
 
     void HeapPush(QueuedItem item)
     {
-        int count = _heapCount;
+        var count = _heapCount;
         var heap = _heap;
         if (heap == null || count == heap.Length)
         {
-            int capacity = heap == null ? 4 : heap.Length * 2;
+            var capacity = heap == null ? 4 : heap.Length * 2;
             var grown = new QueuedItem[capacity];
             if (count > 0)
-                Array.Copy(heap, grown, count);
+                Array.Copy(heap!, grown, count);
             _heap = heap = grown;
         }
 
@@ -312,7 +311,7 @@ public abstract class Scheduler
 
     void HeapRemoveAt(int index)
     {
-        int last = _heapCount - 1;
+        var last = _heapCount - 1;
         var removed = _heap[index];
         removed.HeapIndex = -1;
         _heapCount = last;
@@ -344,7 +343,7 @@ public abstract class Scheduler
         var item = heap[index];
         while (index > 0)
         {
-            int parent = (index - 1) >> 1;
+            var parent = (index - 1) >> 1;
             var parentItem = heap[parent];
             if (parentItem.CompareTo(item) <= 0)
                 break;
@@ -360,15 +359,15 @@ public abstract class Scheduler
     void SiftDown(int index)
     {
         var heap = _heap;
-        int count = _heapCount;
+        var count = _heapCount;
         var item = heap[index];
         while (true)
         {
-            int left = (index << 1) + 1;
+            var left = (index << 1) + 1;
             if (left >= count)
                 break;
-            int smallest = left;
-            int right = left + 1;
+            var smallest = left;
+            var right = left + 1;
             if (right < count && heap[right].CompareTo(heap[left]) < 0)
                 smallest = right;
             if (item.CompareTo(heap[smallest]) <= 0)
@@ -391,12 +390,13 @@ public abstract class Scheduler
     /// </summary>
     /// <remarks>
     /// The scheduler is announced to <see cref="Reactive"/>, so <see cref="Reactive.Shutdown"/> reaches it,
-    /// and <see cref="Current"/> and <see cref="ForThread"/> find it. See semantics-cs.md 3.6, 3.9 and 3.13.
+    /// and <see cref="Current"/> knows it. See semantics-cs.md 3.6, 3.9 and 3.13.
     /// </remarks>
     /// <exception cref="ReactiveException">The calling thread already has a scheduler.</exception>
     protected Scheduler()
     {
         lock (StaticLock)
+            // ReSharper disable once VirtualMemberCallInConstructor
             Install();
     }
 
@@ -418,20 +418,7 @@ public abstract class Scheduler
     /// finished. See semantics-cs.md 3.6.
     /// </remarks>
     public static Scheduler Current => _tCurrent;
-
-    /// <summary>
-    /// Looks up the scheduler of another thread.
-    /// </summary>
-    /// <remarks>See semantics-cs.md 3.13.</remarks>
-    /// <param name="thread">The thread to look up.</param>
-    /// <returns>The scheduler of <paramref name="thread"/>, or null when it has none or its scheduler has shut down.</returns>
-    public static Scheduler ForThread(Thread thread)
-    {
-        if (thread == null) return null;
-        lock (StaticLock)
-            return ByThread.TryGetValue(thread, out var scheduler) ? scheduler : null;
-    }
-
+    
     /// <summary>
     /// True when the calling thread is running this scheduler's work, that is, when <see cref="Current"/> is
     /// this scheduler. Derived schedulers use it to decide between running work directly during shutdown and
@@ -468,7 +455,7 @@ public abstract class Scheduler
     /// <remarks>
     /// The action is queued at once. An action still waiting for its delay when the shutdown begins does not
     /// run. The base <see cref="Scheduler"/> keeps the queue, so every scheduler, built-in or written by the user,
-    /// honours the delay. See semantics-cs.md 3.23.
+    /// honors the delay. See semantics-cs.md 3.23.
     /// </remarks>
     /// <param name="delay">How long the action waits, a positive time span.</param>
     /// <param name="action">The work to execute on the scheduler's thread.</param>
@@ -626,7 +613,7 @@ public abstract class Scheduler
     /// </summary>
     /// <param name="name">The thread name to check.</param>
     /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty.</exception>
-    public static void ValidateSchedulerName(string name)
+    internal static void ValidateSchedulerName(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("name cannot be empty", nameof(name));
@@ -640,12 +627,11 @@ public abstract class Scheduler
     /// </summary>
     protected virtual void Install()
     {
-        var thread = Thread.CurrentThread;
-        if (ByThread.TryGetValue(thread, out var existing))
-            throw AlreadyHas(existing.GetType());
-        _ownerThread = thread;
+        _thread = Thread.CurrentThread;
+        var current = _tCurrent;
+        if (current!=null)
+            throw AlreadyHas(current.GetType());
         _tCurrent = this;
-        ByThread[thread] = this;
         All.Add(this);
     }
 
@@ -677,8 +663,6 @@ public abstract class Scheduler
     {
         if (_tCurrent == this)
             _tCurrent = null;
-        if (_ownerThread != null)
-            ByThread.Remove(_ownerThread);
         All.Remove(this);
     }
 
@@ -728,6 +712,7 @@ public abstract class Scheduler
                 }
                 finally
                 {
+                    // ReSharper disable once AccessToDisposedClosure
                     ready.Set();
                 }
             });
@@ -786,6 +771,7 @@ public abstract class Scheduler
             }
             finally
             {
+                // ReSharper disable once AccessToDisposedClosure
                 ready.Set();
             }
         });
@@ -799,7 +785,7 @@ public abstract class Scheduler
 
     #region Even more synchronous fuckery
 
-    private readonly HashSet<Reaction> outerReactions = [];
+    private readonly HashSet<Reaction> _outerReactions = [];
 
     /// <summary>
     /// Runs <paramref name="reaction"/> inline on the calling thread, the scheduler's part of
@@ -820,11 +806,11 @@ public abstract class Scheduler
         if (Reaction.IsRecording)
             throw new ReactiveException("Cannot execute a reaction when another one is running");
         var beforeR = CurrentReaction;
-        var added = beforeR != null && outerReactions.Add(beforeR);
+        var added = beforeR != null && _outerReactions.Add(beforeR);
         var beforeP = Recording;
         try
         {
-            var alreadyRunningInOuterScope = outerReactions.Contains(reaction);
+            var alreadyRunningInOuterScope = _outerReactions.Contains(reaction);
             if (!alreadyRunningInOuterScope)
                 Requeue(reaction, TimingChange.Unschedule);
 
@@ -834,7 +820,7 @@ public abstract class Scheduler
         {
             CurrentReaction = beforeR;
             Recording = beforeP;
-            if (added) outerReactions.Remove(beforeR);
+            if (added) _outerReactions.Remove(beforeR);
         }
     }
 
@@ -852,13 +838,13 @@ public abstract class Scheduler
     /// The current time in milliseconds, as <c>Environment.TickCount64</c> reports it
     /// (<c>GetTickCount64</c> from <c>kernel32.dll</c> on .NET Framework). Timed runs measure their delays against it.
     /// </summary>
-    public static long Now => TestNow != null ? TestNow() : unchecked((long)GetTickCount64());
+    public static long Now => TestNow?.Invoke() ?? unchecked((long)GetTickCount64());
 #else
     /// <summary>
     /// The current time in milliseconds, as <c>Environment.TickCount64</c> reports it.
     /// Timed runs measure their delays against it.
     /// </summary>
-    public static long Now => TestNow != null ? TestNow() : Environment.TickCount64;
+    public static long Now => TestNow?.Invoke() ?? Environment.TickCount64;
 #endif
 
     internal static long Later(TimeSpan ts) => Later(Now, ts);

@@ -31,9 +31,9 @@ namespace Fluorine;
 /// </example>
 public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
 {
-    readonly Dictionary<T, int> _counts = new Dictionary<T, int>(ObjectEquals.Instance);
-    readonly Dictionary<T, Unregister<T>> _presences = new Dictionary<T, Unregister<T>>(ObjectEquals.Instance);
-    readonly Dictionary<int,  Unregister<int>> _indexes = new Dictionary<int,  Unregister<int>>();
+    readonly Dictionary<T, int> _counts = new(ObjectEquals.Instance);
+    readonly Dictionary<T, Unregister<T>> _presences = new(ObjectEquals.Instance);
+    readonly Dictionary<int,  Unregister<int>> _indexes = new();
     readonly bool _allowsNull = default(T) == null;
     readonly Version _empty;
     Version _version;
@@ -682,7 +682,7 @@ public sealed class ReactiveList<T> : Register, IEnumerable<T>, IUnregisterMe
         
     sealed class ObjectEquals : IEqualityComparer<T>
     {
-        public static readonly ObjectEquals Instance = new ObjectEquals();
+        public static readonly ObjectEquals Instance = new();
         public bool Equals(T x, T y) => object.Equals(x, y);
         public int GetHashCode(T obj) => obj.GetHashCode();
     }

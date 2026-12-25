@@ -24,8 +24,6 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
             Scheduler.TestNow = () => Volatile.Read(ref _now);
         }
 
-        public long Now => Volatile.Read(ref _now);
-
         public void Advance(long ms) => Interlocked.Add(ref _now, ms);
         public void Advance(TimeSpan ts) => Advance((long)ts.TotalMilliseconds);
 
@@ -42,9 +40,9 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
     {
         var s = PooledScheduler.CreateNew("pooled-reschedule");
         var reactor = new Reactor(s);
-        int longReactionRan = 0;
-        int longActionRan = 0;
-        int shortReactionRuns = 0;
+        var longReactionRan = 0;
+        var longActionRan = 0;
+        var shortReactionRuns = 0;
         using var shortReactionDone = new ManualResetEventSlim(false);
         using var shortActionDone = new ManualResetEventSlim(false);
 
@@ -63,7 +61,7 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         rLong.Trigger(TimeSpan.FromSeconds(60));
 
         rShort.Trigger(TimeSpan.FromMilliseconds(80));
-        s.Queue(TimeSpan.FromMilliseconds(100), () => shortActionDone.Set());
+        s.Queue(TimeSpan.FromMilliseconds(100), shortActionDone.Set);
 
         WaitUntil.Event(shortReactionDone, "shorter delayed reaction did not preempt 60s timer");
         WaitUntil.Event(shortActionDone, "shorter delayed action did not preempt 60s timer");
@@ -77,7 +75,7 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
     {
         var s = PooledScheduler.CreateNew("pooled-rearm");
         var reactor = new Reactor(s);
-        int rRuns = 0;
+        var rRuns = 0;
         using var otherTimerDone = new ManualResetEventSlim(false);
 
         var r = reactor.Add(() => Interlocked.Increment(ref rRuns));
@@ -85,7 +83,7 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         Assert.Equal(1, Volatile.Read(ref rRuns));
 
         r.Trigger(TimeSpan.FromSeconds(60));
-        s.Queue(TimeSpan.FromMilliseconds(100), () => otherTimerDone.Set());
+        s.Queue(TimeSpan.FromMilliseconds(100), otherTimerDone.Set);
 
         // Pull r forward to immediate: disarms timer for the immediate pump, then RunOne's finally must re-arm for the 100ms action.
         r.Trigger();
@@ -100,15 +98,15 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
     {
         var s = PooledScheduler.CreateNew("pooled-mutex");
         var reactor = new Reactor(s);
-        int active = 0;
-        int maxActive = 0;
+        var active = 0;
+        var maxActive = 0;
         var errors = new List<Exception>();
         void Handler(Exception ex) { lock (errors) errors.Add(ex); }
         Reactive.UnhandledException += Handler;
 
         void RecordWork()
         {
-            int nowActive = Interlocked.Increment(ref active);
+            var nowActive = Interlocked.Increment(ref active);
             int observed;
             do
             {
@@ -128,9 +126,9 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
             var r = reactor.Add(RecordWork);
             Harness.Barrier(s);
 
-            for (int i = 0; i < delayedActions; i++)
+            for (var i = 0; i < delayedActions; i++)
             {
-                int delayMs = 5 + (i % 8) * 5;
+                var delayMs = 5 + i % 8 * 5;
                 s.Queue(TimeSpan.FromMilliseconds(delayMs), () =>
                 {
                     RecordWork();
@@ -144,7 +142,7 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
             var hammer = new Thread(() =>
             {
                 start.Wait();
-                for (int i = 0; i < immediateActions; i++)
+                for (var i = 0; i < immediateActions; i++)
                 {
                     s.Queue(() =>
                     {
@@ -177,8 +175,8 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = PooledScheduler.CreateNew("pooled-wait-running");
         var reactor = new Reactor(s);
-        int reactionRuns = 0;
-        int actionRan = 0;
+        var reactionRuns = 0;
+        var actionRan = 0;
 
         var r = reactor.Add(() => Interlocked.Increment(ref reactionRuns));
         Harness.Barrier(s);
@@ -210,7 +208,7 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
 
         try
         {
-            for (int iter = 0; iter < 30; iter++)
+            for (var iter = 0; iter < 30; iter++)
             {
                 var s = PooledScheduler.CreateNew($"pooled-race-{iter}");
                 var reactor = new Reactor(s);
@@ -218,25 +216,25 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
                 Harness.Barrier(s);
 
                 // Arm several short timers so OnTimer fires around Shutdown/CompleteShutdown.
-                for (int k = 1; k <= 5; k++)
+                for (var k = 1; k <= 5; k++)
                     s.Queue(TimeSpan.FromMilliseconds(k * 2), () => { });
 
                 using var start = new ManualResetEventSlim(false);
                 var t1 = new Thread(() =>
                 {
                     start.Wait();
-                    for (int i = 0; i < 40; i++)
+                    for (var i = 0; i < 40; i++)
                     {
-                        s.Queue(TimeSpan.FromMilliseconds(1 + (i % 5)), () => { });
-                        r.Trigger(TimeSpan.FromMilliseconds(1 + (i % 5)));
+                        s.Queue(TimeSpan.FromMilliseconds(1 + i % 5), () => { });
+                        r.Trigger(TimeSpan.FromMilliseconds(1 + i % 5));
                     }
                 });
                 var t2 = new Thread(() =>
                 {
                     start.Wait();
-                    for (int i = 0; i < 40; i++)
+                    for (var i = 0; i < 40; i++)
                     {
-                        r.Suspend(TimeSpan.FromMilliseconds(1 + (i % 5)));
+                        r.Suspend(TimeSpan.FromMilliseconds(1 + i % 5));
                         r.Trigger();
                     }
                 });
@@ -273,12 +271,12 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         {
             var s = PooledScheduler.CreateNew("pooled-self-shutdown-r");
             var reactor = new Reactor(s);
-            int runs = 0;
-            int droppedAction = 0;
+            var runs = 0;
+            var droppedAction = 0;
             Scheduler currentAfterShutdown = null;
-            bool stillAliveBeforeReturn = false;
+            var stillAliveBeforeReturn = false;
             var reg = new Register<int>(0);
-            int cleanupRuns = 0;
+            var cleanupRuns = 0;
 
             var r = reactor.Add(() =>
             {
@@ -311,7 +309,7 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         // Part 2: self-shutdown from inside a delayed action.
         {
             var s = PooledScheduler.CreateNew("pooled-self-shutdown-a");
-            int dropped = 0;
+            var dropped = 0;
             Scheduler currentAfterShutdown = null;
 
             s.Queue(TimeSpan.FromSeconds(3), () =>
@@ -341,8 +339,8 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         {
             var s = PooledScheduler.CreateNew("pooled-post-shutdown");
             var reactor = new Reactor(s);
-            int runs = 0;
-            int actionRan = 0;
+            var runs = 0;
+            var actionRan = 0;
             var r = reactor.Add(() => Interlocked.Increment(ref runs));
             Harness.Barrier(s);
             Assert.Equal(1, Volatile.Read(ref runs));
@@ -376,8 +374,8 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         var reactor = new Reactor(s);
 
         // Part A: Nested self re-entry from scheduled Run and from inline Execute.
-        int selfRuns = 0;
-        bool doNestedSelf = false;
+        var selfRuns = 0;
+        var doNestedSelf = false;
         Reaction rSelf = null;
         rSelf = reactor.Add(() =>
         {
@@ -420,7 +418,7 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
 
         // Part B: Mutual re-entry r1 -> r2 -> r1.
         int r1Runs = 0, r2Runs = 0;
-        bool armMutual = false;
+        var armMutual = false;
         Reaction r1 = null, r2 = null;
         r1 = reactor.Add(() =>
         {
@@ -470,8 +468,8 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         var s = PooledScheduler.CreateNew("pooled-unqueued-suspend");
         var reactor = new Reactor(s);
         var reg = new Register<int>(0);
-        int runs = 0;
-        int lastSeen = -1;
+        var runs = 0;
+        var lastSeen = -1;
 
         var r = reactor.Add(() =>
         {
@@ -511,7 +509,7 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = PooledScheduler.CreateNew("pooled-suspend-queued");
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
 
         var r = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
@@ -542,7 +540,7 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         var s = PooledScheduler.CreateNew("pooled-mixed-fifo");
         var reactor = new Reactor(s);
         var log = new List<string>();
-        bool record = false;
+        var record = false;
 
         var r1 = reactor.Add(() => { if (record) log.Add("r1"); });
         var r2 = reactor.Add(() => { if (record) log.Add("r2"); });
@@ -576,8 +574,8 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         var s = PooledScheduler.CreateNew("pooled-reactor-dispose");
         var reactor = new Reactor(s);
         var reg = new Register<int>(0);
-        int runs = 0;
-        int postDisposeAction = 0;
+        var runs = 0;
+        var postDisposeAction = 0;
 
         var r = reactor.Add(() => { _ = reg.Value; Interlocked.Increment(ref runs); });
         Harness.Barrier(s);
@@ -610,9 +608,9 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
 
         try
         {
-            int rRuns = 0;
-            int afterActionRan = 0;
-            int readInAction = 0;
+            var rRuns = 0;
+            var afterActionRan = 0;
+            var readInAction = 0;
 
             var r = reactor.Add(() =>
             {
@@ -699,7 +697,7 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
     [Fact(DisplayName = "pooled-time-29 cs4.4 s16.12 Sequential pooled schedulers with timer")]
     public void RealClock_SequentialPooledSchedulersDoNotInterfere()
     {
-        int firstRan = 0;
+        var firstRan = 0;
         var s1 = PooledScheduler.CreateNew("pooled-seq-1");
         s1.Queue(TimeSpan.FromMilliseconds(100), () => Interlocked.Increment(ref firstRan));
         s1.Shutdown();
@@ -707,7 +705,7 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
 
         using var secondDone = new ManualResetEventSlim(false);
         var s2 = PooledScheduler.CreateNew("pooled-seq-2");
-        s2.Queue(TimeSpan.FromMilliseconds(80), () => secondDone.Set());
+        s2.Queue(TimeSpan.FromMilliseconds(80), secondDone.Set);
         WaitUntil.Event(secondDone, "second PooledScheduler timer did not fire");
 
         Assert.Equal(0, Volatile.Read(ref firstRan));
@@ -722,10 +720,10 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
         using var clock = new FakeClock();
         var puddle = PuddleScheduler.CreateNew("puddle-timed-fake");
         var reactor = new Reactor(puddle);
-        int runs = 0;
-        int actionRan = 0;
-        int droppedAction = 0;
-        bool scheduleInside = false;
+        var runs = 0;
+        var actionRan = 0;
+        var droppedAction = 0;
+        var scheduleInside = false;
         Reaction r = null;
         r = reactor.Add(() =>
         {
@@ -780,8 +778,8 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
     {
         var puddle = PuddleScheduler.CreateNew("puddle-timed-real");
         var reactor = new Reactor(puddle);
-        int runs = 0;
-        int dropped = 0;
+        var runs = 0;
+        var dropped = 0;
         using var reactionDone = new ManualResetEventSlim(false);
         using var actionDone = new ManualResetEventSlim(false);
 
@@ -812,14 +810,14 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
     {
         var reactors = new Reactor[3];
         var reactions = new Reaction[3];
-        for (int i = 0; i < 3; i++)
+        for (var i = 0; i < 3; i++)
         {
             var counter = counters[i];
             var own = new Register<int>(0);
             reactors[i] = new Reactor(s, keepAlive: false);
             reactions[i] = reactors[i].Add(() =>
             {
-                var unused = own.Value;
+                _ = own.Value;
                 counter.Hit();
             });
         }
@@ -883,8 +881,8 @@ public class PooledTimedRunsContrarianTests : AcceptanceTest
     public void ShutdownInsideDirectExecuteOnPooledSchedulerFinishes()
     {
         var s = PooledScheduler.CreateNew("pooled-es9");
-        int runs = 0;
-        bool shutdown = false;
+        var runs = 0;
+        var shutdown = false;
         Scheduler seen = null;
         Reaction r = null;
         r = new Reactor(s).Add(() =>

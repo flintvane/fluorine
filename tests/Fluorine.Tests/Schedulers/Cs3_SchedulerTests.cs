@@ -12,7 +12,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
     public void Rule_3_2_01_QueueReactionNeverInlineNeverThrows()
     {
         var s = Harness.Create();
-        bool ran = false;
+        var ran = false;
         Exception error = null;
         Reaction reaction = null;
         s.Queue(() =>
@@ -48,7 +48,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
         Assert.True(ran);
 
         var probe = new ManualScheduler();
-        bool probeRan = false;
+        var probeRan = false;
         var probeReaction = new Reactor(probe).Add(() => probeRan = true);
         Assert.False(probeRan);
         var queueEx = Record.Exception(() => probeReaction.Trigger());
@@ -63,7 +63,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
     {
         using var log = new Log();
         var s = Harness.Create();
-        int runs = 0;
+        var runs = 0;
         var reaction = new Reactor(s).Add(() => runs++);
         Harness.Barrier(s);
         s.Shutdown();
@@ -94,7 +94,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
         var s = Harness.Create();
         var reactor = new Reactor(s);
         var order = new Order();
-        int phase = 0;
+        var phase = 0;
         var r2 = reactor.Add(() =>
         {
             if (Volatile.Read(ref phase) == 1)
@@ -124,15 +124,15 @@ public class Cs3_SchedulerTests : AcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int reads = 0;
-        bool ran = false;
+        var reads = 0;
+        var ran = false;
         Reaction current = null;
         s.Queue(() =>
         {
             ran = true;
             current = Reaction.Current;
             reads++;
-            var unused = reg.Value;
+            _ = reg.Value;
         });
         Harness.Barrier(s);
         Assert.True(ran);
@@ -149,7 +149,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
         var s = Harness.Create();
         var x = new InvalidOperationException("action-x");
         s.Queue(() => throw x);
-        bool b = false;
+        var b = false;
         s.Queue(() => b = true);
         Harness.Barrier(s);
         Assert.True(b);
@@ -163,7 +163,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
     public void Rule_3_3_05_QueueActionNeverInline()
     {
         var s = Harness.Create();
-        bool ran = false;
+        var ran = false;
         s.Queue(() =>
         {
             s.Queue(() => ran = true);
@@ -178,7 +178,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
     {
         using var log = new Log();
         var s = Harness.Create();
-        var ex = Record.Exception(() => s.Queue((Action)null));
+        var ex = Record.Exception(() => s.Queue(null));
         Harness.Barrier(s);
         Assert.Null(ex);
         Assert.Equal(0, log.Count);
@@ -230,7 +230,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
     {
         var ts = new ManualScheduler();
         var order = new Order();
-        int runs = 0;
+        var runs = 0;
         var reaction = new Reactor(ts).Add(() =>
         {
             order.Add("r");
@@ -238,7 +238,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
         });
         ts.Pump();
         Assert.Equal(1, runs);
-        int before = ts.ScheduleCalls;
+        var before = ts.ScheduleCalls;
         ts.Queue(() => order.Add("a"));
         Assert.Equal(before + 1, ts.ScheduleCalls);
         reaction.Trigger();
@@ -256,25 +256,25 @@ public class Cs3_SchedulerTests : AcceptanceTest
         var s = Harness.Create();
         var a = new Register<bool>(true);
         var b = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         new Reactor(s).Add(() =>
         {
             runs++;
             if (a.Value)
             {
-                var unused = b.Value;
+                _ = b.Value;
             }
         });
         Harness.Barrier(s);
         a.Value = false;
         Harness.Barrier(s);
-        int afterDrop = runs;
+        var afterDrop = runs;
         b.Value = 1;
         Harness.Barrier(s);
         Assert.Equal(afterDrop, runs);
         a.Value = true;
         Harness.Barrier(s);
-        int afterReattach = runs;
+        var afterReattach = runs;
         Assert.True(afterReattach > afterDrop);
         b.Value = 2;
         Harness.Barrier(s);
@@ -286,14 +286,14 @@ public class Cs3_SchedulerTests : AcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         var reaction = new Reactor(s).Add(() =>
         {
             runs++;
             throw new InvalidOperationException("x");
         });
         Harness.Barrier(s);
-        int before = runs;
+        var before = runs;
         reg.Value = 1;
         Harness.Barrier(s);
         Assert.Equal(before, runs);
@@ -359,7 +359,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
             dispatcher.Scheduler.Shutdown();
             forms.Scheduler.Shutdown();
 
-            bool dispatcherRan = false;
+            var dispatcherRan = false;
             var dispatcherDone = new ManualResetEvent(false);
             dispatcher.Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -367,7 +367,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
                 dispatcherDone.Set();
             }));
 
-            bool formsRan = false;
+            var formsRan = false;
             var formsDone = new ManualResetEvent(false);
             forms.Form.BeginInvoke(() =>
             {
@@ -396,14 +396,14 @@ public class Cs3_SchedulerTests : AcceptanceTest
         var s = Harness.Create();
         var reg = new Register<int>(0);
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         reactor.Add(() =>
         {
             runs++;
-            var unused = reg.Value;
+            _ = reg.Value;
         });
         Harness.Barrier(s);
-        int before = runs;
+        var before = runs;
         s.Shutdown();
         reg.Value = 1;
         Assert.Equal(before, runs);
@@ -466,7 +466,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
             var owned = new Reactor(scheduler, false);
             owned.Add(() =>
             {
-                var unused = external.Value;
+                _ = external.Value;
                 counter.Hit();
             });
             scheduler.Pump();
@@ -497,7 +497,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
         var reactor = new Reactor(scheduler, false);
         reactor.Add(() =>
         {
-            var unused = external.Value;
+            _ = external.Value;
             counter.Hit();
         });
         return new WeakReference(reactor);
@@ -519,9 +519,9 @@ public class Cs3_SchedulerTests : AcceptanceTest
         var s = Harness.Create();
         var owner = Harness.ThreadOf(s);
         var reactions = new Reaction[100];
-        int runs = 0;
-        int bad = 0;
-        for (int i = 0; i < reactions.Length; i++)
+        var runs = 0;
+        var bad = 0;
+        for (var i = 0; i < reactions.Length; i++)
         {
             reactions[i] = new Reactor(s).Add(() =>
             {
@@ -533,7 +533,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
 
         Harness.Barrier(s);
         Assert.Equal(100, runs);
-        for (int i = 0; i < reactions.Length; i++)
+        for (var i = 0; i < reactions.Length; i++)
             reactions[i].Trigger();
         Harness.Barrier(s);
         Assert.Equal(200, runs);
@@ -589,10 +589,10 @@ public class Cs3_SchedulerTests : AcceptanceTest
         try
         {
             var reg = new Register<int>(0);
-            int runs = 0;
+            var runs = 0;
             new Reactor(s2).Add(() =>
             {
-                var unused = reg.Value;
+                _ = reg.Value;
                 Interlocked.Increment(ref runs);
             });
             Harness.Barrier(s2);
@@ -618,7 +618,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
         var a = new Register<int>(0);
         var b = new Register<int>(0);
         var done = new ManualResetEvent(false);
-        int steps = 0;
+        var steps = 0;
         new Reactor(s1).Add(() =>
         {
             var value = a.Value;
@@ -635,7 +635,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
             var value = b.Value;
             if (Volatile.Read(ref steps) >= Harness.Stress)
                 return;
-            int next = Interlocked.Increment(ref steps);
+            var next = Interlocked.Increment(ref steps);
             a.Value = next;
         });
         Assert.True(done.WaitOne(30000), "cross-scheduler triggering did not finish");
@@ -650,7 +650,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
         using var host = new ThreadHost();
         Thread owner = null;
         host.OnScheduler(() => owner = Thread.CurrentThread);
-        Assert.Same(host.Scheduler, Scheduler.ForThread(owner));
+        Assert.Same(host.Scheduler, owner.Scheduler());
         Exception seen = null;
         Action<Exception> h = e => seen = e;
         Reactive.UnhandledException += h;
@@ -681,11 +681,11 @@ public class Cs3_SchedulerTests : AcceptanceTest
     public void Rule_3_13_02_ForThreadNullWithoutScheduler()
     {
         Scheduler seen = null;
-        bool ran = false;
+        var ran = false;
         var done = new ManualResetEvent(false);
         var thread = new Thread(() =>
         {
-            seen = Scheduler.ForThread(Thread.CurrentThread);
+            seen = Thread.CurrentThread.Scheduler();
             ran = true;
             done.Set();
         })
@@ -696,7 +696,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
         Harness.Wait(done, "plain thread");
         Assert.True(ran);
         Assert.Null(seen);
-        Assert.Null(Scheduler.ForThread(thread));
+        Assert.Null(thread.Scheduler());
     }
 
     [Fact(DisplayName = "cs3.13-06 CreateNew thread gets one scheduler")]
@@ -704,10 +704,51 @@ public class Cs3_SchedulerTests : AcceptanceTest
     {
         var threadScheduler = ThreadScheduler.CreateNew("cs3.13-06-thread");
         var thread = Harness.ThreadOf(threadScheduler);
-        Assert.Same(threadScheduler, Scheduler.ForThread(thread));
+        Assert.Same(threadScheduler, thread.Scheduler());
         var dispatcherScheduler = DispatcherScheduler.CreateNew("cs3.13-06-dispatcher");
         var dispatcherThread = Harness.ThreadOf(dispatcherScheduler);
-        Assert.Same(dispatcherScheduler, Scheduler.ForThread(dispatcherThread));
+        Assert.Same(dispatcherScheduler, dispatcherThread.Scheduler());
+    }
+
+    [Fact(DisplayName = "cs3.16-01 Nested Run(Reaction) throws to caller")]
+    public void Rule_3_16_NestedRunThrowsToCaller()
+    {
+        var scheduler = new ManualScheduler();
+        Exception logged = null;
+        Action<Exception> handler = e => logged = e;
+        Reactive.UnhandledException += handler;
+        try
+        {
+            var reactor = new Reactor(scheduler);
+            var otherStarts = 0;
+            var startedDuring = -1;
+            ReactiveException caught = null;
+            Reaction other = null;
+            reactor.Add(() =>
+            {
+                var before = otherStarts;
+                try
+                {
+                    scheduler.ForceRun(other);
+                }
+                catch (ReactiveException ex)
+                {
+                    caught = ex;
+                }
+
+                startedDuring = otherStarts - before;
+            });
+            other = reactor.Add(() => otherStarts++);
+            scheduler.Pump();
+            Assert.NotNull(caught);
+            Assert.Equal(0, startedDuring);
+            Assert.Null(logged);
+        }
+        finally
+        {
+            Reactive.UnhandledException -= handler;
+            scheduler.Shutdown();
+        }
     }
 
 
@@ -723,13 +764,13 @@ public class Cs3_SchedulerTests : AcceptanceTest
 
         var reg = new Register<int>(0);
         var runThreads = new Thread[3];
-        int runs = 0;
+        var runs = 0;
         var reaction = new Reactor(scheduler).Add(() =>
         {
-            int i = Interlocked.Increment(ref runs) - 1;
+            var i = Interlocked.Increment(ref runs) - 1;
             if ((uint)i < (uint)runThreads.Length)
                 runThreads[i] = Thread.CurrentThread;
-            var unused = reg.Value;
+            _ = reg.Value;
         });
         Harness.Barrier(scheduler);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -764,7 +805,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
         var dr = new Reactor(ds);
         var fr = new Reactor(fs);
         // Set up three reactions playing ping-pong
-        Dictionary<Scheduler, int> counts = new Dictionary<Scheduler, int>();
+        var counts = new Dictionary<Scheduler, int>();
         HashSet<Scheduler> errors = [];
         List<Reaction> reactions = [];
         lock (reactions)
@@ -788,7 +829,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
 
     private static bool AllDone(Dictionary<Scheduler, int> counts)
     {
-        bool all100 = counts.Count==3;
+        var all100 = counts.Count==3;
         foreach (var c in counts.Values)
             all100 &= c == 100;
         return all100;
@@ -803,7 +844,7 @@ public class Cs3_SchedulerTests : AcceptanceTest
                 if (shouldBeOn != Thread.CurrentThread)
                     errors.Add(Scheduler.Current);
                 if (AllDone(counts)) return; // everybody reached 100: stop the game
-                counts.TryGetValue(Scheduler.Current, out int cnt);
+                counts.TryGetValue(Scheduler.Current, out var cnt);
                 if (cnt < 100)
                     counts[Scheduler.Current] = cnt + 1;
             }

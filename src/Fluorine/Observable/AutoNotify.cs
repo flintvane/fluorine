@@ -160,7 +160,7 @@ public class AutoNotify : Reactor, INotifyPropertyChanged
 
     void Arm(string name, Func<object, object> read)
     {
-        object previous =  read(this);
+        var previous =  read(this);
         Add(name, () =>
         {
             var value = read(this);

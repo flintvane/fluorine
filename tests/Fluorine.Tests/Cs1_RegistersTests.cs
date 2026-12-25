@@ -73,8 +73,8 @@ public class Cs1_RegistersTests : AcceptanceTest
         var s = Harness.Create();
         var sig = new Register();
         var reactor = new Reactor(s);
-        int a = 0;
-        int b = 0;
+        var a = 0;
+        var b = 0;
         reactor.Add(() =>
         {
             sig.RecordRead();
@@ -148,13 +148,13 @@ public class Cs1_RegistersTests : AcceptanceTest
         var s = Harness.Create();
         var other = Harness.Create();
         var a = new Register<int>(0);
-        int runs = 0;
-        int otherRuns = 0;
+        var runs = 0;
+        var otherRuns = 0;
         new Reactor(other).Add(() => otherRuns++);
         Harness.Barrier(other);
         new Reactor(s).Add(() =>
         {
-            var unused = a.Value;
+            _ = a.Value;
             var created = new Register<int>(3);
             Assert.Equal(3, created.Value);
             runs++;
@@ -233,9 +233,9 @@ public class Cs1_RegistersTests : AcceptanceTest
         var threads = new Thread[8];
         var ready = new CountdownEvent(8);
         var go = new ManualResetEvent(false);
-        for (int i = 0; i < threads.Length; i++)
+        for (var i = 0; i < threads.Length; i++)
         {
-            int id = i;
+            var id = i;
             threads[i] = new Thread(() =>
             {
                 ready.Signal();
@@ -243,7 +243,7 @@ public class Cs1_RegistersTests : AcceptanceTest
                 try
                 {
                     var local = new Register<int>();
-                    int read = local.Value;
+                    var read = local.Value;
                     if (read != 0)
                         throw new InvalidOperationException("default was " + read);
                     local.Value = id + 1;
@@ -264,12 +264,12 @@ public class Cs1_RegistersTests : AcceptanceTest
         }
         Assert.True(ready.Wait(Harness.TimeoutMs), "workers ready");
         go.Set();
-        for (int i = 0; i < threads.Length; i++)
+        for (var i = 0; i < threads.Length; i++)
             Assert.True(threads[i].Join(Harness.TimeoutMs));
         Assert.Null(error);
-        int finalValue = shared.Value;
-        bool found = false;
-        for (int i = 0; i < written.Length; i++)
+        var finalValue = shared.Value;
+        var found = false;
+        for (var i = 0; i < written.Length; i++)
         {
             if (written[i] == finalValue)
                 found = true;
@@ -282,8 +282,8 @@ public class Cs1_RegistersTests : AcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<int>(1);
-        int runs = 0;
-        int seen = 0;
+        var runs = 0;
+        var seen = 0;
         new Reactor(s).Add(() =>
         {
             seen = reg.Value;
@@ -295,7 +295,7 @@ public class Cs1_RegistersTests : AcceptanceTest
         Harness.Barrier(s);
         Assert.Equal(2, runs);
         Assert.Equal(2, seen);
-        int before = runs;
+        var before = runs;
         Assert.False(reg.SetValue(2));
         Harness.Barrier(s);
         Assert.Equal(before, runs);
@@ -329,14 +329,14 @@ public class Cs1_RegistersTests : AcceptanceTest
         var s = Harness.Create();
         var first = new EqualByValue();
         var reg = new Register<EqualByValue>(first);
-        int runs = 0;
+        var runs = 0;
         new Reactor(s).Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             runs++;
         });
         Harness.Barrier(s);
-        int before = runs;
+        var before = runs;
         // A different instance is still the same as the equality was overwritten
         reg.Value = new EqualByValue();
         Harness.Barrier(s);
@@ -349,14 +349,14 @@ public class Cs1_RegistersTests : AcceptanceTest
     {
         var s = Harness.Create();
         var reg = new Register<string>(null);
-        int runs = 0;
+        var runs = 0;
         new Reactor(s).Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             runs++;
         });
         Harness.Barrier(s);
-        int before = runs;
+        var before = runs;
         reg.Value = null;
         Harness.Barrier(s);
         Assert.Equal(before, runs);
@@ -384,14 +384,14 @@ public class Cs1_RegistersTests : AcceptanceTest
         var s = Harness.Create();
         var original = new ThrowingEquals();
         var reg = new Register<ThrowingEquals>(original);
-        int runs = 0;
+        var runs = 0;
         new Reactor(s).Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             runs++;
         });
         Harness.Barrier(s);
-        int before = runs;
+        var before = runs;
         var thrown = Assert.Throws<InvalidOperationException>(() => reg.Value = new ThrowingEquals());
         Assert.Equal("eq", thrown.Message);
         Assert.Same(original, reg.Value);
@@ -404,17 +404,17 @@ public class Cs1_RegistersTests : AcceptanceTest
     public void Rule_1_18_01_LargeStructDoesNotTear()
     {
         var reg = new Register<Big>(new Big(0));
-        int reads = 0;
-        int mismatch = 0;
-        int stop = 0;
+        var reads = 0;
+        var mismatch = 0;
+        var stop = 0;
         var readers = new Thread[4];
-        for (int i = 0; i < readers.Length; i++)
+        for (var i = 0; i < readers.Length; i++)
         {
             readers[i] = new Thread(() =>
             {
                 while (Volatile.Read(ref stop) == 0)
                 {
-                    Big value = reg.Value;
+                    var value = reg.Value;
                     Interlocked.Increment(ref reads);
                     if (value.A != value.B || value.B != value.C || value.C != value.D)
                         Interlocked.Increment(ref mismatch);
@@ -426,14 +426,14 @@ public class Cs1_RegistersTests : AcceptanceTest
             readers[i].Start();
         }
         var writers = new Thread[4];
-        for (int i = 0; i < writers.Length; i++)
+        for (var i = 0; i < writers.Length; i++)
         {
-            int id = i;
+            var id = i;
             writers[i] = new Thread(() =>
             {
-                for (int k = 0; k < Harness.Stress / 4; k++)
+                for (var k = 0; k < Harness.Stress / 4; k++)
                 {
-                    long n = id + (long)k * 4 + 1;
+                    var n = id + (long)k * 4 + 1;
                     reg.Value = new Big(n);
                 }
             })
@@ -442,14 +442,14 @@ public class Cs1_RegistersTests : AcceptanceTest
             };
             writers[i].Start();
         }
-        for (int i = 0; i < writers.Length; i++)
+        for (var i = 0; i < writers.Length; i++)
             Assert.True(writers[i].Join(30000), "writer did not finish");
         Volatile.Write(ref stop, 1);
-        for (int i = 0; i < readers.Length; i++)
+        for (var i = 0; i < readers.Length; i++)
             Assert.True(readers[i].Join(Harness.TimeoutMs));
         Assert.True(reads > 0, "readers performed no reads");
         Assert.Equal(0, mismatch);
-        Big finalValue = reg.Value;
+        var finalValue = reg.Value;
         Assert.True(finalValue.A == finalValue.B && finalValue.B == finalValue.C && finalValue.C == finalValue.D);
     }
 

@@ -27,7 +27,7 @@ sealed class OpsEstimates
             return;
 
         var key = (scenario, scheduler);
-        if (_values.TryGetValue(key, out double old))
+        if (_values.TryGetValue(key, out var old))
             _values[key] = 0.5 * old + 0.5 * measuredOpsPerSecond;
         else
             _values[key] = measuredOpsPerSecond;
@@ -59,22 +59,22 @@ sealed class OpsEstimates
             return estimates;
         }
 
-        int invalid = 0;
-        foreach (string raw in lines)
+        var invalid = 0;
+        foreach (var raw in lines)
         {
-            string line = raw.Trim();
+            var line = raw.Trim();
             if (line.Length == 0 || line[0] == '#')
                 continue;
 
-            string[] parts = SplitCsv(line);
+            var parts = SplitCsv(line);
             if (parts.Length < 3)
             {
                 invalid++;
                 continue;
             }
 
-            string scenario = parts[0].Trim();
-            string scheduler = parts[1].Trim();
+            var scenario = parts[0].Trim();
+            var scheduler = parts[1].Trim();
             if (scenario.Length == 0 || scheduler.Length == 0)
             {
                 invalid++;
@@ -85,7 +85,7 @@ sealed class OpsEstimates
                 && scheduler.Equals("scheduler", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            if (!double.TryParse(parts[2].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double ops)
+            if (!double.TryParse(parts[2].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var ops)
                 || double.IsNaN(ops) || double.IsInfinity(ops) || ops <= 0)
             {
                 invalid++;
@@ -109,8 +109,8 @@ sealed class OpsEstimates
 
     public void Save(string path)
     {
-        string full = Path.GetFullPath(path);
-        string? directory = Path.GetDirectoryName(full);
+        var full = Path.GetFullPath(path);
+        var directory = Path.GetDirectoryName(full);
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
 
@@ -128,7 +128,7 @@ sealed class OpsEstimates
 
         // Temp lives outside the repo. perf/ops-estimates.csv is tracked, so a leftover
         // next to it would show up as an untracked file.
-        string tmp = Path.Combine(Path.GetTempPath(), "fluorine-ops-estimates-" + Guid.NewGuid().ToString("N") + ".csv");
+        var tmp = Path.Combine(Path.GetTempPath(), "fluorine-ops-estimates-" + Guid.NewGuid().ToString("N") + ".csv");
         try
         {
             File.WriteAllText(tmp, csv.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -145,10 +145,10 @@ sealed class OpsEstimates
     {
         var parts = new List<string>();
         var current = new StringBuilder();
-        bool quoted = false;
-        for (int i = 0; i < line.Length; i++)
+        var quoted = false;
+        for (var i = 0; i < line.Length; i++)
         {
-            char c = line[i];
+            var c = line[i];
             if (quoted)
             {
                 if (c == '"')

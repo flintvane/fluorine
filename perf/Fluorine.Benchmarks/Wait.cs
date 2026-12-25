@@ -58,13 +58,13 @@ static class Wait
 
     public static void Until(ref int counter, int target, string what)
     {
-        int faults = Faults.Count;
-        long start = Stopwatch.GetTimestamp();
+        var faults = Faults.Count;
+        var start = Stopwatch.GetTimestamp();
 
         // Busy-spin first. A queued item on ThreadScheduler finishes in a few microseconds, and the
         // default SpinOnce() eventually calls Thread.Sleep(1). On the coarse Windows timer that sleep
         // lasts about 10 ms and would replace the hand-off in the measurement.
-        for (int i = 0; i < 256; i++)
+        for (var i = 0; i < 256; i++)
         {
             if (Reached(ref counter, target, what))
                 return;
@@ -83,11 +83,11 @@ static class Wait
             if ((spin.Count & 255) != 0)
                 continue;
 
-            double ms = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+            var ms = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
             if (ms <= TimeoutMs)
                 continue;
 
-            string extra = Faults.Count != faults ? "; unhandled exception: " + Faults.Last : "";
+            var extra = Faults.Count != faults ? "; unhandled exception: " + Faults.Last : "";
             throw new BenchmarkTimeoutException(
                 $"{what}: timed out with {Volatile.Read(ref counter)} of {target} runs{extra}");
         }
@@ -95,7 +95,7 @@ static class Wait
 
     static bool Reached(ref int counter, int target, string what)
     {
-        int now = Volatile.Read(ref counter);
+        var now = Volatile.Read(ref counter);
         if (now < target)
             return false;
         if (now != target)

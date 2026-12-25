@@ -68,14 +68,14 @@ public class ObservableCollectionConverter : IValueConverter
         var type = value.GetType();
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ReactiveHashedSet<>))
         {
-            Type t = type.GetGenericArguments()[0];
-            Type properType = typeof(ObservableReactiveSet<>).MakeGenericType(t);
+            var t = type.GetGenericArguments()[0];
+            var properType = typeof(ObservableReactiveSet<>).MakeGenericType(t);
             return Activator.CreateInstance(properType, value);
         }
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ReactiveSortedSet<>))
         {
-            Type t = type.GetGenericArguments()[0];
-            Type properType = typeof(ObservableReactiveSortedSet<>).MakeGenericType(t);
+            var t = type.GetGenericArguments()[0];
+            var properType = typeof(ObservableReactiveSortedSet<>).MakeGenericType(t);
             return Activator.CreateInstance(properType, value);
         }
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ReactiveHashedDictionary<,>))

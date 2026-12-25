@@ -72,9 +72,9 @@ public class Cs4_ThreadSchedulerTests : AcceptanceTest
     [Fact(DisplayName = "cs4.2-02 Loop runs reactions after initial")]
     public void Rule_4_2_02_CreateNewLoopRunsAfterInitial()
     {
-        int runs = 0;
-        int phase = 0;
-        bool ranDuringInitial = false;
+        var runs = 0;
+        var phase = 0;
+        var ranDuringInitial = false;
         Thread ranOn = null;
         Thread initialThread = null;
         var s = ThreadScheduler.CreateNew("reaction", () =>
@@ -93,14 +93,14 @@ public class Cs4_ThreadSchedulerTests : AcceptanceTest
         Assert.False(ranDuringInitial);
         Assert.Equal(1, runs);
         Assert.Equal(initialThread, ranOn);
-        Assert.Same(s, Scheduler.ForThread(initialThread));
+        Assert.Same(s, initialThread.Scheduler());
     }
 
     [Fact(DisplayName = "cs4.2-05 Null/empty thread name throws")]
     public void Rule_4_2_05_NullOrEmptyNameThrowsNoThread()
     {
         using var log = new Log();
-        bool initial = false;
+        var initial = false;
         Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(null, () => initial = true));
         Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew("", () => initial = true));
         Assert.False(initial);
@@ -130,21 +130,6 @@ public class Cs4_ThreadSchedulerTests : AcceptanceTest
         Assert.Null(error);
     }
 
-    static void WaitUntilBlocked(Thread thread, ManualResetEvent started)
-    {
-        if (!started.WaitOne(TimeSpan.FromSeconds(5)))
-            throw new TimeoutException("shutdown caller start");
-        var sw = Stopwatch.StartNew();
-        while (sw.ElapsedMilliseconds < 5000)
-        {
-            if ((thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0)
-                return;
-            Thread.SpinWait(80);
-        }
-
-        throw new TimeoutException("Shutdown caller did not block.");
-    }
-
     [Fact(DisplayName = "cs4.3-02 Thread ends after Shutdown")]
     public void Rule_4_3_QueueNeverBlocksAndShutdownEndsThread()
     {
@@ -165,7 +150,7 @@ public class Cs4_ThreadSchedulerTests : AcceptanceTest
         try
         {
             var clock = Stopwatch.StartNew();
-            for (int i = 0; i < 1000; i++)
+            for (var i = 0; i < 1000; i++)
                 s.Queue(() => { });
             clock.Stop();
             Assert.True(clock.ElapsedMilliseconds < 1000, "Queue took " + clock.ElapsedMilliseconds + " ms");
@@ -226,7 +211,7 @@ public class Cs5_DispatcherSchedulerTests : AcceptanceTest
             loop.Scheduler.Shutdown();
             Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
             Assert.True(thread.IsAlive);
-            Assert.Null(Scheduler.ForThread(thread));
+            Assert.Null(thread.Scheduler());
         }
 
         using (var forms = WinFormsLoop.Start())
@@ -235,7 +220,7 @@ public class Cs5_DispatcherSchedulerTests : AcceptanceTest
             forms.Scheduler.Shutdown();
             Reactive.Shutdown(); // Shutdown is a request; this waits until it has finished (cs3.11)
             Assert.True(thread.IsAlive);
-            Assert.Null(Scheduler.ForThread(thread));
+            Assert.Null(thread.Scheduler());
         }
     }
 
@@ -261,7 +246,7 @@ public class Cs5_DispatcherSchedulerTests : AcceptanceTest
                 error = ex;
             }
 
-            forThread = Scheduler.ForThread(Thread.CurrentThread);
+            forThread = Thread.CurrentThread.Scheduler();
             done.Set();
         });
         Harness.Wait(done, "second attach");
@@ -309,7 +294,7 @@ public class Cs5_DispatcherSchedulerTests : AcceptanceTest
             first = DispatcherScheduler.AttachToCurrent();
             second = DispatcherScheduler.AttachToCurrent();
             current = Scheduler.Current;
-            forThread = Scheduler.ForThread(Thread.CurrentThread);
+            forThread = Thread.CurrentThread.Scheduler();
         });
         Assert.Same(loop.Scheduler, first);
         Assert.Same(first, second);
@@ -380,7 +365,7 @@ public class Cs5_DispatcherSchedulerTests : AcceptanceTest
     public void Rule_5_2_03_NullOrEmptyNameThrowsNoThread()
     {
         using var log = new Log();
-        bool initial = false;
+        var initial = false;
         Assert.Throws<ArgumentException>(() => DispatcherScheduler.CreateNew(null, () => initial = true));
         Assert.Throws<ArgumentException>(() => DispatcherScheduler.CreateNew("", () => initial = true));
         Assert.False(initial);
@@ -501,7 +486,7 @@ public class Cs5_DispatcherSchedulerTests : AcceptanceTest
     {
         using var loop = DispatcherLoop.Start();
         var reg = new Register<int>(0);
-        new Reactor(loop.Scheduler).Add(() => reg.Value = reg.Value + 1);
+        new Reactor(loop.Scheduler).Add(() => reg.Value += 1);
         var clock = Stopwatch.StartNew();
         while (reg.Value < 2 && clock.ElapsedMilliseconds < 2000)
             Thread.SpinWait(100);
@@ -667,7 +652,7 @@ public class Cs6_WinFormsSchedulerTests : AcceptanceTest
     {
         using var forms = WinFormsLoop.Start();
         forms.Scheduler.Shutdown();
-        bool ran = false;
+        var ran = false;
         var done = new ManualResetEvent(false);
         forms.Form.BeginInvoke(() =>
         {
@@ -729,17 +714,17 @@ public class Cs7_LoggingTests : AcceptanceTest
     public void Rule_7_1_03_ThrowingHandlerWarnsOnConsoleLoopContinues()
     {
         var s = Harness.Create();
-        Action<Exception> handler = exception => throw new ApplicationException("handler-h");
+        Action<Exception> handler = _ => throw new ApplicationException("handler-h");
         Reactive.UnhandledException += handler;
         try
         {
             using var console = new ConsoleCapture();
             new Reactor(s).Add(() => throw new InvalidOperationException("boom-x"));
             Harness.Barrier(s);
-            bool continued = false;
+            var continued = false;
             s.Queue(() => continued = true);
             Harness.Barrier(s);
-            string text = console.Text;
+            var text = console.Text;
             Assert.True(
                 text.IndexOf("boom-x", StringComparison.Ordinal) >= 0
                 || text.IndexOf("InvalidOperationException", StringComparison.Ordinal) >= 0,
@@ -760,10 +745,10 @@ public class Cs7_LoggingTests : AcceptanceTest
     public void Rule_7_1_04_MultipleHandlers()
     {
         var s = Harness.Create();
-        int first = 0;
-        int second = 0;
-        Action<Exception> a = exception => Interlocked.Increment(ref first);
-        Action<Exception> b = exception => Interlocked.Increment(ref second);
+        var first = 0;
+        var second = 0;
+        Action<Exception> a = _ => Interlocked.Increment(ref first);
+        Action<Exception> b = _ => Interlocked.Increment(ref second);
         Reactive.UnhandledException += a;
         Reactive.UnhandledException += b;
         try
@@ -815,7 +800,7 @@ public class Cs7_LoggingTests : AcceptanceTest
         UsageSilent(WinFormsWithoutContext);
         UsageSilent(() =>
         {
-            bool initial = false;
+            var initial = false;
             Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew(null, () => initial = true));
             Assert.Throws<ArgumentException>(() => ThreadScheduler.CreateNew("", () => initial = true));
             Assert.False(initial);

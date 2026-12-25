@@ -74,12 +74,12 @@ public class ReactiveDictionaryInterfaceTests : CollectionAcceptanceTest
             var indexMissing = 0;
             new Reactor(scheduler).Add(() =>
             {
-                var unused = map.Entries;
+                _ = map.Entries;
                 entriesRuns++;
             });
             new Reactor(scheduler).Add(() =>
             {
-                var unused = map.Count;
+                _ = map.Count;
                 countRuns++;
             });
             new Reactor(scheduler).Add(() =>
@@ -96,7 +96,7 @@ public class ReactiveDictionaryInterfaceTests : CollectionAcceptanceTest
             {
                 try
                 {
-                    var unused = map[k1];
+                    _ = map[k1];
                 }
                 catch (KeyNotFoundException)
                 {
@@ -219,10 +219,7 @@ public class ReactiveDictionaryInterfaceTests : CollectionAcceptanceTest
         AssertPicture(picture, (k1, "a"), (k2, "b"));
         Assert.False(picture.ContainsKey(k3));
         Assert.False(picture.TryGetValue(k3, out _));
-        Assert.Throws<KeyNotFoundException>(() =>
-        {
-            var unused = picture[k3];
-        });
+        Assert.Throws<KeyNotFoundException>(() => { _ = picture[k3]; });
 
         map[k1] = "z";
         Assert.True(map.Add(k3, "c"));
@@ -273,9 +270,9 @@ public class ReactiveDictionaryInterfaceTests : CollectionAcceptanceTest
         first.Add(k1, "a");
         second.Add(k1, "a");
         sorted.Add(k1, "a");
-        DictionaryVersion<K, string> a = first.Entries;
-        DictionaryVersion<K, string> b = second.Entries;
-        DictionaryVersion<K, string> c = sorted.Entries;
+        var a = first.Entries;
+        var b = second.Entries;
+        var c = sorted.Entries;
         var ex = Assert.Throws<ReactiveException>(() => a.Diff(b));
         Assert.Equal("Versions can only be compared if they come from the same dictionary.", ex.Message);
         Assert.Throws<ReactiveException>(() => b.Diff(a));

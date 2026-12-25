@@ -55,7 +55,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     Action _lambda;
     internal Timing _timing = Timing.Unscheduled;
 
-    private static readonly ConditionalWeakTable<Reaction, WeakReaction> weakReactions = new ConditionalWeakTable<Reaction, WeakReaction>();
+    private static readonly ConditionalWeakTable<Reaction, WeakReaction> weakReactions = new();
 
     // Reused queue node for a keepAlive: false reactor. The scheduler heap stores this
     // WeakReaction, and it holds only a WeakReference, so a queued run does not keep the
@@ -64,7 +64,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     {
         get
         {
-            weakReactions.TryGetValue(this, out WeakReaction r);
+            weakReactions.TryGetValue(this, out var r);
             return r;
         }
         set => weakReactions.Add(this, value);
@@ -208,7 +208,7 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// by a register it reads or by <c>Trigger()</c>, its start moves to now and it runs in its turn. A
     /// suspension still holds it back. A reaction that calls it on every run therefore reruns at least once per
     /// <paramref name="ts"/>, and sooner when a dependency changes.</para>
-    /// <para>Every scheduler, built-in or written by the user, honours the delay.</para>
+    /// <para>Every scheduler, built-in or written by the user, honors the delay.</para>
     /// </remarks>
     /// <param name="ts">How far in the future the next run may start. The default is no delay.</param>
     public static void RunAfter(TimeSpan ts = default) => Current?.Trigger(ts);
@@ -291,7 +291,7 @@ public sealed class Reaction : QueuedItem, IDisposable
         // One probe where the runtime allows it. Repeating a register in the same
         // run must not bump _seenCount, or UnsubscribeStale would skip a real stale.
 #if NET6_0_OR_GREATER
-        ref int stamp = ref CollectionsMarshal.GetValueRefOrAddDefault(_deps, register, out bool exists);
+        ref var stamp = ref CollectionsMarshal.GetValueRefOrAddDefault(_deps, register, out var exists);
         if (exists)
         {
             if (stamp == _executionCount) return;
@@ -382,7 +382,7 @@ public sealed class Reaction : QueuedItem, IDisposable
 
     internal void UnsubscribeStale(int keep)
     {
-        int count = _deps.Count;
+        var count = _deps.Count;
         if (count == 0) return;
         // _seenCount counts stamps of _executionCount, not of an arbitrary keep.
         // Shutdown passes 0, and every real stamp is a run count, so that call

@@ -443,7 +443,7 @@ public class ReactiveHashedSetTests : CollectionAcceptanceTest
     {
         object result = null;
         var set = new ReactiveHashedSet<Entity>();
-        ObservableCollectionConverter converter = new ObservableCollectionConverter();
+        var converter = new ObservableCollectionConverter();
         var scheduler = DispatcherScheduler.CreateNew("observable-set");
         scheduler.Queue(() => result = converter.Convert(set, typeof(ObservableCollection<Entity>), null, null));
         while (result == null) Thread.Yield(); Assert.True(result is ObservableCollection<Entity>);

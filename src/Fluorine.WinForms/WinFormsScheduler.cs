@@ -132,7 +132,7 @@ public sealed class WinFormsScheduler : Scheduler
             exe = Dequeue(now, out var nextDue);
             if (exe == null)
             {
-                ulong wait = ((ulong)nextDue) - (ulong)now;
+                var wait = (ulong)nextDue - (ulong)now;
                 if (!QueueEmpty)
                     WakeUpIn(wait);
                 return;
@@ -160,7 +160,7 @@ public sealed class WinFormsScheduler : Scheduler
 
     /// <inheritdoc/>
     protected override void InitiateShutdown()
-        => syncContext.Post(d => FinishShutdown(), null);
+        => syncContext.Post(_ => FinishShutdown(), null);
 
     /// <summary>
     /// Finishes the shutdown as <see cref="Scheduler.FinishShutdown"/> does, and ends the message loop first

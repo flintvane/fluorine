@@ -26,13 +26,13 @@ public class ReactiveQueueDequeTests
         Assert.True(queue.TryPopFront(out var first));
         Assert.Equal("a", first);
 
-        string missing = "sentinel";
+        var missing = "sentinel";
         Assert.False(queue.TryPopBack(out missing));
         Assert.Null(missing);
         Assert.Throws<InvalidOperationException>(queue.PopBack);
 
         var numbers = new ReactiveQueue<int>();
-        int zero = 5;
+        var zero = 5;
         Assert.False(numbers.TryPopBack(out zero));
         Assert.Equal(0, zero);
 
@@ -107,7 +107,7 @@ public class ReactiveQueueDequeTests
     {
         var scheduler = new ManualScheduler();
         var errors = new List<Exception>();
-        Action<Exception> handler = errors.Add;
+        var handler = errors.Add;
         Reactive.UnhandledException += handler;
         try
         {
@@ -295,7 +295,7 @@ public class ReactiveQueueDequeTests
             queue.PushBack(5);
             queue.PushBack(6);
             scheduler.Pump();
-            Step(() => queue.Clear(), 0);
+            Step(queue.Clear, 0);
         }
         finally
         {

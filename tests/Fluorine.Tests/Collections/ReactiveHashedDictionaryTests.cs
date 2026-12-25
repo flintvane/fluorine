@@ -370,7 +370,7 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
     {
         var scheduler = new ManualScheduler();
         var seen = new List<Exception>();
-        Action<Exception> handler = seen.Add;
+        var handler = seen.Add;
         Reactive.UnhandledException += handler;
         try
         {
@@ -586,8 +586,12 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
     {
         var s = Harness.Create();
         var sc = new ReactiveHashedSet<K>();
-        int sn = 0;
-        new Reactor(s).Add(() => { var unused = sc.Values; sn++; });
+        var sn = 0;
+        new Reactor(s).Add(() =>
+        {
+            _ = sc.Values;
+            sn++;
+        });
         Harness.Barrier(s);
         var setThread = new Thread(() => sc.Add(k1))
         {
@@ -599,8 +603,12 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         Assert.Equal(2, sn);
 
         var dc = new ReactiveHashedDictionary<K, string>();
-        int dn = 0;
-        new Reactor(s).Add(() => { var unused = dc.Entries; dn++; });
+        var dn = 0;
+        new Reactor(s).Add(() =>
+        {
+            _ = dc.Entries;
+            dn++;
+        });
         Harness.Barrier(s);
         var dictThread = new Thread(() => dc.Add(k1, "a"))
         {
@@ -664,8 +672,12 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         {
             [k1] = null
         };
-        int n = 0;
-        new Reactor(s).Add(() => { var unused = dc.Entries; n++; });
+        var n = 0;
+        new Reactor(s).Add(() =>
+        {
+            _ = dc.Entries;
+            n++;
+        });
         Harness.Barrier(s);
         Assert.False(dc.SetValue(k1, null));
         Harness.Barrier(s);
@@ -687,9 +699,21 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         var b2 = new AccBoom(x);
         dc[k1] = b1;
         int nValue = 0, nCount = 0, nContains = 0, nTry = 0;
-        new Reactor(s).Add(() => { var unused = dc.Entries; nValue++; });
-        new Reactor(s).Add(() => { var unused = dc.Count; nCount++; });
-        new Reactor(s).Add(() => { var unused = dc.ContainsKey(k1); nContains++; });
+        new Reactor(s).Add(() =>
+        {
+            _ = dc.Entries;
+            nValue++;
+        });
+        new Reactor(s).Add(() =>
+        {
+            _ = dc.Count;
+            nCount++;
+        });
+        new Reactor(s).Add(() =>
+        {
+            _ = dc.ContainsKey(k1);
+            nContains++;
+        });
         new Reactor(s).Add(() => { AccBoom v; dc.TryGetValue(k1, out v); nTry++; });
         Harness.Barrier(s);
         AssertThrowsUnwrapped(x, () => dc.SetValue(k1, b2));
@@ -726,14 +750,14 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         AssertArgNull(() => dc.SetValue(null, "x"));
         AssertArgNull(() => dc.SetValue(null, "x", out _));
         AssertArgNull(() => dc[null] = "x");
-        AssertArgNull(() => { var unused = dc[null]; });
+        AssertArgNull(() => { _ = dc[null]; });
         AssertArgNull(() => dc.Remove(null));
         AssertArgNull(() => dc.ContainsKey(null));
         AssertArgNull(() => dc.TryGetValue(null, out _));
         var version = dc.Entries;
         AssertArgNull(() => version.ContainsKey(null));
         AssertArgNull(() => version.TryGetValue(null, out _));
-        AssertArgNull(() => { var unused = version[null]; });
+        AssertArgNull(() => { _ = version[null]; });
         Assert.Equal(0, log.Count);
     }
 
@@ -742,7 +766,7 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
     {
         var s = Harness.Create();
         var dc = new ReactiveHashedDictionary<K, string> { { k1, "a" } };
-        int n = 0;
+        var n = 0;
         new Reactor(s).Add(() =>
         {
             dc.SetValue(k1, "a", out _);
@@ -766,9 +790,21 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         var s = Harness.Create();
         var sc = new ReactiveHashedSet<K> { k1 };
         int sv = 0, scount = 0, scontains = 0;
-        new Reactor(s).Add(() => { var unused = sc.Values; sv++; });
-        new Reactor(s).Add(() => { var unused = sc.Count; scount++; });
-        new Reactor(s).Add(() => { var unused = sc.Contains(k1); scontains++; });
+        new Reactor(s).Add(() =>
+        {
+            _ = sc.Values;
+            sv++;
+        });
+        new Reactor(s).Add(() =>
+        {
+            _ = sc.Count;
+            scount++;
+        });
+        new Reactor(s).Add(() =>
+        {
+            _ = sc.Contains(k1);
+            scontains++;
+        });
         Harness.Barrier(s);
         var sv0 = sc.Values;
         Assert.False(sc.Add(k1p));
@@ -781,11 +817,27 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
 
         var dc = new ReactiveHashedDictionary<K, string> { { k1, "a" } };
         int dv = 0, dcount = 0, dcontains = 0, dtry = 0, dindex = 0;
-        new Reactor(s).Add(() => { var unused = dc.Entries; dv++; });
-        new Reactor(s).Add(() => { var unused = dc.Count; dcount++; });
-        new Reactor(s).Add(() => { var unused = dc.ContainsKey(k1); dcontains++; });
+        new Reactor(s).Add(() =>
+        {
+            _ = dc.Entries;
+            dv++;
+        });
+        new Reactor(s).Add(() =>
+        {
+            _ = dc.Count;
+            dcount++;
+        });
+        new Reactor(s).Add(() =>
+        {
+            _ = dc.ContainsKey(k1);
+            dcontains++;
+        });
         new Reactor(s).Add(() => { string unused; dc.TryGetValue(k1, out unused); dtry++; });
-        new Reactor(s).Add(() => { var unused = dc[k1]; dindex++; });
+        new Reactor(s).Add(() =>
+        {
+            _ = dc[k1];
+            dindex++;
+        });
         Harness.Barrier(s);
         var dv0 = dc.Entries;
         Assert.False(dc.Add(k1p, "z"));
@@ -804,16 +856,24 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         Assert.Equal("a", dc[k1]);
 
         var emptySet = new ReactiveHashedSet<K>();
-        int emptySetN = 0;
-        new Reactor(s).Add(() => { var unused = emptySet.Values; emptySetN++; });
+        var emptySetN = 0;
+        new Reactor(s).Add(() =>
+        {
+            _ = emptySet.Values;
+            emptySetN++;
+        });
         Harness.Barrier(s);
         emptySet.Clear();
         Harness.Barrier(s);
         Assert.Equal(1, emptySetN);
 
         var emptyDict = new ReactiveHashedDictionary<K, string>();
-        int emptyDictN = 0;
-        new Reactor(s).Add(() => { var unused = emptyDict.Entries; emptyDictN++; });
+        var emptyDictN = 0;
+        new Reactor(s).Add(() =>
+        {
+            _ = emptyDict.Entries;
+            emptyDictN++;
+        });
         Harness.Barrier(s);
         emptyDict.Clear();
         Harness.Barrier(s);
@@ -846,18 +906,18 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
     {
         var dc = new ReactiveHashedDictionary<K, Big>
         {
-            [k1] = new Big(0)
+            [k1] = new(0)
         };
-        int stop = 0;
-        int mismatch = 0;
+        var stop = 0;
+        var mismatch = 0;
         var writer = new Thread(() =>
         {
-            for (int i = 1; i <= Harness.Stress; i++)
+            for (var i = 1; i <= Harness.Stress; i++)
                 dc[k1] = new Big(i);
             Volatile.Write(ref stop, 1);
         });
         var readers = new Thread[4];
-        for (int r = 0; r < readers.Length; r++)
+        for (var r = 0; r < readers.Length; r++)
         {
             readers[r] = new Thread(() =>
             {
@@ -900,8 +960,8 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
             k1,
             k2
         };
-        int sn = 0;
-        bool slast = true;
+        var sn = 0;
+        var slast = true;
         new Reactor(s).Add(() => { slast = sc.Contains(k1); sn++; });
         Harness.Barrier(s);
         sc.Clear();
@@ -914,8 +974,8 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
             { k1, "a" },
             { k2, "b" }
         };
-        int dn = 0;
-        bool dlast = true;
+        var dn = 0;
+        var dlast = true;
         new Reactor(s).Add(() => { dlast = dc.ContainsKey(k1); dn++; });
         Harness.Barrier(s);
         dc.Clear();
@@ -929,8 +989,12 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
     {
         var s = Harness.Create();
         var sc = new ReactiveHashedSet<K>();
-        int sn = 0;
-        new Reactor(s).Add(() => { var unused = sc.Contains(k1); sn++; });
+        var sn = 0;
+        new Reactor(s).Add(() =>
+        {
+            _ = sc.Contains(k1);
+            sn++;
+        });
         Harness.Barrier(s);
         sc.Add(k2);
         Harness.Barrier(s);
@@ -942,8 +1006,12 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         Assert.Equal(1, sn);
 
         var dc = new ReactiveHashedDictionary<K, string>();
-        int dn = 0;
-        new Reactor(s).Add(() => { var unused = dc.ContainsKey(k1); dn++; });
+        var dn = 0;
+        new Reactor(s).Add(() =>
+        {
+            _ = dc.ContainsKey(k1);
+            dn++;
+        });
         Harness.Barrier(s);
         dc[k2] = "x";
         Harness.Barrier(s);
@@ -960,8 +1028,12 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
     {
         var s = Harness.Create();
         var dc = new ReactiveHashedDictionary<K, string> { { k1, "a" } };
-        int n = 0;
-        new Reactor(s).Add(() => { var unused = dc.ContainsKey(k1); n++; });
+        var n = 0;
+        new Reactor(s).Add(() =>
+        {
+            _ = dc.ContainsKey(k1);
+            n++;
+        });
         Harness.Barrier(s);
         dc.SetValue(k1, "b");
         dc[k1] = "c";
@@ -976,12 +1048,12 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
     {
         var s = Harness.Create();
         var dc = new ReactiveHashedDictionary<K, string>();
-        int n = 0;
+        var n = 0;
         var seen = new List<string>();
         var found = new List<bool>();
         new Reactor(s).Add(() =>
         {
-            bool ok = dc.TryGetValue(k1, out var v);
+            var ok = dc.TryGetValue(k1, out var v);
             found.Add(ok);
             seen.Add(v);
             n++;
@@ -1013,7 +1085,7 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         using var log = new Log();
         var s = Harness.Create();
         var dc = new ReactiveHashedDictionary<K, string> { { k1, "a" } };
-        int n = 0;
+        var n = 0;
         var seen = new List<string>();
         new Reactor(s).Add(() =>
         {
@@ -1042,7 +1114,11 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         var dc = new ReactiveHashedDictionary<K, string> { { k1, "a" } };
         int nTry = 0, nIndex = 0;
         new Reactor(s).Add(() => { string unused; dc.TryGetValue(k1, out unused); nTry++; });
-        new Reactor(s).Add(() => { var unused = dc[k1]; nIndex++; });
+        new Reactor(s).Add(() =>
+        {
+            _ = dc[k1];
+            nIndex++;
+        });
         Harness.Barrier(s);
         dc.Add(k2, "x");
         dc.SetValue(k2, "y");
@@ -1058,8 +1134,12 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
     {
         var s = Harness.Create();
         var sc = new ReactiveHashedSet<K>();
-        int sn = 0;
-        new Reactor(s).Add(() => { var unused = sc.Values; sn++; });
+        var sn = 0;
+        new Reactor(s).Add(() =>
+        {
+            _ = sc.Values;
+            sn++;
+        });
         Harness.Barrier(s);
         AssertRose(ref sn, () => sc.Add(k1), s);
         AssertRose(ref sn, () => sc.Add(k2), s);
@@ -1067,8 +1147,12 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         AssertRose(ref sn, sc.Clear, s);
 
         var dc = new ReactiveHashedDictionary<K, string>();
-        int dn = 0;
-        new Reactor(s).Add(() => { var unused = dc.Entries; dn++; });
+        var dn = 0;
+        new Reactor(s).Add(() =>
+        {
+            _ = dc.Entries;
+            dn++;
+        });
         Harness.Barrier(s);
         AssertRose(ref dn, () => dc.Add(k1, "a"), s);
         AssertRose(ref dn, () => dc.SetValue(k1, "b"), s);
@@ -1085,8 +1169,12 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
     {
         var s = Harness.Create();
         var sc = new ReactiveHashedSet<K>();
-        int sn = 0;
-        new Reactor(s).Add(() => { var unused = sc.Count; sn++; });
+        var sn = 0;
+        new Reactor(s).Add(() =>
+        {
+            _ = sc.Count;
+            sn++;
+        });
         Harness.Barrier(s);
         AssertRose(ref sn, () => sc.Add(k1), s);
         AssertRose(ref sn, () => sc.Add(k2), s);
@@ -1094,8 +1182,12 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         AssertRose(ref sn, sc.Clear, s);
 
         var dc = new ReactiveHashedDictionary<K, string>();
-        int dn = 0;
-        new Reactor(s).Add(() => { var unused = dc.Count; dn++; });
+        var dn = 0;
+        new Reactor(s).Add(() =>
+        {
+            _ = dc.Count;
+            dn++;
+        });
         Harness.Barrier(s);
         AssertRose(ref dn, () => dc.Add(k1, "a"), s);
         AssertRose(ref dn, () => dc.SetValue(k1, "b"), s);
@@ -1115,7 +1207,7 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         var sc = new ReactiveHashedSet<K> { k1 };
         var sv = sc.Values;
         var sw = sc.Values;
-        int sn = 0;
+        var sn = 0;
         new Reactor(s).Add(() =>
         {
             var unusedCount = sv.Count;
@@ -1136,7 +1228,7 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         var dc = new ReactiveHashedDictionary<K, string> { { k1, "a" } };
         var dv = dc.Entries;
         var dw = dc.Entries;
-        int dn = 0;
+        var dn = 0;
         new Reactor(s).Add(() =>
         {
             var unusedCount = dv.Count;
@@ -1167,19 +1259,19 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         using var log = new Log();
         var dc = new ReactiveHashedDictionary<K, string> { { k2, "b" } };
         var v = dc.Entries;
-        var thrown = Record.Exception(() => { var unused = v[k1]; });
+        var thrown = Record.Exception(() => { _ = v[k1]; });
         Assert.IsType<KeyNotFoundException>(thrown);
         Assert.IsNotType<ReactiveException>(thrown);
 
         var s = Harness.Create();
-        int n = 0;
-        int caught = 0;
+        var n = 0;
+        var caught = 0;
         new Reactor(s).Add(() =>
         {
             n++;
             try
             {
-                var unused = v[k1];
+                _ = v[k1];
             }
             catch (KeyNotFoundException)
             {
@@ -1580,19 +1672,6 @@ public class ReactiveHashedDictionaryTests : CollectionAcceptanceTest
         public bool Equals(EquatableOnly other)
         {
             return other != null && other.Number == Number;
-        }
-    }
-
-    sealed class Boom
-    {
-        public override bool Equals(object obj)
-        {
-            throw new InvalidOperationException("boom");
-        }
-
-        public override int GetHashCode()
-        {
-            return 0;
         }
     }
 

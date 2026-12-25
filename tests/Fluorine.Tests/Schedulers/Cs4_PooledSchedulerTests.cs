@@ -12,7 +12,7 @@ static class PooledSupport
     public static void Barrier(Scheduler s)
     {
         using var done = new ManualResetEventSlim(false);
-        s.Queue(() => done.Set());
+        s.Queue(done.Set);
         done.Wait();
     }
 
@@ -38,7 +38,7 @@ static class PooledSupport
     /// <summary>Spins, without a timeout, until the thread waits. A caller of Reactive.Shutdown waits only after it has requested every shutdown (cs3.11).</summary>
     public static void WaitUntilBlocked(Thread thread)
     {
-        while ((thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) == 0)
+        while ((thread.ThreadState & ThreadState.WaitSleepJoin) == 0)
             Thread.Yield();
     }
 
@@ -258,7 +258,7 @@ public class Cs4_PooledSchedulerTests : AcceptanceTest
         });
         var result = s.Run(() => Scheduler.Current);
         var failure = new InvalidOperationException("from the action");
-        var thrown = Assert.Throws<InvalidOperationException>(() => s.Run((Action)(() => throw failure)));
+        var thrown = Assert.Throws<InvalidOperationException>(() => s.Run(() => throw failure));
         var thrownFunc = Assert.Throws<InvalidOperationException>(() => s.Run<int>(() => throw failure));
 
         Assert.Same(s, seen);
@@ -412,7 +412,7 @@ public class Cs4_PooledSchedulerTests : AcceptanceTest
         var reactor = new Reactor(s);
         reactor.Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             c.Hit();
             first.Set();
         });
@@ -438,7 +438,7 @@ public class Cs4_PooledSchedulerTests : AcceptanceTest
         using var first = new ManualResetEventSlim(false);
         new Reactor(s).Add(() =>
         {
-            var unused = reg.Value;
+            _ = reg.Value;
             c.Hit();
             first.Set();
         });

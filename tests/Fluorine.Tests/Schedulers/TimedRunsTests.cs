@@ -160,7 +160,7 @@ public class TimedRunsTests : AcceptanceTest
         var s = Harness.Create();
         var reactor = new Reactor(s);
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         var reaction = reactor.Add(() => { _ = reg.Value; Interlocked.Increment(ref runs); });
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -182,12 +182,12 @@ public class TimedRunsTests : AcceptanceTest
     {
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         var reaction = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
         reaction.Dispose();
         Harness.Barrier(s);
-        int before = Volatile.Read(ref runs);
+        var before = Volatile.Read(ref runs);
 
         reaction.Trigger();
         reaction.Trigger(TimeSpan.FromMilliseconds(50));
@@ -218,7 +218,7 @@ public class TimedRunsTests : AcceptanceTest
     public void DelayedActionDroppedAtShutdown()
     {
         var s = Harness.Create();
-        int ran = 0;
+        var ran = 0;
         s.Queue(TimeSpan.FromSeconds(5), () => Interlocked.Increment(ref ran));
         s.Shutdown();
         Thread.Sleep(200);
@@ -256,7 +256,7 @@ public class TimedRunsTests : AcceptanceTest
     {
         var s = Harness.Create();
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         Reaction reaction = null;
         reaction = reactor.Add(() =>
         {

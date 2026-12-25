@@ -52,9 +52,9 @@ public class PooledTimedRunsTests : AcceptanceTest
     {
         var s = PooledScheduler.CreateNew("pooled-delay");
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         Scheduler seenCurrent = null;
-        bool seenPool = false;
+        var seenPool = false;
 
         var r = reactor.Add(() =>
         {
@@ -79,7 +79,7 @@ public class PooledTimedRunsTests : AcceptanceTest
     {
         var s = PooledScheduler.CreateNew("pooled-suspend");
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -97,8 +97,8 @@ public class PooledTimedRunsTests : AcceptanceTest
     {
         var s = PooledScheduler.CreateNew("pooled-actions");
         var reactor = new Reactor(s);
-        int sRan = 0;
-        int rRan = 0;
+        var sRan = 0;
+        var rRan = 0;
 
         s.Queue(TimeSpan.FromMilliseconds(450), () => Interlocked.Increment(ref sRan));
         reactor.Queue(TimeSpan.FromMilliseconds(450), () => Interlocked.Increment(ref rRan));
@@ -116,8 +116,8 @@ public class PooledTimedRunsTests : AcceptanceTest
     {
         var s = PooledScheduler.CreateNew("pooled-preempt");
         var reactor = new Reactor(s);
-        int delayedRan = 0;
-        int immediateRan = 0;
+        var delayedRan = 0;
+        var immediateRan = 0;
 
         s.Queue(TimeSpan.FromSeconds(30), () => Interlocked.Increment(ref delayedRan));
         var r = reactor.Add(() => Interlocked.Increment(ref immediateRan));
@@ -135,8 +135,8 @@ public class PooledTimedRunsTests : AcceptanceTest
     {
         var s = PooledScheduler.CreateNew("pooled-shutdown-armed");
         var reactor = new Reactor(s);
-        int runs = 0;
-        int actionRan = 0;
+        var runs = 0;
+        var actionRan = 0;
         var r = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -162,10 +162,10 @@ public class PooledTimedRunsTests : AcceptanceTest
     public void RealClock_ShutdownFromInsideItemDropsDelayedWork()
     {
         var s = PooledScheduler.CreateNew("pooled-shutdown-inside");
-        int delayedRan = 0;
+        var delayedRan = 0;
         s.Queue(TimeSpan.FromSeconds(30), () => Interlocked.Increment(ref delayedRan));
 
-        s.Queue(() => s.Shutdown());
+        s.Queue(s.Shutdown);
         Reactive.Shutdown();
 
         Assert.Equal(0, Volatile.Read(ref delayedRan));
@@ -179,7 +179,7 @@ public class PooledTimedRunsTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = PooledScheduler.CreateNew("pooled-boundary");
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => Interlocked.Increment(ref runs));
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -201,7 +201,7 @@ public class PooledTimedRunsTests : AcceptanceTest
         var s = PooledScheduler.CreateNew("pooled-combine");
         var reactor = new Reactor(s);
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => { _ = reg.Value; Interlocked.Increment(ref runs); });
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -238,11 +238,11 @@ public class PooledTimedRunsTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = PooledScheduler.CreateNew("pooled-throttle");
         var reactor = new Reactor(s);
-        int runs = 0;
+        var runs = 0;
         Reaction r = null;
         r = reactor.Add(() =>
         {
-            int n = Interlocked.Increment(ref runs);
+            var n = Interlocked.Increment(ref runs);
             if (n == 2)
             {
                 r.Suspend(TimeSpan.FromSeconds(4));
@@ -271,8 +271,8 @@ public class PooledTimedRunsTests : AcceptanceTest
         using var clock = new FakeClock();
         var s = PooledScheduler.CreateNew("pooled-exec");
         var reactor = new Reactor(s);
-        int runs = 0;
-        bool scheduleInside = false;
+        var runs = 0;
+        var scheduleInside = false;
         Reaction r = null;
         r = reactor.Add(() =>
         {
@@ -314,7 +314,7 @@ public class PooledTimedRunsTests : AcceptanceTest
         var s = PooledScheduler.CreateNew("pooled-dispose");
         var reactor = new Reactor(s);
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => { _ = reg.Value; Interlocked.Increment(ref runs); });
         Harness.Barrier(s);
         Assert.Equal(1, Volatile.Read(ref runs));
@@ -368,7 +368,7 @@ public class PooledTimedRunsTests : AcceptanceTest
     {
         using var clock = new FakeClock();
         var s = PooledScheduler.CreateNew("pooled-365d");
-        int ran = 0;
+        var ran = 0;
 
         s.Queue(TimeSpan.FromDays(365), () => Interlocked.Increment(ref ran));
         Harness.Barrier(s);
@@ -390,19 +390,19 @@ public class PooledTimedRunsTests : AcceptanceTest
         var s = PooledScheduler.CreateNew("pooled-stress");
         var reactor = new Reactor(s);
         var reg = new Register<int>(0);
-        int runs = 0;
+        var runs = 0;
         var r = reactor.Add(() => { _ = reg.Value; Interlocked.Increment(ref runs); });
         Harness.Barrier(s);
 
         using var start = new ManualResetEventSlim(false);
         var threads = new Thread[4];
-        for (int t = 0; t < threads.Length; t++)
+        for (var t = 0; t < threads.Length; t++)
         {
-            int id = t;
+            var id = t;
             threads[t] = new Thread(() =>
             {
                 start.Wait();
-                for (int i = 0; i < 200; i++)
+                for (var i = 0; i < 200; i++)
                 {
                     switch ((i + id) % 4)
                     {
