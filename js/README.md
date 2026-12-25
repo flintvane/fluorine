@@ -111,6 +111,34 @@ reactor.add(() => {
 lines.insert(0, "z"); // position 0 changed, so the reaction runs again
 ```
 
+## Objects without `.value`
+
+`unwrap(obj)` returns a proxy of `obj`. A property that holds a plain `Register` then reads and writes like an ordinary property: reading `ball.x` returns the register's value and subscribes the running reaction, and writing `ball.x = 5` stores 5 in the register and queues its readers when the value changed. An equal write stores nothing and triggers nothing. Other properties are left alone.
+
+Only a plain `Register` is unwrapped. A reactive collection extends `Register`, but it is returned as the collection itself, so `obj.items.add(...)` and `obj.items.count` keep working instead of handing out a picture.
+
+`ReactiveObject` is a base class that does the same for a class. Its constructor returns the unwrapped instance, so a subclass assigns its registers after `super()` and then uses the fields without `.value`, including inside its own methods.
+
+```js
+import { ReactiveObject, Register, unwrap } from "./src/index.js";
+
+const person = unwrap({ name: new Register("Ada"), visits: 0 });
+person.name = "Grace";   // writes the register
+person.visits = 1;       // a plain field, not reactive
+
+class Ball extends ReactiveObject {
+  constructor(x, y) {
+    super();
+    this.x = new Register(x);
+    this.y = new Register(y);
+    this.vx = 0;         // plain data
+  }
+}
+
+const ball = new Ball(10, 20);
+ball.x += ball.vx;
+```
+
 ## Errors
 
 An exception from a reaction or from a queued action is reported and the scheduler continues.
@@ -166,6 +194,8 @@ clock.advance(1000); // the delayed run
 | `ReactiveList` | A variable-length sequence. `value` is a `ListVersion`. `count`, `get` / `at`, `set`, `contains`, `indexOf`, `add`, `insert`, `remove`, `removeAt`, `clear` |
 | `ListVersion` | Immutable picture. `count`, `at` / `get`, `contains`, `indexOf`, iteration, `diff`. Reads record nothing |
 | `ChangeKind` | `added`, `removed`, and `updated`, the `kind` of a picture diff |
+| `unwrap` | A proxy of an object. Plain `Register` properties read and write as their value. Collections are not unwrapped |
+| `ReactiveObject` | Base class whose constructor returns `unwrap(this)`, so subclass register fields need no `.value` |
 | `Signal` | No value. `recordRead` and `triggerReactions` |
 | `Reactive` | `unhandledException` and `shutdown()`, which returns a promise |
 | `ReactiveException` | A usage error thrown to the caller |

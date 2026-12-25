@@ -1,4 +1,4 @@
-import { Register } from "../src/index.js";
+import { ReactiveObject, Register } from "../src/index.js";
 
 /** World size, in the same pixels as the SVG demo. */
 export const WIDTH = 720;
@@ -16,28 +16,11 @@ export const PALETTE = [
   "#ff9da7",
 ];
 
-function unwrap(obj) {
-  return new Proxy(obj, {
-    get(target, prop, receiver) {
-      const value = Reflect.get(target, prop, receiver);
-      return value instanceof Register ? value.value : value;
-    },
-    set(target, prop, value, receiver) {
-      const current = Reflect.get(target, prop, receiver);
-      if (current instanceof Register) {
-        current.value = value;
-        return true;
-      }
-      return Reflect.set(target, prop, value, receiver);
-    }
-  });
-}
-
 /**
  * One ball. The drawn properties are registers. Speed is plain data: it is not
  * drawn, and writing it does not schedule a reaction.
  */
-export class Ball {
+export class Ball extends ReactiveObject {
   /**
    * @param {number} x
    * @param {number} y
@@ -48,6 +31,7 @@ export class Ball {
    * @param {number} [vy]
    */
   constructor(x, y, radius, color, label, vx = 0, vy = 0) {
+    super();
     this.x = new Register(x, { name: "x" });
     this.y = new Register(y, { name: "y" });
     this.radius = new Register(radius, { name: "radius" });
@@ -55,7 +39,6 @@ export class Ball {
     this.label = new Register(label, { name: "label" });
     this.vx = vx;
     this.vy = vy;
-    return unwrap(this)
   }
 }
 
