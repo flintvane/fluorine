@@ -14,7 +14,7 @@ namespace Fluorine;
 /// <remarks>
 /// <para>A reactor is associated with exactly one scheduler for its whole life, and all its reactions run
 /// there. Reactions are only created through a reactor (<see cref="Add(Action)"/>,
-/// <see cref="Computed{T}"/>, <see cref="AddReactiveMethods"/>). One scheduler can serve many reactors.</para>
+/// <see cref="Computed{T}"/>, <see cref="When"/>, <see cref="AddReactiveMethods"/>). One scheduler can serve many reactors.</para>
 /// <para>A reactor created on a scheduler that has started its shutdown, or has shut down, behaves as a
 /// disposed reactor: <see cref="Add(Action)"/> creates nothing and returns null. The shutdown of the
 /// scheduler disposes the reactors that are still alive. <see cref="Reactor()"/> and
@@ -423,10 +423,39 @@ public class Reactor : IDisposable
         => _scheduler.Execute(reaction);
 
     /// <summary>
-    /// waits until func returns true, then executes action once and discards the waiting reaction
+    /// Waits until <paramref name="func"/> returns true, then runs <paramref name="a"/> once and
+    /// discards the waiting reaction.
     /// </summary>
-    /// <param name="func"></param>
-    /// <param name="a"></param>
+    /// <remarks>
+    /// <para>This adds one reaction, as <see cref="Add(Action)"/> does. The first check is queued on the
+    /// scheduler of this reactor and never runs inline, so even a condition that already holds runs
+    /// <paramref name="a"/> on a later turn. While <paramref name="func"/> returns false, the registers
+    /// it read stay dependencies, and a later change checks again. Dependencies follow the reads of each
+    /// check, so a register that a check no longer reads stops being watched.</para>
+    /// <para>Once <paramref name="func"/> returns true, the waiting reaction is disposed before
+    /// <paramref name="a"/> runs, so later changes do not run <paramref name="func"/> or
+    /// <paramref name="a"/> again. <paramref name="a"/> runs with recording paused, so registers it
+    /// reads do not become dependencies. A null action runs nothing.</para>
+    /// <para>The method returns no reaction. The waiting reaction belongs to this reactor, so
+    /// <see cref="Dispose"/> or <see cref="Clear"/> cancels a wait that has not fired yet. On a disposed
+    /// reactor, or once the scheduler is shutting down, nothing is created.</para>
+    /// <para>An exception from <paramref name="func"/> is reported like any reaction exception, and the wait
+    /// continues. An exception from <paramref name="a"/> is reported the same way; the waiting reaction
+    /// is already discarded by then.</para>
+    /// </remarks>
+    /// <param name="func">The condition. Every register it reads becomes a dependency of the wait.</param>
+    /// <param name="a">The code to run once, when the condition holds.</param>
+    /// <example>
+    /// <code>
+    /// var loaded = new Register&lt;bool&gt;(false);
+    /// var items = new Register&lt;int&gt;(0);
+    ///
+    /// reactor.When(() =&gt; loaded.Value &amp;&amp; items.Value &gt; 0, () =&gt; Console.WriteLine("ready"));
+    ///
+    /// loaded.Value = true;   // still waiting
+    /// items.Value = 3;       // "ready" is written once, on the next turn
+    /// </code>
+    /// </example>
     public void When(Func<bool> func, Action a)
     {
         Reaction r=null;

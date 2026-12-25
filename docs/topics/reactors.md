@@ -71,6 +71,28 @@ reactor.AddReactiveMethods(watcher);
 
 `AutoNotify` does this for `this` in its constructor. The full rules, and the other use of `[Reactive]` on partial properties, are in [The Reactive attribute and the source generator](reactive-attribute.md).
 
+## Waiting for a condition
+
+`Reactor.When(Func<bool> func, Action a)` waits until `func` returns true, then runs `a` once:
+
+```csharp
+var loaded = new Register<bool>(false);
+var items = new Register<int>(0);
+
+reactor.When(() => loaded.Value && items.Value > 0, () => Console.WriteLine("ready"));
+
+loaded.Value = true;   // still waiting
+items.Value = 3;       // "ready" is written once, on the next turn
+```
+
+`When` adds one reaction that checks the condition. Its first check is queued on the reactor's scheduler, like `Add`, so it never runs inline, and even a condition that already holds runs `a` on a later turn. While `func` returns false, the registers it read stay dependencies, and a later change checks again. The dependencies follow the reads of each check.
+
+Once `func` returns true, the waiting reaction is disposed before `a` runs, so later changes do not run `func` or `a` again. `a` runs with recording paused, so registers it reads do not become dependencies. A `null` action runs nothing.
+
+`When` returns no reaction. The waiting reaction belongs to the reactor, so `reactor.Dispose()` or `reactor.Clear()` cancels a wait that has not fired yet. On a disposed reactor, or once its scheduler is shutting down, `When` creates nothing.
+
+An exception from `func` is reported like any reaction exception, and the wait continues. An exception from `a` is reported the same way; by then the waiting reaction is already discarded.
+
 ## Queueing work through a reactor
 
 ```csharp

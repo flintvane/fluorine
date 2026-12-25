@@ -50,6 +50,28 @@ reactor.computed(isEmpty, () => count.value === 0);
 - When `disposeOld` is `true`, any replaced value that has a `dispose()` method is disposed after the new value is stored.
 - Passing something other than a `Register` as the first argument throws `ReactiveException`.
 
+## Waiting for a condition
+
+`reactor.when(func, action)` waits until `func` returns a truthy value, then runs `action` once:
+
+```js
+const loaded = new Register(false);
+const items = new Register(0);
+
+reactor.when(() => loaded.value && items.value > 0, () => {
+  console.log("ready");
+});
+
+loaded.value = true;   // still waiting
+items.value = 3;       // "ready" is logged once, on the next turn
+```
+
+- `when` adds one reaction that checks the condition. Its first check is queued on the reactor's scheduler, like `add`, so it never runs inline, and even a condition that already holds runs `action` on a later turn.
+- While `func` returns a falsy value, the registers it read stay dependencies, and a later change checks again. The dependencies follow the reads of each check.
+- Once `func` is truthy, the waiting reaction is disposed before `action` runs, so later changes do not run `func` or `action` again. `action` runs with recording paused, so registers it reads do not become dependencies. A `null` or `undefined` action runs nothing.
+- `when` returns `undefined`. The waiting reaction belongs to the reactor, so `reactor.dispose()` or `reactor.clear()` cancels a wait that has not fired yet. On a disposed reactor, or once its scheduler is shutting down, `when` creates nothing.
+- An exception from `func` is reported like any reaction exception, and the wait continues. An exception from `action` is reported the same way; by then the waiting reaction is already discarded.
+
 ## Disposing reactions and reactors
 
 JavaScript Fluorine does not use weak references or automatic collection of reactions. Dispose a reaction or its reactor when it should stop:
