@@ -287,8 +287,8 @@ function stepBall(ball) {
     y = HEIGHT - radius;
     ball.vy = -ball.vy;
   }
-  ball.x.value = x;
-  ball.y.value = y;
+  ball.x = x;
+  ball.y = y;
 }
 
 /** @param {PointerEvent} event */
