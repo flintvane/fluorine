@@ -51,6 +51,7 @@ The classes below are the standard realisation of a register. Other storage mode
 **Creating reactions**
 2.6 Reactions are only created through a reactor.
 2.7 `Reactor.Add(lambda)` and `Reactor.Add(name, lambda)` create a reaction, queue its first run on the scheduler of the reactor, and return the `Reaction`.
+2.7a `Reactor.When(Func<bool> condition, Action action)` creates a one-shot reaction on the reactor that watches `condition`. On each run it evaluates `condition` with recording active; once `condition` returns true, the reaction disposes itself and runs `action` once with recording paused (2.24). Disposing the reactor cancels a wait that has not fired yet (2.11), and on a disposed reactor nothing is created (2.9). Exceptions from `condition` or `action` are handled like any reaction exception (8.1).
 2.8 A reaction never runs inline, also not when the caller is on the scheduler thread, except through `Reaction.Execute()` (3.19).
 2.9 `Add` on a disposed reactor creates nothing and returns null. It is not an error and is not logged (12.12).
 2.10 A reaction always has a reactor (12.2). "The scheduler of a reaction" means the scheduler of the reactor the reaction belongs to.
