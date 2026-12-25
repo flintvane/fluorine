@@ -26,12 +26,7 @@
 
     [Parameter]
     public EventCallback<(Ball, PointerEventArgs)> OnGrab { get; set; }
-
-    // The page re-renders on every pointer move while a ball is dragged. This ball's markup only depends on
-    // its own registers, and its <AutoRender> re-renders itself when one of them changes, so a re-render
-    // caused by the parent is skipped. Without this, every ball would re-render on every pointer move.
-    protected override bool ShouldRender() => _renders == 0;
-
+    
     Task Grab(PointerEventArgs e) => OnGrab.InvokeAsync((Ball, e));
 
     // SVG attributes need a decimal point, also when the browser's culture writes a comma.

@@ -26,22 +26,11 @@
 </AutoRender>
 
 @code {
-    bool _rendered;
-
     [Parameter]
     public Ball From { get; set; }
 
     [Parameter]
     public Ball To { get; set; }
-
-    // Same reason as in SvgBall: skip re-renders caused by the page; the <AutoRender> updates the line itself.
-    protected override bool ShouldRender()
-    {
-        if (_rendered)
-            return false;
-        _rendered = true;
-        return true;
-    }
 
     static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 }

@@ -1,5 +1,6 @@
 @page "/svg"
 @implements IDisposable
+@implements IHandleEvent
 @inject Scheduler Scheduler
 
 <PageTitle>Fluorine balls on WebAssembly (SVG)</PageTitle>
@@ -17,24 +18,26 @@
     <span id="status">@_balls.Count balls, @_edges.Count arrows</span>
 </p>
 
-<svg id="balls" width="@Width" height="@Height" style="border: 1px solid #888; touch-action: none; user-select: none;"
-     @onpointermove="PointerMove" @onpointerup="PointerUp" @onpointercancel="PointerUp">
-    <defs>
-        <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#555555" />
-        </marker>
-    </defs>
+<AutoRender>
+    <svg id="balls" width="@Width" height="@Height" style="border: 1px solid #888; touch-action: none; user-select: none;"
+         @onpointermove="PointerMove" @onpointerup="PointerUp" @onpointercancel="PointerUp">
+        <defs>
+            <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#555555" />
+            </marker>
+        </defs>
 
-    @* The arrows first, so the balls are drawn on top of them. *@
-    @foreach (var edge in _edges.Value)
-    {
-        <SvgArrow @key="edge" From="edge.From" To="edge.To" />
-    }
-    @foreach (var ball in _balls.Value)
-    {
-        <SvgBall @key="ball" Ball="ball" OnGrab="GrabBall" />
-    }
-</svg>
+        @* The arrows first, so the balls are drawn on top of them. *@
+        @foreach (var edge in _edges.Value)
+        {
+            <SvgArrow @key="edge" From="edge.From" To="edge.To" />
+        }
+        @foreach (var ball in _balls.Value)
+        {
+            <SvgBall @key="ball" Ball="ball" OnGrab="GrabBall" />
+        }
+    </svg>
+</AutoRender>
 
 <p>Drag a ball to move it. Every ball and every arrow is SVG inside its own <code>&lt;AutoRender&gt;</code>, with no JavaScript: dragging one ball re-renders only that ball and the arrows connected to it. The small number above each ball is how often that ball has been rendered.</p>
 
@@ -168,4 +171,9 @@
 
     // A directed arrow from one ball to another.
     public sealed record Edge(Ball From, Ball To);
+    
+    // This disables autorender after a DOM Event
+    // We disable it to show how reactive correctly updates the relevant data
+    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem item, object? arg)
+        => item.InvokeAsync(arg);
 }
