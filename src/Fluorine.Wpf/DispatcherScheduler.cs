@@ -176,7 +176,7 @@ public sealed class DispatcherScheduler : Scheduler
     private void QueueRun()
     {
         object exe;
-        _timer.Stop();
+        TimerStop();
         long stop = Scheduler.Now + SliceMs;
         bool willContinueAfterwards = true;
         while (willContinueAfterwards)
@@ -215,13 +215,22 @@ public sealed class DispatcherScheduler : Scheduler
     private void WakeUp(object sender, EventArgs e)
         => QueueRun();
 
+    private bool timerRunning;
     private void WakeUpIn(ulong wait)
     {
         if (wait > 60000) wait = 60000; // Every minute waking up just to check is not too wrong
         _timer.Interval = TimeSpan.FromMilliseconds(wait);
+        timerRunning = true;
         _timer.Start();
     }
 
+    private void TimerStop()
+    {
+        if (!timerRunning) return;
+        timerRunning = false;
+        _timer.Stop();
+    }
+    
     /// <inheritdoc/>
     protected override void InitiateShutdown()
     {
@@ -238,8 +247,7 @@ public sealed class DispatcherScheduler : Scheduler
     protected override void FinishShutdown()
     {
         lock (this) queueRunQueued = false;
-
-        _timer.Stop();
+        TimerStop();
         base.FinishShutdown();
     }
 }
