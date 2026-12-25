@@ -44,8 +44,8 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// True when a read on the calling thread is recorded now: a reaction runs on this thread and is not paused.
     /// </summary>
     /// <remarks>
-    /// False outside a reaction and while the pause count is above zero (<see cref="PauseRecording"/>,
-    /// <see cref="Pause()"/>). <see cref="Register.RecordRead"/> does nothing while it is false.
+    /// False outside a reaction and while the running reaction is paused (<see cref="Pause()"/>).
+    /// <see cref="Register.RecordRead"/> does nothing while it is false.
     /// See semantics-cs.md 2.22.
     /// </remarks>
     public static bool IsRecording => Scheduler.Current?.Recording != null;
@@ -126,10 +126,13 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// whose reads must not subscribe the reaction, such as assigning a control that raises events.
     /// </summary>
     /// <remarks>
-    /// Pauses are reentrant. Outside a running reaction the pause has no effect.
+    /// Pauses are reentrant: a pause inside another pause changes nothing, and recording continues when the
+    /// outermost pause ends. Outside a running reaction the pause has no effect.
     /// See semantics-cs.md 2.24 and semantics.md 9.
     /// </remarks>
-    /// <returns>A <see cref="PauseScope"/> that continues recording when disposed. As a struct it costs no allocation.</returns>
+    /// <returns>A <see cref="PauseScope"/> that continues recording when disposed. As a struct it costs no allocation.
+    /// Disposing it does nothing when no reaction was running, or the running reaction was already paused, when
+    /// <see cref="Pause()"/> was called, and disposing it more than once has no further effect.</returns>
     /// <example>
     /// <code>
     /// reactor.Add(() =&gt;
@@ -148,7 +151,10 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// <summary>
     /// Runs <paramref name="action"/> with recording paused, and continues recording afterwards, also when it throws.
     /// </summary>
-    /// <remarks>Pauses are reentrant. See semantics-cs.md 2.24.</remarks>
+    /// <remarks>
+    /// Pauses are reentrant. Outside a running reaction <paramref name="action"/> simply runs.
+    /// See semantics-cs.md 2.24.
+    /// </remarks>
     /// <param name="action">The code whose reads must not be recorded.</param>
     public static void Pause(Action action)
     {
@@ -167,7 +173,10 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// Calls <paramref name="func"/> with recording paused and returns its result. Recording continues
     /// afterwards, also when it throws.
     /// </summary>
-    /// <remarks>Use it to peek at a register without subscribing to it. Pauses are reentrant. See semantics-cs.md 2.24.</remarks>
+    /// <remarks>
+    /// Use it to peek at a register without subscribing to it. Pauses are reentrant. Outside a running reaction
+    /// <paramref name="func"/> simply runs. See semantics-cs.md 2.24.
+    /// </remarks>
     /// <typeparam name="T">The result type.</typeparam>
     /// <param name="func">The code whose reads must not be recorded.</param>
     /// <returns>The value <paramref name="func"/> returned.</returns>
@@ -401,14 +410,23 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// <summary>
     /// The scope returned by <see cref="Pause()"/>. Disposing it continues recording.
     /// </summary>
-    /// <remarks>Use it in a <c>using</c> block. See semantics-cs.md 2.24.</remarks>
+    /// <remarks>
+    /// Use it in a <c>using</c> block. Disposing does nothing when no reaction was running, or the running reaction
+    /// was already paused, when the scope was created, and disposing it more than once has no further effect.
+    /// A scope that is never disposed ends its pause when the running reaction ends, so it never leaves a later
+    /// reaction paused. See semantics-cs.md 2.23 and 2.24.
+    /// </remarks>
     public struct PauseScope(Scheduler restoringScheduler) : IDisposable
     {
         private Scheduler RestoringScheduler = restoringScheduler;
 
         /// <summary>
-        /// Ends the pause started by <see cref="Pause()"/>, like <see cref="ContinueRecording"/>.
+        /// Ends the pause started by <see cref="Pause()"/> and continues recording.
         /// </summary>
+        /// <remarks>
+        /// Does nothing when the scope started no pause of its own, because no reaction was running or the running
+        /// reaction was already paused, and does nothing when called again.
+        /// </remarks>
         public void Dispose()
         {
             RestoringScheduler?.ContinueRecording();

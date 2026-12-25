@@ -6,7 +6,7 @@ A short checklist, with the reasons behind each rule.
 
 ## One entry, one exit
 
-A reaction is a plain call that starts, works and ends (§10.1). It never runs a nested message pump: no modal dialogs (`ShowDialog`), no `Application.DoEvents`, no `Dispatcher.PushFrame` (§10.3).
+A reaction is a plain call that starts, works and ends (§10.1). Nested message pumps, such as a modal dialog (`ShowDialog`), `Application.DoEvents` or `Dispatcher.PushFrame`, are outside the specification and are not a supported way of using Fluorine (§14.6).
 
 A nested pump runs other code in the middle of the reaction. Its writes are then mixed with other work, and reads from the other code are attributed to the running reaction (§14.6). To show a dialog from a reaction, queue it:
 
@@ -23,7 +23,7 @@ reactor.Add(() =>
 
 ## One reaction per thread
 
-At most one reaction runs per thread (§10.4, cs 3.15). A reaction starting while another is running is a fatal error: it means a nested pump was run. The second reaction does not start, and a `ReactiveException` is thrown (§10.4, cs 3.16).
+At most one reaction runs per thread (§10.4, cs 3.15), except an inline run inside a paused reaction ([Synchronous calls](synchronous-calls.md)). Starting a reaction on a thread while another one is recording is a fatal error. The second reaction does not start, and a `ReactiveException` is thrown (§10.4, cs 3.16).
 
 ## Checklist
 

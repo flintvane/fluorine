@@ -20,7 +20,7 @@ Reaction.Pause(() => RaiseSelectionChanged());
 int limit = Reaction.Pause(() => maxItems.Value);
 ```
 
-`Pause()` returns `Reaction.PauseScope`, a struct that implements `IDisposable` and continues recording when disposed; as a struct, a `using` block costs no allocation. `Pause(Action)` and `Pause<T>(Func<T>)` pause, call the delegate and continue in a `finally` block (cs 2.24). Pauses nest (§9.2).
+`Pause()` pauses recording and returns `Reaction.PauseScope`, a struct that implements `IDisposable` and continues recording when disposed; as a struct, a `using` block costs no allocation. `Pause(Action)` and `Pause<T>(Func<T>)` pause, call the delegate and continue in a `finally` block, also when the delegate throws (cs 2.24). Pauses nest (§9.2).
 
 ## A typical use
 
@@ -40,13 +40,13 @@ reactor.Add(() =>
 - A register read both normally and paused in one run stays a dependency.
 - Triggering cannot be paused: writes inside a pause trigger as usual (§6.3).
 
-## The low-level calls
+## Scopes and the end of a run
 
-`Reaction.PauseRecording()` and `Reaction.ContinueRecording()` raise and lower the pause count of the running reaction (cs 2.19, 2.20). Prefer the shapes above, which always balance.
+Pausing is scoped through `Reaction.Pause`; there are no separate calls to start and end a pause (cs 2.19).
 
-- Calling `ContinueRecording()` at count zero throws `ReactiveException` and leaves the count at zero (cs 2.20).
-- The count belongs to the run and ends with it, so a forgotten `ContinueRecording()` never leaks into the next run (§9.3, cs 2.23).
-- Outside a reaction both calls have no effect (cs 2.21).
+- Disposing a `PauseScope` continues recording. It does nothing when no reaction was running, or the running reaction was already paused, when `Pause()` returned the scope, so `using (Reaction.Pause())` works in both cases. Disposing a scope more than once has no further effect (cs 2.24).
+- A pause belongs to the running reaction. Outside a running reaction, pausing has no effect, and `Pause(Action)` and `Pause<T>(Func<T>)` simply call the delegate (cs 2.21).
+- A pause that is not ended ends with the running reaction, so a `PauseScope` that is never disposed never leaves a later reaction paused (§9.3, cs 2.23).
 
 ## Checking the state
 

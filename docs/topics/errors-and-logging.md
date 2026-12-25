@@ -35,7 +35,6 @@ ReactiveException signals an issue with the usage of the Fluorine library. It is
 |---|---|---|
 | Creating a reactor on a thread without a scheduler | `new Reactor()` | cs 2.2 |
 | Passing a null scheduler to a reactor | `new Reactor(null)` | cs 2.3 |
-| Ending a pause that was not started | `ContinueRecording()` at a pause count of zero | cs 2.20 |
 | Attempting to create a second scheduler on a thread | `CreateNew`, or `AttachToCurrent` of another type | cs 3.13 |
 | Starting a reaction while another one runs on the same thread (see [Rules of thumb](rules-of-thumb.md)) | the nested reaction start | cs 3.16 |
 | Executing a reaction inline off the logical thread of its scheduler, or while a reaction records | `Reaction.Execute()` | cs 3.20 |

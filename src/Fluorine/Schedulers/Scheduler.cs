@@ -67,7 +67,8 @@ public abstract class Scheduler
 
     Thread _ownerThread;
 
-    // The reaction running on this scheduler, and its pause count. Reached through Scheduler.Current.
+    // The reaction running on this scheduler, and the reaction that records reads now (null while paused).
+    // Reached through Scheduler.Current.
     internal Reaction CurrentReaction;
     internal Reaction Recording;
     internal void ContinueRecording() => Recording = CurrentReaction;
