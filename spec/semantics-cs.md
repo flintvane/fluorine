@@ -72,7 +72,7 @@ The classes below are the standard realisation of a register. Other storage mode
 2.21 Pausing is logically associated with the running reaction. Outside a running reaction, pausing has no effect (2.24).
 2.22 `Reaction.IsRecording` is a public static property. It returns true when a reaction is running on this thread and is not paused, that is, when a read on this thread is recorded now. It returns false outside a reaction and while the running reaction is paused.
 2.23 Any unended pause ends with the running reaction (9.3), so an undisposed handle from `Reaction.Pause()` never leaves a later reaction paused.
-2.24 Pausing is offered in three forms: `Reaction.Pause()` pauses recording and returns a `Reaction.PauseScope`, an `IDisposable` value that resumes recording when disposed, or does nothing on dispose when no reaction is running on this thread or the running reaction is already paused (so `using (Reaction.Pause())` handles both, and disposing a handle more than once has no further effect); `Reaction.Pause(Action)` and `Reaction.Pause<T>(Func<T>)` pause, run the delegate, and resume in a `finally` block. Pauses are reentrant (9.2).
+2.24 Pausing is offered in three forms: `Reaction.Pause()` pauses recording and returns an `IDisposable` that resumes recording when disposed; `Reaction.Pause(Action)` and `Reaction.Pause<T>(Func<T>)` pause, run the delegate, and resume in a `finally` block. Pauses are reentrant (9.2) and safe to use in `using (Reaction.Pause())`, including outside a running reaction.
 
 **Timed runs**
 
