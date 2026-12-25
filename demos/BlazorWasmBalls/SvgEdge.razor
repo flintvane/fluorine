@@ -1,0 +1,36 @@
+@using System.Globalization
+
+@* One directed edge of the SVG demo, from the edge of From to the edge of To. It sits inside its own
+   <AutoRender>, so it is rebuilt only when From or To moves or changes its radius. *@
+<AutoRender>
+    @{
+        var x1 = From.X;
+        var y1 = From.Y;
+        var x2 = To.X;
+        var y2 = To.Y;
+        var dx = x2 - x1;
+        var dy = y2 - y1;
+        var distance = Math.Sqrt(dx * dx + dy * dy);
+        // Shorten the line by the radius at both ends, so it starts at the edge of From and the arrowhead
+        // touches the edge of To. When the balls overlap there is no room for a line, so none is drawn.
+        var visible = distance > From.Radius + To.Radius + 1;
+        var ux = visible ? dx / distance : 0;
+        var uy = visible ? dy / distance : 0;
+    }
+    @if (visible)
+    {
+        <line x1="@F(x1 + ux * From.Radius)" y1="@F(y1 + uy * From.Radius)"
+              x2="@F(x2 - ux * To.Radius)" y2="@F(y2 - uy * To.Radius)"
+              stroke="#555555" stroke-width="1.5" marker-end="url(#arrowhead)" style="pointer-events: none;" />
+    }
+</AutoRender>
+
+@code {
+    [Parameter]
+    public Positioned From { get; set; }
+
+    [Parameter]
+    public Positioned To { get; set; }
+
+    static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

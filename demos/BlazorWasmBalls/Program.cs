@@ -9,4 +9,5 @@ var host = builder.Build();
 // For WASM we only need one scheduler. In case of a server side variant, we might 
 // need a thread based default scheduler, while the circuits have their own
 Scheduler.Default = host.Services.GetRequiredService<Scheduler>();
+
 await host.RunAsync();

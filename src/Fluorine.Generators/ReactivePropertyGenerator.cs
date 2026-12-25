@@ -273,7 +273,7 @@ sealed class ReactiveModel
         sb.Append("    ");
         sb.Append(property.SetterPrefix);
         sb.Append(property.SetterKeyword);
-        sb.Append(" => ");
+        sb.Append(" => this.");
         sb.Append(field);
         sb.Append(".Value = value;\n");
         sb.Append(indent);

@@ -1,0 +1,75 @@
+@page "/"
+@implements IDisposable
+@implements IHandleEvent
+
+<PageTitle>Computation Net</PageTitle>
+
+<p>
+    <a href="canvas">Canvas (/)</a> | <a href="svg">SVG (/svg)</a>
+</p>
+
+<h1>Computation Net</h1>
+
+<AutoRender>
+    <svg id="balls" width="@Width" height="@Height" style="border: 1px solid #888; touch-action: none; user-select: none;"
+         @onpointermove="PointerMove" @onpointerup="PointerUp" @onpointercancel="PointerUp">
+        <defs>
+            <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#555555"/>
+            </marker>
+        </defs>
+
+        @* The arrows first, so the balls are drawn on top of them. *@
+        @foreach (var edge in edges.Value)
+        {
+            <SvgEdge @key="edge" From="edge.From" To="edge.To"/>
+        }
+        @foreach (var node in nodes.Value)
+        {
+            if (node is Transition t)
+            {
+                <SvgTransition @key="node" Node="t" OnGrab="GrabNode"/>
+            }
+            else
+            {
+                <SvgNode @key="node" Node="node" OnGrab="GrabNode"/>
+            }
+        }
+    </svg>
+</AutoRender>
+
+<p>Drag a ball to move it. Every ball and every arrow is SVG inside its own <code>&lt;AutoRender&gt;</code>, with no JavaScript: dragging one ball re-renders only that ball and the
+    arrows connected to it. The small number above each ball is how often that ball has been rendered.</p>
+
+@code {
+    const int Width = 1400;
+    const int Height = 700;
+
+    double _startX, _startY; // where the dragged ball was when the pointer went down
+    double _startClientX, _startClientY; // where the pointer went down, in client coordinates
+
+    void GrabNode((Positioned node, PointerEventArgs Event) grab)
+    {
+        Dragged = grab.node;
+        _startX = grab.node.X;
+        _startY = grab.node.Y;
+        _startClientX = grab.Event.ClientX;
+        _startClientY = grab.Event.ClientY;
+    }
+
+    // Client coordinates, as a delta from the grab point: unlike OffsetX/OffsetY they do not depend on
+    // which child element (circle or text) is under the pointer.
+    void PointerMove(PointerEventArgs e) =>
+        Dragged?.MoveTo(_startX + (e.ClientX - _startClientX),
+            _startY + (e.ClientY - _startClientY));
+
+    void PointerUp(PointerEventArgs e) => Dragged = null;
+    
+    // A directed arrow from one ball to another.
+    public sealed record Edge(Positioned From, Positioned To);
+
+    // This disables autorender after a DOM Event
+    // We disable it to show how reactive correctly updates the relevant data
+    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem item, object? arg)
+        => item.InvokeAsync(arg);
+}

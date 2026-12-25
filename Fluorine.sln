@@ -31,6 +31,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluorine.Benchmarks", "perf
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BlazorWasmBalls", "demos\BlazorWasmBalls\BlazorWasmBalls.csproj", "{CDAC1EFC-197F-4D0B-8443-77D526BCCBE2}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ComputationalGraph", "demos\ComputationalGraph\ComputationalGraph.csproj", "{CEB99E12-506E-4334-A37D-7BA828D9E31E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -197,6 +199,18 @@ Global
 		{CDAC1EFC-197F-4D0B-8443-77D526BCCBE2}.Release|x64.Build.0 = Release|Any CPU
 		{CDAC1EFC-197F-4D0B-8443-77D526BCCBE2}.Release|x86.ActiveCfg = Release|Any CPU
 		{CDAC1EFC-197F-4D0B-8443-77D526BCCBE2}.Release|x86.Build.0 = Release|Any CPU
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E}.Debug|x64.Build.0 = Debug|Any CPU
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E}.Debug|x86.Build.0 = Debug|Any CPU
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E}.Release|x64.ActiveCfg = Release|Any CPU
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E}.Release|x64.Build.0 = Release|Any CPU
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E}.Release|x86.ActiveCfg = Release|Any CPU
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -208,5 +222,6 @@ Global
 		{992D9819-BE0D-43F7-945B-D8600248D878} = {FA8A28C8-4B59-8028-2ACF-626D05B08DB7}
 		{5B7E2C41-9D63-4A18-B0F4-3E8A1C6D2F95} = {FA8A28C8-4B59-8028-2ACF-626D05B08DB7}
 		{CDAC1EFC-197F-4D0B-8443-77D526BCCBE2} = {FA8A28C8-4B59-8028-2ACF-626D05B08DB7}
+		{CEB99E12-506E-4334-A37D-7BA828D9E31E} = {FA8A28C8-4B59-8028-2ACF-626D05B08DB7}
 	EndGlobalSection
 EndGlobal

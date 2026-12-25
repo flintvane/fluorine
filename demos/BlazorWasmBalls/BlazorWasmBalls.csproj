@@ -15,5 +15,6 @@
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Fluorine.Blazor\Fluorine.Blazor.csproj" />
+    <ProjectReference Include="..\ComputationalGraph\ComputationalGraph.csproj" />
   </ItemGroup>
 </Project>
