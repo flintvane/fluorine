@@ -72,7 +72,7 @@ The classes below are the standard realisation of a register. Other storage mode
 2.21 Pausing is logically associated with the running reaction. Outside a running reaction, pausing has no effect (2.24).
 2.22 `Reaction.IsRecording` is a public static property. It returns true when a reaction is running on this thread and is not paused, that is, when a read on this thread is recorded now. It returns false outside a reaction and while the running reaction is paused.
 2.23 Any unended pause ends with the running reaction (9.3), so an undisposed handle from `Reaction.Pause()` never leaves a later reaction paused.
-2.24 Pausing is offered in three forms: `Reaction.Pause()` pauses recording and returns an `IDisposable` that resumes recording when disposed, or `null` when no reaction is running on this thread or the running reaction is already paused (so `using (Reaction.Pause())` handles both, and disposing a handle more than once has no further effect); `Reaction.Pause(Action)` and `Reaction.Pause<T>(Func<T>)` pause, run the delegate, and resume in a `finally` block. Pauses are reentrant (9.2).
+2.24 Pausing is offered in three forms: `Reaction.Pause()` pauses recording and returns a `Reaction.PauseScope`, an `IDisposable` value that resumes recording when disposed, or does nothing on dispose when no reaction is running on this thread or the running reaction is already paused (so `using (Reaction.Pause())` handles both, and disposing a handle more than once has no further effect); `Reaction.Pause(Action)` and `Reaction.Pause<T>(Func<T>)` pause, run the delegate, and resume in a `finally` block. Pauses are reentrant (9.2).
 
 **Timed runs**
 
@@ -115,8 +115,8 @@ The classes below are the standard realisation of a register. Other storage mode
 3.13 `Scheduler.ForThread(Thread)` returns the scheduler of that thread, or null when it has none or its scheduler has shut down. A scheduler that has shut down is no longer kept in the list of schedulers per thread. `Scheduler.Current` is the scheduler of the calling thread (3.6). A thread has at most one scheduler, of any type. Attaching or creating a second scheduler on a thread that already has one throws `ReactiveException` (15.2), except that `AttachToCurrent` returns the scheduler of the same type that is already attached (5.3, 6.1).
 3.14 The scheduler of a thread is the same object for as long as the thread lives (3.13, 5.3, 6.1).
 
-**Nesting**
-3.15 Nested message pumps are prohibited on every scheduler. A reaction runs no message pump (10.3). At most one reaction runs per thread (10.4), except an inline run inside a paused reaction (3.19).
+**One reaction per thread**
+3.15 At most one reaction runs per thread (10.4), except an inline run inside a paused reaction (3.19).
 3.16 `Reaction.Run()` on a thread where another reaction is running does not start the reaction and throws `ReactiveException` (10.4). This is a programming error in the scheduler. Everything after the throw is undefined.
 
 **Running work and waiting**
@@ -195,7 +195,7 @@ The continuation resumes on the captured synchronisation context, usually the UI
 | Creating a reactor on a thread without a scheduler | `Reactor()` | 2.2 |
 | Passing a null scheduler to a reactor | `Reactor(Scheduler)` | 2.3 |
 | Attempting to create a second scheduler on a thread | `CreateNew`, `AttachToCurrent` of another type | 3.13 |
-| Starting a reaction while another one runs on the same thread | `Reaction.Run()`, through a nested pump | 3.16 |
+| Starting a reaction while another one runs on the same thread | `Reaction.Run()` | 3.16 |
 | Executing a reaction inline off the logical thread of its scheduler, or while a reaction records | `Reaction.Execute()` | 3.20 |
 | Running work on a scheduler that finishes before the work ran | `Scheduler.Run(Action)`, `Scheduler.Run<T>(Func<T>)` | 3.17, 3.18 |
 | Attaching WinForms where there is no WinForms context | `WinFormsScheduler.AttachToCurrent()` | 6.1 |
