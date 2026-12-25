@@ -90,6 +90,27 @@ reactor.computed(empty, () => count.value === 0);
 
 Readers of `empty` run when the result changes, not on every change of `count`.
 
+## Reactive lists
+
+`ReactiveList` is a variable-length sequence and a register for the whole list. `value` is a frozen `ListVersion`, a picture of the element references at that moment. Reading `value`, `count`, `indexOf`, or walking the list with `for...of` subscribes to every change of that picture. `get(index)` and `at(index)` subscribe to that position only. The watch follows the index: an insert or a removal notifies a watched index at or after the edit only when the value there now differs. `contains(item)` subscribes to whether that value occurs. It runs again when the number of matches goes from zero to one or from one to zero, including when `clear` removes the last one.
+
+An equal `set` stores nothing and notifies nobody. Equality is `Object.is` unless you pass `equals`, so `NaN` matches `NaN` and `-0` does not match `0`. Writes do not subscribe. Reactions run later, on the scheduler.
+
+A negative index throws and records nothing. An index past the end records that position and then throws `RangeError`, so a later write that fills it runs the reaction. `null` passed as the initial items throws. Construction itself notifies nobody.
+
+Reading a picture records nothing. `picture.diff(previous)` lists the index changes from `previous` to this picture, in index order: `updated` where both have the index and the values differ, `added` past the older length, and `removed` past the newer length. An insert in the middle shows up as `updated` at the shifted indexes and `added` at the new tail. `null` or `undefined` counts as an empty previous picture.
+
+```js
+const lines = new ReactiveList(["a", "c"]);
+
+reactor.add(() => {
+  const head = lines.count > 0 ? lines.get(0) : "(empty)";
+  console.log(head);
+});
+
+lines.insert(0, "z"); // position 0 changed, so the reaction runs again
+```
+
 ## Errors
 
 An exception from a reaction or from a queued action is reported and the scheduler continues.
@@ -142,6 +163,9 @@ clock.advance(1000); // the delayed run
 | `Reactor` | Owns reactions for one scheduler. `add`, `queue`, `computed`, `clear`, `dispose` |
 | `Reaction` | `current`, `isRecording`, `pause`, `runAfter`, `runNotBefore`, `trigger`, `suspend`, `execute`, `dispose` |
 | `Register` | A value. `value`, `setValue`, `exchange`, `recordRead`, `triggerReactions`. Equality is `Object.is` or a custom `equals` |
+| `ReactiveList` | A variable-length sequence. `value` is a `ListVersion`. `count`, `get` / `at`, `set`, `contains`, `indexOf`, `add`, `insert`, `remove`, `removeAt`, `clear` |
+| `ListVersion` | Immutable picture. `count`, `at` / `get`, `contains`, `indexOf`, iteration, `diff`. Reads record nothing |
+| `ChangeKind` | `added`, `removed`, and `updated`, the `kind` of a picture diff |
 | `Signal` | No value. `recordRead` and `triggerReactions` |
 | `Reactive` | `unhandledException` and `shutdown()`, which returns a promise |
 | `ReactiveException` | A usage error thrown to the caller |
@@ -162,4 +186,4 @@ Queued work runs earliest due time first. Items with the same due time run in th
 - A pause scope belongs to the run that created it. Disposing it after that run has ended does not affect a later reaction.
 - `computed(..., true)` calls `dispose()` on a replaced value when that value has one.
 - A promise returned by a lambda is not part of the run. A rejection is reported. Reads after an `await` are not recorded.
-- No reactive collections, weak listeners, source generator, or UI bindings.
+- Reactive lists are in this port. Sets, dictionaries, queues, and fixed arrays are not. No weak listeners, source generator, or UI bindings. A list picture is a frozen snapshot of element references, not a tree of shared blocks.

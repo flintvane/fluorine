@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fluorine balls (Three.js)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%234e79a7'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Fluorine balls (Three.js)</h1>
+      <p class="lede">Six shaded spheres and the arrows between them. Each ball and each arrow has its own reaction, so a change redraws only what read that register.</p>
+    </header>
+
+    <p class="toolbar">
+      <button id="add" type="button">Add ball</button>
+      <button id="remove" type="button">Remove ball</button>
+      <button id="animate" type="button" aria-pressed="false">Animate</button>
+      <button id="reset" type="button">Reset</button>
+      <span id="status">0 balls, 0 arrows</span>
+    </p>
+
+    <div class="layout">
+      <figure>
+        <div class="frame">
+          <div id="stage"></div>
+        </div>
+        <figcaption>World 720 × 420, orthographic, y downward — the same coordinates as the SVG demo.</figcaption>
+      </figure>
+
+      <aside class="hud" aria-label="Reaction counts">
+        <h2>Reactions</h2>
+        <p id="hud-total">Total reaction runs: 0</p>
+        <div class="hud-columns">
+          <section>
+            <h3>Balls</h3>
+            <ol id="hud-balls"></ol>
+          </section>
+          <section>
+            <h3>Arrows</h3>
+            <ol id="hud-arrows"></ol>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    <p class="explain">Drag a ball to move it. Every ball and every arrow has its own reactor: dragging one ball updates only that ball and the arrows connected to it. The small number above each ball is how often that ball's reaction has run. Arrows are a shaft and a head from the edge of one ball to the edge of the next, and they are hidden when the balls overlap.</p>
+    <p id="boot-error" class="error" hidden></p>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
