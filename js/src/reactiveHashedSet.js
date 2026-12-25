@@ -154,12 +154,20 @@ export class ReactiveHashedSet extends Register {
     return this._hash;
   }
 
-  /** @returns {never} */
+  /**
+   * A hashed set has no single value. Read {@link ReactiveHashedSet#values} for the current picture.
+   * @returns {never}
+   * @throws {TypeError} Always thrown.
+   */
   get value() {
     throw new TypeError("A reactive set has no value. Read values.");
   }
 
-  /** @param {never} _ignored */
+  /**
+   * A hashed set has no single value to assign. Use `add`, `remove`, `set`, or `apply`.
+   * @param {never} _ignored
+   * @throws {TypeError} Always thrown.
+   */
   set value(_ignored) {
     throw new TypeError("A reactive set has no value. Change it with add, remove, set, or apply.");
   }
@@ -176,14 +184,23 @@ export class ReactiveHashedSet extends Register {
     return this._picture.count;
   }
 
-  /** @param {any} item @returns {boolean} */
+  /**
+   * Whether the set contains `item`. Subscribes to that element's membership only:
+   * the reaction runs again when `item` is added or removed, not when other elements change.
+   * @param {any} item
+   * @returns {boolean}
+   */
   contains(item) {
     if (!Reaction.isRecording) return this._picture.contains(item);
     this._watch(item).recordRead();
     return this._picture.contains(item);
   }
 
-  /** @param {any} item @returns {boolean} */
+  /**
+   * Adds `item` when no equal element is present. Records no read.
+   * @param {any} item
+   * @returns {boolean} True when the element was added.
+   */
   add(item) {
     const h = normalizeHash(this._hash(item));
     const res = trieAdd(this._picture._root, h, item, identity, this._itemEquals, null);
@@ -195,7 +212,11 @@ export class ReactiveHashedSet extends Register {
     return true;
   }
 
-  /** @param {any} item @returns {boolean} */
+  /**
+   * Removes `item` when present. Records no read.
+   * @param {any} item
+   * @returns {boolean} True when an element was removed.
+   */
   remove(item) {
     const h = normalizeHash(this._hash(item));
     const res = trieRemove(this._picture._root, h, item, identity, this._itemEquals);
@@ -207,7 +228,10 @@ export class ReactiveHashedSet extends Register {
     return true;
   }
 
-  /** Removes every element. No-op when already empty. */
+  /**
+   * Removes every element. Records no read. Wakes whole-set readers and any
+   * per-element `contains` watchers for removed elements. Does nothing when already empty.
+   */
   clear() {
     if (this._picture._root === null) return;
     const signals = [];
@@ -337,16 +361,25 @@ export class ReactiveHashedSet extends Register {
     return true;
   }
 
-  /** @returns {never} */
+  /**
+   * Whole-set assignment through `setValue` is not supported. Use {@link ReactiveHashedSet#set}.
+   * @returns {never}
+   * @throws {TypeError} Always thrown.
+   */
   setValue() {
     throw new TypeError("Use set(items) to replace the contents of a set.");
   }
 
-  /** @returns {never} */
+  /**
+   * Whole-set replacement through `exchange` is not supported. Use {@link ReactiveHashedSet#set}.
+   * @returns {never}
+   * @throws {TypeError} Always thrown.
+   */
   exchange() {
     throw new TypeError("Use set(items) to replace the contents of a set.");
   }
 
+  /** Enumerates the elements of the set. Subscribes to the whole set. */
   [Symbol.iterator]() {
     return this.values[Symbol.iterator]();
   }

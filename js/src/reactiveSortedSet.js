@@ -144,12 +144,20 @@ export class ReactiveSortedSet extends Register {
     return this._compare;
   }
 
-  /** @returns {never} */
+  /**
+   * A sorted set has no single value. Read {@link ReactiveSortedSet#values} for the current picture.
+   * @returns {never}
+   * @throws {TypeError} Always thrown.
+   */
   get value() {
     throw new TypeError("A reactive set has no value. Read values.");
   }
 
-  /** @param {never} _ignored */
+  /**
+   * A sorted set has no single value to assign. Use `add`, `remove`, `set`, or `apply`.
+   * @param {never} _ignored
+   * @throws {TypeError} Always thrown.
+   */
   set value(_ignored) {
     throw new TypeError("A reactive set has no value. Change it with add, remove, set, or apply.");
   }
@@ -207,7 +215,10 @@ export class ReactiveSortedSet extends Register {
     return true;
   }
 
-  /** Removes every element. No-op when already empty. */
+  /**
+   * Removes every element. Records no read. Wakes whole-set readers and any
+   * per-element `contains` watchers for removed elements. Does nothing when already empty.
+   */
   clear() {
     if (this._picture._root === null) return;
     const oldRoot = this._picture._root;
@@ -333,12 +344,20 @@ export class ReactiveSortedSet extends Register {
     return true;
   }
 
-  /** @returns {never} */
+  /**
+   * Whole-set assignment through `setValue` is not supported. Use {@link ReactiveSortedSet#set}.
+   * @returns {never}
+   * @throws {TypeError} Always thrown.
+   */
   setValue() {
     throw new TypeError("Use set(items) to replace the contents of a set.");
   }
 
-  /** @returns {never} */
+  /**
+   * Whole-set replacement through `exchange` is not supported. Use {@link ReactiveSortedSet#set}.
+   * @returns {never}
+   * @throws {TypeError} Always thrown.
+   */
   exchange() {
     throw new TypeError("Use set(items) to replace the contents of a set.");
   }

@@ -51,6 +51,10 @@ export function unwrap(obj) {
  * `instanceof` still works for the subclass and for `ReactiveObject`.
  */
 export class ReactiveObject {
+  /**
+   * Wraps the new instance with {@link unwrap} so plain {@link Register} fields
+   * read and write like ordinary properties.
+   */
   constructor() {
     return unwrap(this);
   }

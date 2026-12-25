@@ -1,5 +1,5 @@
 site_name: Fluorine
-site_description: Fluorine reactive programming library, C# user documentation
+site_description: Fluorine reactive programming library, C# and JavaScript user documentation
 repo_url: https://github.com/flintvane/fluorine
 theme:
   name: material
@@ -34,54 +34,63 @@ markdown_extensions:
   - pymdownx.superfences
 nav:
   - Topics: index.md
-  - Guide:
-      - "What Fluorine is": topics/introduction.md
-      - "Your first reaction": topics/first-reaction.md
-      - "Registers": topics/registers.md
-      - "Reactions and dependencies": topics/reactions.md
-      - "When reactions run": topics/when-reactions-run.md
-      - "Equality: what counts as a change": topics/equality.md
-      - "Reactors and lifetimes": topics/reactors.md
-      - "Schedulers": topics/schedulers.md
-      - "Threads and consistency": topics/threads-and-consistency.md
-      - "Pausing: reads that do not subscribe": topics/pausing.md
-      - "Signal registers and shadow registers": topics/signal-registers.md
-      - "Derived values, self-writes and cycles": topics/derived-values.md
-      - "Computed values": topics/computed.md
-      - "Errors and logging": topics/errors-and-logging.md
-      - "Shutting down": topics/shutdown.md
-      - "Async code inside a reaction": topics/async.md
-      - "Rules of thumb": topics/rules-of-thumb.md
-      - "The Reactive attribute and the source generator": topics/reactive-attribute.md
-      - "Timed runs": topics/timed-runs.md
-      - "Synchronous calls": topics/synchronous-calls.md
-  - Collections:
-      - "Reactive sets": topics/reactive-sets.md
-      - "Reactive dictionaries": topics/reactive-dictionaries.md
-      - "Reactive sorted sets": topics/reactive-sorted-sets.md
-      - "Reactive sorted dictionaries": topics/reactive-sorted-dictionaries.md
-      - "Reactive multi-dictionaries": topics/reactive-multi-dictionaries.md
-      - "Reactive arrays": topics/reactive-arrays.md
-      - "Reactive lists": topics/reactive-lists.md
-      - "Reactive queues": topics/reactive-queues.md
-  - WPF:
-      - "The WPF scheduler": topics/wpf-scheduler.md
-      - "AutoNotify: notifying WPF": topics/autonotify.md
-      - "Showing a reactive set in WPF": topics/observable-collections.md
-  - WinForms:
-      - "The WinForms scheduler": topics/winforms-scheduler.md
-      - "Binding a model to WinForms": topics/winforms-binding.md
-      - "PersonEditor: one model in two windows": topics/person-editor.md
-  - Comparison to other frameworks:
-      - "Comparison with other frameworks": topics/comparison.md
-      - Side by side:
-          - Overview: topics/side-by-side/index.md
-          - "First reaction": topics/side-by-side/first-reaction.md
-          - "Dynamic dependencies": topics/side-by-side/dynamic-dependencies.md
-          - "Coalesced runs": topics/side-by-side/coalesced-runs.md
-          - "Untracked reads": topics/side-by-side/untracked-reads.md
-          - "Derived values and self-writes": topics/side-by-side/derived-and-self-writes.md
-          - "Errors": topics/side-by-side/errors.md
-          - "Dispose": topics/side-by-side/dispose.md
-          - "Async in a reaction": topics/side-by-side/async.md
+  - C#:
+      - Guide:
+          - "What Fluorine is": topics/introduction.md
+          - "Your first reaction": topics/first-reaction.md
+          - "Registers": topics/registers.md
+          - "Reactions and dependencies": topics/reactions.md
+          - "When reactions run": topics/when-reactions-run.md
+          - "Equality: what counts as a change": topics/equality.md
+          - "Reactors and lifetimes": topics/reactors.md
+          - "Schedulers": topics/schedulers.md
+          - "Threads and consistency": topics/threads-and-consistency.md
+          - "Pausing: reads that do not subscribe": topics/pausing.md
+          - "Signal registers and shadow registers": topics/signal-registers.md
+          - "Derived values, self-writes and cycles": topics/derived-values.md
+          - "Computed values": topics/computed.md
+          - "Errors and logging": topics/errors-and-logging.md
+          - "Shutting down": topics/shutdown.md
+          - "Async code inside a reaction": topics/async.md
+          - "Rules of thumb": topics/rules-of-thumb.md
+          - "The Reactive attribute and the source generator": topics/reactive-attribute.md
+          - "Timed runs": topics/timed-runs.md
+          - "Synchronous calls": topics/synchronous-calls.md
+      - Collections:
+          - "Reactive sets": topics/reactive-sets.md
+          - "Reactive dictionaries": topics/reactive-dictionaries.md
+          - "Reactive sorted sets": topics/reactive-sorted-sets.md
+          - "Reactive sorted dictionaries": topics/reactive-sorted-dictionaries.md
+          - "Reactive multi-dictionaries": topics/reactive-multi-dictionaries.md
+          - "Reactive arrays": topics/reactive-arrays.md
+          - "Reactive lists": topics/reactive-lists.md
+          - "Reactive queues": topics/reactive-queues.md
+      - WPF:
+          - "The WPF scheduler": topics/wpf-scheduler.md
+          - "AutoNotify: notifying WPF": topics/autonotify.md
+          - "Showing a reactive set in WPF": topics/observable-collections.md
+      - WinForms:
+          - "The WinForms scheduler": topics/winforms-scheduler.md
+          - "Binding a model to WinForms": topics/winforms-binding.md
+          - "PersonEditor: one model in two windows": topics/person-editor.md
+      - Comparison to other frameworks:
+          - "Comparison with other frameworks": topics/comparison.md
+          - Side by side:
+              - Overview: topics/side-by-side/index.md
+              - "First reaction": topics/side-by-side/first-reaction.md
+              - "Dynamic dependencies": topics/side-by-side/dynamic-dependencies.md
+              - "Coalesced runs": topics/side-by-side/coalesced-runs.md
+              - "Untracked reads": topics/side-by-side/untracked-reads.md
+              - "Derived values and self-writes": topics/side-by-side/derived-and-self-writes.md
+              - "Errors": topics/side-by-side/errors.md
+              - "Dispose": topics/side-by-side/dispose.md
+              - "Async in a reaction": topics/side-by-side/async.md
+  - JavaScript:
+      - "Overview and first reaction": js/index.md
+      - "Registers, signals and ReactiveObject": js/registers.md
+      - "Reactors, reactions and pausing": js/reactors-and-reactions.md
+      - "Schedulers, timed runs and shutdown": js/schedulers-and-timing.md
+      - "Errors and testing with FakeClock": js/errors-and-testing.md
+      - "Reactive collections": js/collections.md
+      - "Browser demo: Three.js balls and arrows": js/demo.md
   - Maintaining these docs: maintaining.md

@@ -1,14 +1,28 @@
 <p align="center"><img src="logo.png" alt="Fluorine" width="200"></p>
 
-# Fluorine for C#: topics
+# Fluorine: topics
 
-The master list of the user documentation, in five sections: Guide, Collections, WPF, WinForms, and Comparison to other frameworks. Edit this list to add, remove or reorder topics; the pages in `topics/` follow it (see [README.md](maintaining.md)).
+Fluorine has separate documentation for **C#** and **JavaScript**. Jump straight to [C#](#c) or [JavaScript](#javascript).
+
+Edit this list to add, remove or reorder topics; the pages in `topics/` and `js/` follow it (see [Maintaining these docs](maintaining.md)).
+
+## JavaScript
+
+Zero-dependency ES module port in `js/` for Node, browsers, and WebView2.
+
+1. [Overview and first reaction](js/index.md): Importing `js/src/index.js`, a first reaction in Node and the browser, and the single-threaded event-loop model.
+2. [Registers, signals and ReactiveObject](js/registers.md): `Register`, `Object.is` and custom `equals`, `Signal`, `unwrap`, and `ReactiveObject`.
+3. [Reactors, reactions and pausing](js/reactors-and-reactions.md): `Reactor`, `add`, `computed`, explicit disposal, `Reaction.current` / `isRecording`, `execute`, and `Reaction.pause`.
+4. [Schedulers, timed runs and shutdown](js/schedulers-and-timing.md): `Scheduler`, microtask and `setTimeout(0)` batching, `Scheduler.default`, `queue`, `run`, `Reaction.runAfter`, `Reaction.runNotBefore`, and `shutdown`.
+5. [Errors and testing with FakeClock](js/errors-and-testing.md): `ReactiveException`, `Reactive.unhandledException`, async reactions, and deterministic tests with `FakeClock`.
+6. [Reactive collections](js/collections.md): All ten reactive collections (`ReactiveArray`, `ReactiveList`, `ReactiveQueue`, sets, dictionaries, and `ReactiveMultiDictionary`), immutable pictures, `diff`, and `apply`.
+7. [Browser demo: Three.js balls and arrows](js/demo.md): Running `js/demo/server.mjs` and how the Three.js scene uses `ReactiveObject`, `ReactiveList`, and `Reaction.runAfter`.
+
+## C#
 
 Read the Guide in order; each topic builds on the ones before it. Collections, WPF and WinForms follow the Guide, then the comparison to other frameworks.
 
-Format, within each section: `N. [Title](topics/slug.md): description`
-
-## Guide
+### Guide
 
 1. [What Fluorine is](topics/introduction.md): Registers hold state, reactions follow it. The one idea behind the library, and when to use it.
 2. [Your first reaction](topics/first-reaction.md): A complete program: a scheduler, two registers, a reactor and a reaction that keeps a full name up to date.
@@ -31,7 +45,7 @@ Format, within each section: `N. [Title](topics/slug.md): description`
 19. [Timed runs](topics/timed-runs.md): `Reaction.Trigger(TimeSpan)`, `Reaction.Suspend(TimeSpan)`, `Reaction.RunAfter`, `Reaction.RunNotBefore` and delayed `Queue`: running later, holding a reaction back, and actions that wait for a delay. The TimingDemo, available for WPF and WinForms, shows the permissive and the prohibitive approach side by side, and a conditional timer.
 20. [Synchronous calls](topics/synchronous-calls.md): `Scheduler.Run(Action)`, `Scheduler.Run<T>(Func<T>)` and `Reaction.Execute()` run work now and wait for it, for when you really insist on doing things synchronously.
 
-## Collections
+### Collections
 
 1. [Reactive sets](topics/reactive-sets.md): `ReactiveSet<T>` for add, remove and membership; `Create` makes a hashed or sorted set; `Values` is the `SetVersion<T>` you enumerate and `Diff`.
 2. [Reactive dictionaries](topics/reactive-dictionaries.md): `ReactiveDictionary<TKey, TValue>` for add, replace and remove; `Create` makes a hashed or sorted dictionary; `Entries` is the `DictionaryVersion<TKey, TValue>` you enumerate and `Diff`.
@@ -42,18 +56,18 @@ Format, within each section: `N. [Title](topics/slug.md): description`
 7. [Reactive lists](topics/reactive-lists.md): `ReactiveList<T>` for insert, delete and presence; a position watch follows the index, and `Contains` follows whether a value occurs.
 8. [Reactive queues](topics/reactive-queues.md): `ReactiveQueue<T>` as a double-ended queue, first in, first out by default; `PushBack` and `PushFront` add at the tail and the head, `PopFront` and `PopBack` take from the head and the tail, and `Count` and `Clear` are reactive.
 
-## WPF
+### WPF
 
 1. [The WPF scheduler](topics/wpf-scheduler.md): `DispatcherScheduler` attaches to the UI thread or starts a dispatcher thread, and what shutdown does to it.
 2. [AutoNotify: notifying WPF](topics/autonotify.md): Derive a model from `AutoNotify`, mark properties, and raise `PropertyChanged` when their getters change.
 3. [Showing a reactive set in WPF](topics/observable-collections.md): `ObservableCollectionConverter` keeps a WPF `ObservableCollection` in step with a reactive set or dictionary.
 
-## WinForms
+### WinForms
 
 1. [The WinForms scheduler](topics/winforms-scheduler.md): `WinFormsScheduler` attaches to the message loop in `OnLoad` or starts a message-loop thread, and what shutdown does to it.
 2. [Binding a model to WinForms](topics/winforms-binding.md): `FormsReactor` binds text, visibility and enabled state, with `TextConverter` for typed values.
 3. [PersonEditor: one model in two windows](topics/person-editor.md): A demo that shows the same `Person` in WinForms and WPF, and how to build and run it.
 
-## Comparison to other frameworks
+### Comparison to other frameworks
 
 1. [Comparison with other frameworks](topics/comparison.md): How Meteor Tracker, Compose, MobX, Knockout, Vue, the signals libraries and the .NET options map onto registers, recorded dependencies and scheduled runs. Includes [Side by side](topics/side-by-side/index.md): eight scenarios run in seven frameworks.

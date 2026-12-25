@@ -81,6 +81,7 @@ function slotFor(bitmap, bit) {
   return popcount32((bitmap & (bit - 1)) >>> 0);
 }
 
+/** A leaf node holding one hashed entry in a persistent hash trie. */
 export class Leaf {
   /** @param {number} hash @param {any} entry */
   constructor(hash, entry) {
@@ -91,6 +92,7 @@ export class Leaf {
   }
 }
 
+/** A collision node holding distinct entries that share the same 32-bit hash. */
 export class Collision {
   /** @param {number} hash @param {readonly any[]} entries */
   constructor(hash, entries) {
@@ -102,6 +104,7 @@ export class Collision {
   }
 }
 
+/** An internal bitmap-indexed branch node holding up to 32 child nodes. */
 export class Branch {
   /** @param {number} bitmap @param {readonly (Leaf | Collision | Branch)[]} children */
   constructor(bitmap, children) {

@@ -11,6 +11,10 @@ export function unregisterScheduler(scheduler) {
   schedulers.delete(scheduler);
 }
 
+/**
+ * Returns a snapshot array of all schedulers that have not finished shutting down.
+ * @returns {import("./scheduler.js").Scheduler[]}
+ */
 export function snapshotSchedulers() {
   return [...schedulers];
 }

@@ -82,6 +82,11 @@ export class Register extends Signal {
     return this._value;
   }
 
+  /**
+   * Stores `newValue` and wakes subscribed reactions when it differs from the current value.
+   * Records no read.
+   * @param {any} newValue
+   */
   set value(newValue) {
     this.setValue(newValue);
   }

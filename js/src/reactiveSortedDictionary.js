@@ -201,12 +201,20 @@ export class ReactiveSortedDictionary extends Register {
     return this._valueEquals;
   }
 
-  /** @returns {never} */
+  /**
+   * A sorted dictionary has no single value. Read {@link ReactiveSortedDictionary#entries} for the current picture.
+   * @returns {never}
+   * @throws {TypeError} Always thrown.
+   */
   get value() {
     throw new TypeError("A reactive dictionary has no value. Read entries.");
   }
 
-  /** @param {never} _ignored */
+  /**
+   * A sorted dictionary has no single value to assign. Write entries with `set`, `add`, `remove`, or `apply`.
+   * @param {never} _ignored
+   * @throws {TypeError} Always thrown.
+   */
   set value(_ignored) {
     throw new TypeError("A reactive dictionary has no value. Write entries with set, setValue, or add.");
   }
@@ -233,7 +241,13 @@ export class ReactiveSortedDictionary extends Register {
     return this.entries.values;
   }
 
-  /** @param {any} key @returns {boolean} */
+  /**
+   * Whether `key` is present. Subscribes to that key's presence only:
+   * replacing its value does not wake this reaction.
+   * @param {any} key
+   * @returns {boolean}
+   * @throws {TypeError} When `key` is `null`.
+   */
   containsKey(key) {
     requireKey(key);
     if (!Reaction.isRecording) return this._picture.containsKey(key);
@@ -241,7 +255,13 @@ export class ReactiveSortedDictionary extends Register {
     return this._picture.containsKey(key);
   }
 
-  /** @param {any} key @returns {{ found: boolean, value: any }} */
+  /**
+   * Looks up `key` and returns `{ found, value }`. Subscribes to that key's value
+   * and presence, including when `key` is absent.
+   * @param {any} key
+   * @returns {{ found: boolean, value: any }}
+   * @throws {TypeError} When `key` is `null`.
+   */
   tryGetValue(key) {
     requireKey(key);
     if (!Reaction.isRecording) return this._picture.tryGetValue(key);
@@ -263,7 +283,13 @@ export class ReactiveSortedDictionary extends Register {
     return this.setValue(key, value);
   }
 
-  /** @param {any} key @param {any} value @returns {boolean} */
+  /**
+   * Sets `key` to `value`, inserting or replacing the entry. Records no read.
+   * @param {any} key
+   * @param {any} value
+   * @returns {boolean} True when the entry was added or its value changed.
+   * @throws {TypeError} When fewer than two arguments are passed or `key` is `null`.
+   */
   setValue(key, value) {
     if (arguments.length < 2) {
       throw new TypeError("Use setValue(key, value) to write a dictionary entry.");
@@ -304,7 +330,13 @@ export class ReactiveSortedDictionary extends Register {
     };
   }
 
-  /** @param {any} key @param {any} value @returns {boolean} */
+  /**
+   * Inserts `[key, value]` when `key` is not already present. Records no read.
+   * @param {any} key
+   * @param {any} value
+   * @returns {boolean} True when the entry was added; false when `key` already existed.
+   * @throws {TypeError} When `key` is `null`.
+   */
   add(key, value) {
     requireKey(key);
     const res = treeAdd(this._picture._root, Object.freeze({ key, value }), this._entryCompare, null);
@@ -314,7 +346,12 @@ export class ReactiveSortedDictionary extends Register {
     return true;
   }
 
-  /** @param {any} key @returns {boolean} */
+  /**
+   * Removes `key` when present. Records no read.
+   * @param {any} key
+   * @returns {boolean} True when an entry was removed.
+   * @throws {TypeError} When `key` is `null`.
+   */
   remove(key) {
     requireKey(key);
     const res = treeRemove(this._picture._root, { key }, this._entryCompare);
@@ -324,7 +361,10 @@ export class ReactiveSortedDictionary extends Register {
     return true;
   }
 
-  /** Removes every entry. No-op when already empty. */
+  /**
+   * Removes every entry. Records no read. Wakes whole-dictionary readers and any
+   * per-key watchers for removed keys. Does nothing when already empty.
+   */
   clear() {
     if (this._picture._root === null) return;
     const net = [];

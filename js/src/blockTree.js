@@ -4,6 +4,7 @@
  * Path copying shares untouched blocks so diff can skip identical subtrees in O(1).
  */
 
+/** Maximum number of items stored in a single leaf or children in a branch. */
 export const MAX_ITEMS = 5;
 const MIN_ITEMS = 2;
 
@@ -30,6 +31,7 @@ export function defaultCompare(a, b) {
   return 0;
 }
 
+/** A leaf block holding sorted items in a persistent B+ tree. */
 export class Leaf {
   /** @param {readonly any[]} items */
   constructor(items) {
@@ -42,6 +44,7 @@ export class Leaf {
   }
 }
 
+/** An internal branch block holding child blocks and cached item count. */
 export class Branch {
   /** @param {readonly (Leaf | Branch)[]} children */
   constructor(children) {

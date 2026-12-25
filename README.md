@@ -6,9 +6,21 @@ A reactive programming library, provided in the same form on a variety of platfo
 
 Program state lives in registers. Code that must stay in step with that state is written as a reaction. A reaction does not declare its dependencies: whatever registers it reads while it runs become its dependencies, and when one changes, the reaction runs again.
 
-This repository holds the C# implementation: the base library, with schedulers and bindings for both WPF and WinForms.
+This repository holds the C# implementation (the base library, with schedulers and bindings for WPF and WinForms) and the zero-dependency JavaScript ES module implementation in `js/`.
 
 The core `Fluorine` project targets net48, net8.0, net9.0, net10.0 and net11.0. WPF types live in `Fluorine.Wpf` and WinForms types in `Fluorine.WinForms`, each targeting net48, net8.0-windows, net9.0-windows, net10.0-windows and net11.0-windows. The namespace is `Fluorine`; WPF XAML uses `assembly=Fluorine.Wpf`.
+
+## Documentation: using Fluorine from JavaScript
+
+The `js/` folder holds a zero-dependency ES module port for Node, browsers, and WebView2.
+
+1. [Overview and first reaction](docs/js/index.md): Importing `js/src/index.js`, a first reaction in Node and the browser, and the single-threaded event-loop model.
+2. [Registers, signals and ReactiveObject](docs/js/registers.md): `Register`, `Object.is` and custom `equals`, `Signal`, `unwrap`, and `ReactiveObject`.
+3. [Reactors, reactions and pausing](docs/js/reactors-and-reactions.md): `Reactor`, `add`, `computed`, explicit disposal, `Reaction.current` / `isRecording`, `execute`, and `Reaction.pause`.
+4. [Schedulers, timed runs and shutdown](docs/js/schedulers-and-timing.md): `Scheduler`, microtask and `setTimeout(0)` batching, `Scheduler.default`, `queue`, `run`, `Reaction.runAfter`, `Reaction.runNotBefore`, and `shutdown`.
+5. [Errors and testing with FakeClock](docs/js/errors-and-testing.md): `ReactiveException`, `Reactive.unhandledException`, async reactions, and deterministic tests with `FakeClock`.
+6. [Reactive collections](docs/js/collections.md): All ten reactive collections (`ReactiveArray`, `ReactiveList`, `ReactiveQueue`, sets, dictionaries, and `ReactiveMultiDictionary`), immutable pictures, `diff`, and `apply`.
+7. [Browser demo: Three.js balls and arrows](docs/js/demo.md): Running `js/demo/server.mjs` and how the Three.js scene uses `ReactiveObject`, `ReactiveList`, and `Reaction.runAfter`.
 
 ## Documentation: using Fluorine from C#
 

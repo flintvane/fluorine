@@ -26,6 +26,10 @@ export class Timing {
     return this.startAt < Infinity;
   }
 
+  /**
+   * Returns a timing representing an unqueued, unsuspended reaction.
+   * @returns {Timing}
+   */
   static unscheduled() {
     return new Timing(Infinity, -Infinity);
   }
