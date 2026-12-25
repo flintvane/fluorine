@@ -22,8 +22,6 @@ After shutdown `Scheduler.Current` is null, so `new Reactor()` there throws (cs2
 
 **G17. Reactive has no observable scheduler list (cs3.9, cs3.11, cs5.2).** "the scheduler does not exist afterwards" and "removed from that list" can only be observed indirectly, through ForThread and through Reactive.Shutdown not hanging.
 
-**G18. Nested-pump detection on WinForms/ThreadScheduler (cs3.15, cs3.16).** Detection happens only "because a second reaction starts" (s14.6). ThreadScheduler has no public nested pump, so cs3.16 can only be tested through a user subclass calling the protected RunReaction.
-
 ## Untestable or only statistically testable rules
 
 - s3.1b, s7.6, s13.1–13.8, cs1.18: race freedom, barriers, lock ordering. These have stress tests only, and passing them does not prove the rule.
@@ -36,7 +34,6 @@ After shutdown `Scheduler.Current` is null, so `new Reactor()` there throws (cs2
 - API shape, naming and syntax (types, members, base classes, constructors) and suitability for a use case: not sensibly testable with a test framework, so no rows (Werner 2026-11-14). The code defines the API.
 - cs3.10 "not light-weight": advisory.
 - cs8.1 and s10.2: a discussion, not normative (async is parked outside the spec). Its tests are informative only.
-- s10.3 "a reaction never runs a message pump": this is an obligation on the user, and only detection (s10.4) is testable.
 
 
 ## easier-scheduler shutdown (2026-12-13, branch easier-scheduler @ 3393d28)
