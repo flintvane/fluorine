@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.fluorine.FakeClock;
 import org.fluorine.Reactor;
@@ -54,7 +53,7 @@ class ReactiveDictionaryTest {
         assertTrue(dict.set(null, null));
         assertTrue(dict.containsKey(null));
         assertNull(dict.get(null));
-        assertEquals(Optional.empty(), dict.tryGet("missing"));
+        assertTrue(dict.tryGet("missing").isEmpty());
         assertEquals(99, dict.getOrDefault("missing", 99));
 
         var v1 = dict.value();

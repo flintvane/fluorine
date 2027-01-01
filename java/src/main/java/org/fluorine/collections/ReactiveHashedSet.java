@@ -23,6 +23,7 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
 
     /** Immutable snapshot of a {@link ReactiveHashedSet}. */
     public static final class HashedSetVersion<T> implements Iterable<T> {
+        private Object owner;
         final HashTrie.Node<T> root;
         private final ToIntFunction<? super T> hashFn;
         private final BiPredicate<? super T, ? super T> equalsFn;
@@ -60,6 +61,10 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
         }
 
         public List<ElementChange<T>> diff(HashedSetVersion<T> previous) {
+            if (previous != null && previous.owner != this.owner) {
+                throw new org.fluorine.ReactiveException(
+                    "Versions can only be compared if they come from the same hashed set.");
+            }
             HashTrie.Node<T> oldRoot = previous == null ? null : previous.root;
             List<ElementChange<T>> out = new ArrayList<>();
             HashTrie.diff(oldRoot, root, Function.identity(), equalsFn, (a, b) -> true, d -> {
@@ -70,6 +75,11 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
                 }
             });
             return out;
+        }
+
+        @Override
+        public String toString() {
+            return "HashedSetVersion" + items();
         }
     }
 
@@ -101,9 +111,10 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
             ToIntFunction<? super T> hashFn,
             BiPredicate<? super T, ? super T> equalsFn) {
         super(buildInitial(initial, hashFn, equalsFn), name, (a, b) -> a == b);
+        peekValue().owner = this;
         this.hashFn = hashFn != null ? hashFn : HashTrie::defaultHash;
         this.equalsFn = equalsFn != null ? equalsFn : Objects::equals;
-        this.root = super.value().root;
+        this.root = peekValue().root;
         this.elementSignals = new SignalMap<>(equalsFn);
     }
 
@@ -148,7 +159,7 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
                 return false;
             }
             root = res.root();
-            next = new HashedSetVersion<>(root, hashFn, equalsFn);
+            next = own(new HashedSetVersion<>(root, hashFn, equalsFn));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -164,7 +175,7 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
                 return false;
             }
             root = res.root();
-            next = new HashedSetVersion<>(root, hashFn, equalsFn);
+            next = own(new HashedSetVersion<>(root, hashFn, equalsFn));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -189,7 +200,7 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
                 return;
             }
             root = cur;
-            next = new HashedSetVersion<>(root, hashFn, equalsFn);
+            next = own(new HashedSetVersion<>(root, hashFn, equalsFn));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -207,7 +218,7 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
             }
             HashTrie.iterate(root).forEach(removed::add);
             root = null;
-            next = new HashedSetVersion<>(null, hashFn, equalsFn);
+            next = own(new HashedSetVersion<>(null, hashFn, equalsFn));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -238,7 +249,7 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
             }
             countChanged = HashTrie.count(root) != HashTrie.count(newRoot);
             root = newRoot;
-            next = new HashedSetVersion<>(root, hashFn, equalsFn);
+            next = own(new HashedSetVersion<>(root, hashFn, equalsFn));
         }
         publishValue(next);
         if (countChanged) {
@@ -247,5 +258,10 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
         for (T el : flipped) {
             elementSignals.trigger(el);
         }
+    }
+
+    private HashedSetVersion<T> own(HashedSetVersion<T> picture) {
+        picture.owner = this;
+        return picture;
     }
 }

@@ -28,6 +28,7 @@ public final class ReactiveMultiDictionary<K, V>
 
     /** Immutable snapshot of a {@link ReactiveMultiDictionary}. */
     public static final class MultiDictionaryVersion<K, V> implements Iterable<KeyValue<K, V>> {
+        private Object owner;
         private final List<Group<K, V>> groups;
         private final int totalCount;
         private final BiPredicate<? super K, ? super K> keyEquals;
@@ -108,6 +109,10 @@ public final class ReactiveMultiDictionary<K, V>
         }
 
         public List<MultiEntryChange<K, V>> diff(MultiDictionaryVersion<K, V> previous) {
+            if (previous != null && previous.owner != this.owner) {
+                throw new org.fluorine.ReactiveException(
+                    "Versions can only be compared if they come from the same multi-dictionary.");
+            }
             List<MultiEntryChange<K, V>> out = new ArrayList<>();
             List<Group<K, V>> oldGroups = previous == null ? List.of() : previous.groups;
             for (Group<K, V> og : oldGroups) {
@@ -134,6 +139,11 @@ public final class ReactiveMultiDictionary<K, V>
                 }
             }
             return null;
+        }
+
+        @Override
+        public String toString() {
+            return "MultiDictionaryVersion" + entries();
         }
     }
 
@@ -167,6 +177,7 @@ public final class ReactiveMultiDictionary<K, V>
             Comparator<? super K> keyCompare,
             Comparator<? super V> valueCompare) {
         super(new MultiDictionaryVersion<>(List.of(), keyEquals, valueEquals), name, (a, b) -> a == b);
+        peekValue().owner = this;
         this.keyCompare = keyCompare;
         this.valueCompare = valueCompare;
         this.keyEquals = keyEquals != null
@@ -265,7 +276,7 @@ public final class ReactiveMultiDictionary<K, V>
                 sortValuesLocked(vals);
                 keyAdded = false;
             }
-            next = new MultiDictionaryVersion<>(groups, keyEquals, valueEquals);
+            next = own(new MultiDictionaryVersion<>(groups, keyEquals, valueEquals));
         }
         publishValue(next);
         totalCountSignal.triggerReactions();
@@ -296,7 +307,7 @@ public final class ReactiveMultiDictionary<K, V>
                 groups.remove(idx);
                 keyRemoved = true;
             }
-            next = new MultiDictionaryVersion<>(groups, keyEquals, valueEquals);
+            next = own(new MultiDictionaryVersion<>(groups, keyEquals, valueEquals));
         }
         publishValue(next);
         totalCountSignal.triggerReactions();
@@ -318,7 +329,7 @@ public final class ReactiveMultiDictionary<K, V>
                 return false;
             }
             removedValues = new ArrayList<>(groups.remove(idx).values());
-            next = new MultiDictionaryVersion<>(groups, keyEquals, valueEquals);
+            next = own(new MultiDictionaryVersion<>(groups, keyEquals, valueEquals));
         }
         publishValue(next);
         keyCountSignal.triggerReactions();
@@ -363,7 +374,7 @@ public final class ReactiveMultiDictionary<K, V>
                 return;
             }
             sortGroupsLocked();
-            next = new MultiDictionaryVersion<>(groups, keyEquals, valueEquals);
+            next = own(new MultiDictionaryVersion<>(groups, keyEquals, valueEquals));
         }
         publishValue(next);
         totalCountSignal.triggerReactions();
@@ -396,7 +407,7 @@ public final class ReactiveMultiDictionary<K, V>
                 }
             }
             groups.clear();
-            next = new MultiDictionaryVersion<>(List.of(), keyEquals, valueEquals);
+            next = own(new MultiDictionaryVersion<>(List.of(), keyEquals, valueEquals));
         }
         publishValue(next);
         keyCountSignal.triggerReactions();
@@ -451,5 +462,10 @@ public final class ReactiveMultiDictionary<K, V>
         if (valueCompare != null) {
             vals.sort(valueCompare);
         }
+    }
+
+    private MultiDictionaryVersion<K, V> own(MultiDictionaryVersion<K, V> picture) {
+        picture.owner = this;
+        return picture;
     }
 }

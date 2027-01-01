@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.BiPredicate;
 import org.fluorine.Register;
 import org.fluorine.Signal;
@@ -27,6 +26,7 @@ public final class ReactiveSortedDictionary<K, V>
 
     /** Immutable snapshot of a {@link ReactiveSortedDictionary}. */
     public static final class SortedDictionaryVersion<K, V> implements Iterable<KeyValue<K, V>> {
+        private Object owner;
         final BlockTree.Node<KeyValue<K, V>> root;
         private final Comparator<KeyValue<K, V>> entryComparator;
         private final BiPredicate<? super V, ? super V> valueEquals;
@@ -60,9 +60,9 @@ public final class ReactiveSortedDictionary<K, V>
             return res.item().value();
         }
 
-        public Optional<V> tryGet(K key) {
+        public Maybe<V> tryGet(K key) {
             var res = BlockTree.find(root, new KeyValue<>(key, null), entryComparator);
-            return res.found() ? Optional.ofNullable(res.item().value()) : Optional.empty();
+            return res.found() ? Maybe.of(res.item().value()) : Maybe.empty();
         }
 
         public KeyValue<K, V> atIndex(int index) {
@@ -89,6 +89,10 @@ public final class ReactiveSortedDictionary<K, V>
         }
 
         public List<EntryChange<K, V>> diff(SortedDictionaryVersion<K, V> previous) {
+            if (previous != null && previous.owner != this.owner) {
+                throw new org.fluorine.ReactiveException(
+                    "Versions can only be compared if they come from the same sorted dictionary.");
+            }
             BlockTree.Node<KeyValue<K, V>> oldRoot = previous == null ? null : previous.root;
             List<EntryChange<K, V>> out = new ArrayList<>();
             BlockTree.diff(
@@ -107,6 +111,11 @@ public final class ReactiveSortedDictionary<K, V>
                         }
                     });
             return out;
+        }
+
+        @Override
+        public String toString() {
+            return "SortedDictionaryVersion" + entries();
         }
     }
 
@@ -144,10 +153,11 @@ public final class ReactiveSortedDictionary<K, V>
             Comparator<? super K> keyComparator,
             BiPredicate<? super V, ? super V> valueEquals) {
         super(buildInitial(initial, keyComparator, valueEquals), name, (a, b) -> a == b);
+        peekValue().owner = this;
         this.keyComparator = keyComparator != null ? keyComparator : BlockTree::defaultCompare;
         this.entryComparator = (a, b) -> this.keyComparator.compare(a.key(), b.key());
         this.valueEquals = valueEquals;
-        this.root = super.value().root;
+        this.root = peekValue().root;
         this.keySignals = new SignalMap<>((a, b) -> this.keyComparator.compare(a, b) == 0);
         this.presenceSignals = new SignalMap<>((a, b) -> this.keyComparator.compare(a, b) == 0);
     }
@@ -197,11 +207,11 @@ public final class ReactiveSortedDictionary<K, V>
         }
     }
 
-    public Optional<V> tryGet(K key) {
+    public Maybe<V> tryGet(K key) {
         keySignals.recordRead(key);
         synchronized (stateLock) {
             var res = BlockTree.find(root, new KeyValue<>(key, null), entryComparator);
-            return res.found() ? Optional.ofNullable(res.item().value()) : Optional.empty();
+            return res.found() ? Maybe.of(res.item().value()) : Maybe.empty();
         }
     }
 
@@ -228,7 +238,7 @@ public final class ReactiveSortedDictionary<K, V>
             }
             isNew = !res.replaced();
             root = res.root();
-            next = new SortedDictionaryVersion<>(root, entryComparator, valueEquals);
+            next = own(new SortedDictionaryVersion<>(root, entryComparator, valueEquals));
         }
         publishValue(next);
         if (isNew) {
@@ -251,7 +261,7 @@ public final class ReactiveSortedDictionary<K, V>
                 return false;
             }
             root = res.root();
-            next = new SortedDictionaryVersion<>(root, entryComparator, valueEquals);
+            next = own(new SortedDictionaryVersion<>(root, entryComparator, valueEquals));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -288,7 +298,7 @@ public final class ReactiveSortedDictionary<K, V>
                 return;
             }
             root = cur;
-            next = new SortedDictionaryVersion<>(root, entryComparator, valueEquals);
+            next = own(new SortedDictionaryVersion<>(root, entryComparator, valueEquals));
         }
         publishValue(next);
         if (countChanged) {
@@ -313,7 +323,7 @@ public final class ReactiveSortedDictionary<K, V>
                 removedKeys.add(kv.key());
             }
             root = null;
-            next = new SortedDictionaryVersion<>(null, entryComparator, valueEquals);
+            next = own(new SortedDictionaryVersion<>(null, entryComparator, valueEquals));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -350,7 +360,7 @@ public final class ReactiveSortedDictionary<K, V>
             }
             countChanged = BlockTree.count(root) != BlockTree.count(newRoot);
             root = newRoot;
-            next = new SortedDictionaryVersion<>(root, entryComparator, valueEquals);
+            next = own(new SortedDictionaryVersion<>(root, entryComparator, valueEquals));
         }
         publishValue(next);
         if (countChanged) {
@@ -362,5 +372,10 @@ public final class ReactiveSortedDictionary<K, V>
         for (K k : presenceChanged) {
             presenceSignals.trigger(k);
         }
+    }
+
+    private SortedDictionaryVersion<K, V> own(SortedDictionaryVersion<K, V> picture) {
+        picture.owner = this;
+        return picture;
     }
 }

@@ -64,6 +64,11 @@ public final class ReactiveArray<T> extends ReactiveCollection<ReactiveArray.Arr
             }
             return out;
         }
+
+        @Override
+        public String toString() {
+            return "ArrayVersion" + items;
+        }
     }
 
     private final Object stateLock = new Object();

@@ -79,6 +79,11 @@ public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListV
             }
             return out;
         }
+
+        @Override
+        public String toString() {
+            return "ListVersion" + items;
+        }
     }
 
     private final Object stateLock = new Object();

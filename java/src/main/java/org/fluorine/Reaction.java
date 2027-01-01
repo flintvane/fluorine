@@ -172,8 +172,11 @@ public final class Reaction implements AutoCloseable {
     }
 
     /**
-     * Combines {@link #runNotBefore(double)} and {@link #trigger(double)}: ensures this reaction
-     * runs at or after {@code delayMs} ms from now.
+     * Suspends this reaction for {@code delayMs} milliseconds. While suspended, the scheduler does
+     * not run it, whether or not it is queued; it stays subscribed as usual. Suspending does not
+     * queue a run: when the suspension ends, a reaction that is queued runs once, and a reaction
+     * that is not queued does not run. A new suspension ends at the later of its own end and the
+     * end of the current suspension.
      */
     public void suspend(double delayMs) {
         double ms = Timing.normalizeDelay(delayMs);
@@ -183,7 +186,7 @@ public final class Reaction implements AutoCloseable {
         scheduler.requeue(this, Timing.TimingChange.suspend(scheduler.now() + ms));
     }
 
-    /** Combines {@link #runNotBefore(Duration)} and {@link #trigger(Duration)}. */
+    /** Suspends this reaction for {@code delay} without queueing a run by itself. */
     public void suspend(Duration delay) {
         suspend(Timing.durationToMillis(delay));
     }

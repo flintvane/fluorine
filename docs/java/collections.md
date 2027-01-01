@@ -262,3 +262,21 @@ jshell> scheduler.shutdown();
 ```
 
 [← Errors and testing with FakeClock](errors-and-testing.md) · [Topics](../index.md)
+
+## Null values and `Maybe<T>`
+
+Null values and elements are allowed. Because `Optional` cannot hold `null`, `tryGet` on the dictionaries and `tryPeek`, `tryPopFront`, `tryPopBack` and `tryDequeue` on `ReactiveQueue` return a `Maybe<T>`: `isPresent()` tells whether a key or element was found, and `value()` is what was found, which may be `null`.
+
+```java
+jshell> var ages = new ReactiveDictionary<String, Integer>();
+jshell> ages.set("unknown", null);
+jshell> System.out.println(ages.tryGet("unknown").isPresent() + " " + ages.tryGet("unknown").value());
+true null
+jshell> System.out.println(ages.tryGet("nobody").isPresent());
+false
+```
+
+## Comparing pictures with `diff`
+
+On sets, dictionaries, the multi-dictionary and the sorted and hashed collections, `diff(previous)` requires a picture of the same collection and throws `ReactiveException` for a picture of another collection. Lists, arrays and queues compare by index, so they also accept a picture of another collection of the same kind. A `null` previous counts as empty.
+

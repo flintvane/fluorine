@@ -9,7 +9,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.BiPredicate;
 import org.fluorine.Register;
 import org.fluorine.Signal;
@@ -52,8 +51,13 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
             return items.get(0);
         }
 
-        public Optional<T> tryPeek() {
-            return items.isEmpty() ? Optional.empty() : Optional.ofNullable(items.get(0));
+        public Maybe<T> tryPeek() {
+            return items.isEmpty() ? Maybe.empty() : Maybe.of(items.get(0));
+        }
+
+        @Override
+        public String toString() {
+            return "QueueVersion" + items;
         }
 
         @Override
@@ -129,13 +133,13 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
         }
     }
 
-    public Optional<T> tryPeek() {
+    public Maybe<T> tryPeek() {
         headSignal.recordRead();
         synchronized (stateLock) {
             if (deque.isEmpty()) {
-                return Optional.empty();
+                return Maybe.empty();
             }
-            return Optional.ofNullable(deque.peekFirst());
+            return Maybe.of(deque.peekFirst());
         }
     }
 
@@ -170,9 +174,11 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
     /** Adds {@code item} at the front. */
     public void pushFront(T item) {
         boolean wasEmpty;
+        boolean presenceChanged;
         QueueVersion<T> next;
         synchronized (stateLock) {
             wasEmpty = deque.isEmpty();
+            presenceChanged = countOccurrencesLocked(item) == 0;
             deque.addFirst(item);
             next = new QueueVersion<>(new ArrayList<>(deque), equalsFn);
         }
@@ -181,6 +187,9 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
         headSignal.triggerReactions();
         if (wasEmpty) {
             tailSignal.triggerReactions();
+        }
+        if (presenceChanged) {
+            elementSignals.trigger(item);
         }
     }
 
@@ -209,6 +218,7 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
         }
         publishValue(next);
         countSignal.triggerReactions();
+        tailSignal.triggerReactions();
         if (wasEmpty) {
             headSignal.triggerReactions();
         }
@@ -224,15 +234,50 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
     /** Removes and returns the front element. Subscribes the caller to the head. */
     public T popFront() {
         headSignal.recordRead();
+        Pop<T> pop = popFrontLocked();
+        if (!pop.taken()) {
+            throw new NoSuchElementException("Queue is empty");
+        }
+        return pop.item();
+    }
+
+    /** Removes and returns the back element. Subscribes the caller to the tail. */
+    public T popBack() {
+        tailSignal.recordRead();
+        Pop<T> pop = popBackLocked();
+        if (!pop.taken()) {
+            throw new NoSuchElementException("Queue is empty");
+        }
+        return pop.item();
+    }
+
+    public Maybe<T> tryPopFront() {
+        headSignal.recordRead();
+        Pop<T> pop = popFrontLocked();
+        return pop.taken() ? Maybe.of(pop.item()) : Maybe.empty();
+    }
+
+    public Maybe<T> tryPopBack() {
+        tailSignal.recordRead();
+        Pop<T> pop = popBackLocked();
+        return pop.taken() ? Maybe.of(pop.item()) : Maybe.empty();
+    }
+
+    private record Pop<T>(boolean taken, T item) {}
+
+    /** Removes the front element if there is one, checking and removing under one lock. */
+    private Pop<T> popFrontLocked() {
         T removed;
         boolean becameEmpty;
+        boolean presenceChanged;
         QueueVersion<T> next;
         synchronized (stateLock) {
             if (deque.isEmpty()) {
-                throw new NoSuchElementException("Queue is empty");
+                return new Pop<>(false, null);
             }
             removed = deque.removeFirst();
             becameEmpty = deque.isEmpty();
+            presenceChanged = countOccurrencesLocked(removed) == 0;
             next = new QueueVersion<>(new ArrayList<>(deque), equalsFn);
         }
         publishValue(next);
@@ -241,21 +286,25 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
         if (becameEmpty) {
             tailSignal.triggerReactions();
         }
-        return removed;
+        if (presenceChanged) {
+            elementSignals.trigger(removed);
+        }
+        return new Pop<>(true, removed);
     }
 
-    /** Removes and returns the back element. Subscribes the caller to the tail. */
-    public T popBack() {
-        tailSignal.recordRead();
+    /** Removes the back element if there is one, checking and removing under one lock. */
+    private Pop<T> popBackLocked() {
         T removed;
         boolean becameEmpty;
+        boolean presenceChanged;
         QueueVersion<T> next;
         synchronized (stateLock) {
             if (deque.isEmpty()) {
-                throw new NoSuchElementException("Queue is empty");
+                return new Pop<>(false, null);
             }
             removed = deque.removeLast();
             becameEmpty = deque.isEmpty();
+            presenceChanged = countOccurrencesLocked(removed) == 0;
             next = new QueueVersion<>(new ArrayList<>(deque), equalsFn);
         }
         publishValue(next);
@@ -264,59 +313,10 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
         if (becameEmpty) {
             headSignal.triggerReactions();
         }
-        return removed;
-    }
-
-    public Optional<T> tryPopFront() {
-        headSignal.recordRead();
-        synchronized (stateLock) {
-            if (deque.isEmpty()) {
-                return Optional.empty();
-            }
+        if (presenceChanged) {
+            elementSignals.trigger(removed);
         }
-        return Optional.ofNullable(popFrontWithoutRecord());
-    }
-
-    public Optional<T> tryPopBack() {
-        tailSignal.recordRead();
-        synchronized (stateLock) {
-            if (deque.isEmpty()) {
-                return Optional.empty();
-            }
-        }
-        return Optional.of(popBackWithoutRecord());
-    }
-
-    private T popFrontWithoutRecord() {
-        T removed;
-        boolean becameEmpty;
-        QueueVersion<T> next;
-        synchronized (stateLock) {
-            removed = deque.removeFirst();
-            becameEmpty = deque.isEmpty();
-            next = new QueueVersion<>(new ArrayList<>(deque), equalsFn);
-        }
-        publishValue(next);
-        countSignal.triggerReactions();
-        headSignal.triggerReactions();
-        if (becameEmpty) tailSignal.triggerReactions();
-        return removed;
-    }
-
-    private T popBackWithoutRecord() {
-        T removed;
-        boolean becameEmpty;
-        QueueVersion<T> next;
-        synchronized (stateLock) {
-            removed = deque.removeLast();
-            becameEmpty = deque.isEmpty();
-            next = new QueueVersion<>(new ArrayList<>(deque), equalsFn);
-        }
-        publishValue(next);
-        countSignal.triggerReactions();
-        tailSignal.triggerReactions();
-        if (becameEmpty) headSignal.triggerReactions();
-        return removed;
+        return new Pop<>(true, removed);
     }
 
     public T peekBack() {
@@ -329,7 +329,7 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
         }
     }
 
-    public Optional<T> tryDequeue() {
+    public Maybe<T> tryDequeue() {
         return tryPopFront();
     }
 

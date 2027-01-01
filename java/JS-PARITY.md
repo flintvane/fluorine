@@ -121,9 +121,9 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
 | constructs empty or from entries, keeping first value and rejecting null keys | ported | `OtherCollectionsParityTest.hashedDictionaryConstructsAndKeepsStoredKey` |
-| follows custom keyEquals/keyHash (including constant/negative hashes) and keeps stored key | merged into | `HashTrieTest.hashCollisionsHandledCleanly` |
-| diffs accurately across collisions, shares untouched branches, and rejects cross-owner diff | merged into | `HashTrieTest.structuralSharingAndDiff` |
-| supports atomic apply and matches a reference Map under constant hash + random edits | merged into | `HashTrieTest.insertFindIterateRemoveMany` |
+| follows custom keyEquals/keyHash (including constant/negative hashes) and keeps stored key | merged into | `ReactiveHashedDictionaryTest.hashedDictionaryFineGrainedSignalsCustomHashAndDiff` |
+| diffs accurately across collisions, shares untouched branches, and rejects cross-owner diff | merged into | `JavaCollectionFixesTest.diffRejectsAPictureFromAnotherCollectionExceptOnListsArraysAndQueues` |
+| supports atomic apply and matches a reference Map under constant hash + random edits | merged into | `JavaCollectionFixesTest.sortedAndHashedCollectionsMatchReferenceCollectionsAcrossRandomEdits` |
 | subscribes granularly to presence, value, paused reads, and get-before-throw | ported | `OtherCollectionsParityTest.hashedDictionaryPresenceOnly` |
 | exposes Version static property | deliberate difference | Java exposes the snapshot as a nested class, not a static Version property. |
 
@@ -132,10 +132,10 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
 | constructs empty or from items, keeping first instance and supporting null/NaN/objects | ported | `OtherCollectionsParityTest.hashedSetConstructsAndKeepsFirst` |
-| follows custom equals and hash, including constant and negative hashes | merged into | `HashTrieTest.hashCollisionsHandledCleanly` |
-| works with custom equals even when hash is omitted | merged into | `HashTrieTest.insertFindIterateRemoveMany` |
+| follows custom equals and hash, including constant and negative hashes | merged into | `ReactiveHashedSetTest.hashedSetFineGrainedSignalsCustomHashCollisionsAndDiff` |
+| works with custom equals even when hash is omitted | merged into | `JavaCollectionFixesTest.sortedAndHashedCollectionsMatchReferenceCollectionsAcrossRandomEdits` |
 | reports net added, removed, and updated (replaced instance) in diff | merged into | `OtherCollectionsParityTest.hashedSetSubscriptionsAndDiff` |
-| matches a reference Set across 400 randomized edits with mixed hashes | merged into | `HashTrieTest.insertFindIterateRemoveMany` |
+| matches a reference Set across 400 randomized edits with mixed hashes | merged into | `JavaCollectionFixesTest.sortedAndHashedCollectionsMatchReferenceCollectionsAcrossRandomEdits` |
 | triggers whole-set and per-element presence reactions accurately | ported | `OtherCollectionsParityTest.hashedSetSubscriptionsAndDiff` |
 | exposes Version static property | deliberate difference | Java exposes the snapshot as a nested class, not a static Version property. |
 
@@ -301,9 +301,9 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | constructs empty or from entries, keeping first value and sorting by key | ported | `OtherCollectionsParityTest.sortedDictionaryConstructsSortedByKey` |
 | rejects null keys and accepts null/undefined values | deliberate difference | Java has no undefined; null values are accepted. |
 | keeps stored key instance on value update and propagates throwing valueEquals | merged into | `OtherCollectionsParityTest.sortedDictionaryOrderAndPresence` |
-| diffs in comparer order, shares blocks, and rejects cross-owner diff | merged into | `BlockTreeTest.structuralSharingAndDiff` |
+| diffs in comparer order, shares blocks, and rejects cross-owner diff | merged into | `JavaCollectionFixesTest.diffRejectsAPictureFromAnotherCollectionExceptOnListsArraysAndQueues` |
 | supports atomic apply and exchange | ported | `OtherCollectionsParityTest.sortedDictionaryRefusesWholeAssignment` |
-| matches a reference Map across 400 randomized edits | merged into | `BlockTreeTest.insertFindIterateAndIndexAcrossSplits` |
+| matches a reference Map across 400 randomized edits | merged into | `JavaCollectionFixesTest.sortedAndHashedCollectionsMatchReferenceCollectionsAcrossRandomEdits` |
 | subscribes granularly to presence vs value and subscribes before get throws | ported | `OtherCollectionsParityTest.sortedDictionaryGetSubscribesBeforeThrow` |
 | exposes Version static property | deliberate difference | Java exposes the snapshot as a nested class, not a static Version property. |
 
@@ -316,10 +316,10 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | sorts null first with default compare | merged into | `OtherCollectionsParityTest.sortedSetConstructsSorted` |
 | supports descending comparer for enumeration and diff | ported | `OtherCollectionsParityTest.sortedSetDescendingComparer` |
 | keeps held pictures immutable and shares untouched blocks across edits | ported | `OtherCollectionsParityTest.sortedSetKeepsOldPicture` |
-| throws ReactiveException when diffing pictures from different sets | merged into | `BlockTreeTest.structuralSharingAndDiff` |
+| throws ReactiveException when diffing pictures from different sets | merged into | `JavaCollectionFixesTest.diffRejectsAPictureFromAnotherCollectionExceptOnListsArraysAndQueues` |
 | supports clear, set (keeping stored instances), and atomic apply | ported | `OtherCollectionsParityTest.sortedSetClearSetAndSizes` |
 | builds, sorts, and empties cleanly for every size 0..60 | ported | `OtherCollectionsParityTest.sortedSetClearSetAndSizes` |
-| matches a reference Set across 400 randomized edits | merged into | `BlockTreeTest.insertFindIterateAndIndexAcrossSplits` |
+| matches a reference Set across 400 randomized edits | merged into | `JavaCollectionFixesTest.sortedAndHashedCollectionsMatchReferenceCollectionsAcrossRandomEdits` |
 | triggers whole-set and per-element presence reactions accurately | ported | `OtherCollectionsParityTest.sortedSetPresenceReactions` |
 | exposes Version static property | deliberate difference | Java exposes the snapshot as a nested class, not a static Version property. |
 

@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.BiPredicate;
 import java.util.function.ToIntFunction;
 import org.fluorine.Register;
@@ -27,6 +26,7 @@ public final class ReactiveHashedDictionary<K, V>
 
     /** Immutable snapshot of a {@link ReactiveHashedDictionary}. */
     public static final class HashedDictionaryVersion<K, V> implements Iterable<KeyValue<K, V>> {
+        private Object owner;
         final HashTrie.Node<KeyValue<K, V>> root;
         private final ToIntFunction<? super K> hashFn;
         private final BiPredicate<? super K, ? super K> keyEquals;
@@ -63,9 +63,9 @@ public final class ReactiveHashedDictionary<K, V>
             return res.entry().value();
         }
 
-        public Optional<V> tryGet(K key) {
+        public Maybe<V> tryGet(K key) {
             var res = HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals);
-            return res.found() ? Optional.ofNullable(res.entry().value()) : Optional.empty();
+            return res.found() ? Maybe.of(res.entry().value()) : Maybe.empty();
         }
 
         public List<KeyValue<K, V>> entries() {
@@ -88,6 +88,10 @@ public final class ReactiveHashedDictionary<K, V>
         }
 
         public List<EntryChange<K, V>> diff(HashedDictionaryVersion<K, V> previous) {
+            if (previous != null && previous.owner != this.owner) {
+                throw new org.fluorine.ReactiveException(
+                    "Versions can only be compared if they come from the same hashed dictionary.");
+            }
             HashTrie.Node<KeyValue<K, V>> oldRoot = previous == null ? null : previous.root;
             List<EntryChange<K, V>> out = new ArrayList<>();
             HashTrie.diff(
@@ -107,6 +111,11 @@ public final class ReactiveHashedDictionary<K, V>
                         }
                     });
             return out;
+        }
+
+        @Override
+        public String toString() {
+            return "HashedDictionaryVersion" + entries();
         }
     }
 
@@ -142,10 +151,11 @@ public final class ReactiveHashedDictionary<K, V>
             BiPredicate<? super K, ? super K> keyEquals,
             BiPredicate<? super V, ? super V> valueEquals) {
         super(buildInitial(initial, hashFn, keyEquals, valueEquals), name, (a, b) -> a == b);
+        peekValue().owner = this;
         this.hashFn = hashFn != null ? hashFn : HashTrie::defaultHash;
         this.keyEquals = keyEquals != null ? keyEquals : Objects::equals;
         this.valueEquals = valueEquals;
-        this.root = super.value().root;
+        this.root = peekValue().root;
         this.keySignals = new SignalMap<>(keyEquals);
         this.presenceSignals = new SignalMap<>(keyEquals);
     }
@@ -196,11 +206,11 @@ public final class ReactiveHashedDictionary<K, V>
         }
     }
 
-    public Optional<V> tryGet(K key) {
+    public Maybe<V> tryGet(K key) {
         keySignals.recordRead(key);
         synchronized (stateLock) {
             var res = HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals);
-            return res.found() ? Optional.ofNullable(res.entry().value()) : Optional.empty();
+            return res.found() ? Maybe.of(res.entry().value()) : Maybe.empty();
         }
     }
 
@@ -229,7 +239,7 @@ public final class ReactiveHashedDictionary<K, V>
             }
             isNew = !res.replaced();
             root = res.root();
-            next = new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals);
+            next = own(new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals));
         }
         publishValue(next);
         if (isNew) {
@@ -252,7 +262,7 @@ public final class ReactiveHashedDictionary<K, V>
                 return false;
             }
             root = res.root();
-            next = new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals);
+            next = own(new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -291,7 +301,7 @@ public final class ReactiveHashedDictionary<K, V>
                 return;
             }
             root = cur;
-            next = new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals);
+            next = own(new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals));
         }
         publishValue(next);
         if (countChanged) {
@@ -316,7 +326,7 @@ public final class ReactiveHashedDictionary<K, V>
                 removedKeys.add(kv.key());
             }
             root = null;
-            next = new HashedDictionaryVersion<>(null, hashFn, keyEquals, valueEquals);
+            next = own(new HashedDictionaryVersion<>(null, hashFn, keyEquals, valueEquals));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -361,7 +371,7 @@ public final class ReactiveHashedDictionary<K, V>
             }
             countChanged = HashTrie.count(root) != HashTrie.count(newRoot);
             root = newRoot;
-            next = new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals);
+            next = own(new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals));
         }
         publishValue(next);
         if (countChanged) {
@@ -373,5 +383,10 @@ public final class ReactiveHashedDictionary<K, V>
         for (K k : presenceChanged) {
             presenceSignals.trigger(k);
         }
+    }
+
+    private HashedDictionaryVersion<K, V> own(HashedDictionaryVersion<K, V> picture) {
+        picture.owner = this;
+        return picture;
     }
 }

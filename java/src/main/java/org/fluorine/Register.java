@@ -72,6 +72,19 @@ public class Register<T> extends Signal {
     }
 
     /**
+     * Returns the current value without recording a read. Used by reactive collections
+     * while they are being constructed.
+     */
+    protected final T peekValue() {
+        valueLock.lock();
+        try {
+            return value;
+        } finally {
+            valueLock.unlock();
+        }
+    }
+
+    /**
      * Alias for {@link #value()}.
      */
     public T getValue() {

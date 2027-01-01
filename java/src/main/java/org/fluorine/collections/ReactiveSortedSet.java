@@ -21,6 +21,7 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
 
     /** Immutable snapshot of a {@link ReactiveSortedSet}. */
     public static final class SortedSetVersion<T> implements Iterable<T> {
+        private Object owner;
         final BlockTree.Node<T> root;
         private final Comparator<? super T> comparator;
 
@@ -58,6 +59,10 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
 
         /** Computes sorted diff from {@code previous} to this snapshot, skipping shared subtrees. */
         public List<ElementChange<T>> diff(SortedSetVersion<T> previous) {
+            if (previous != null && previous.owner != this.owner) {
+                throw new org.fluorine.ReactiveException(
+                    "Versions can only be compared if they come from the same sorted set.");
+            }
             BlockTree.Node<T> oldRoot = previous == null ? null : previous.root;
             List<ElementChange<T>> out = new ArrayList<>();
             BlockTree.diff(oldRoot, root, comparator, (a, b) -> true, d -> {
@@ -68,6 +73,11 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
                 }
             });
             return out;
+        }
+
+        @Override
+        public String toString() {
+            return "SortedSetVersion" + items();
         }
     }
 
@@ -95,8 +105,9 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
 
     public ReactiveSortedSet(Collection<? extends T> initial, String name, Comparator<? super T> comparator) {
         super(buildInitial(initial, comparator), name, (a, b) -> a == b);
+        peekValue().owner = this;
         this.comparator = comparator != null ? comparator : BlockTree::defaultCompare;
-        this.root = super.value().root;
+        this.root = peekValue().root;
         this.elementSignals = new SignalMap<>((a, b) -> this.comparator.compare(a, b) == 0);
     }
 
@@ -144,7 +155,7 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
                 return false;
             }
             root = res.root();
-            next = new SortedSetVersion<>(root, comparator);
+            next = own(new SortedSetVersion<>(root, comparator));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -160,7 +171,7 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
                 return false;
             }
             root = res.root();
-            next = new SortedSetVersion<>(root, comparator);
+            next = own(new SortedSetVersion<>(root, comparator));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -185,7 +196,7 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
                 return;
             }
             root = cur;
-            next = new SortedSetVersion<>(root, comparator);
+            next = own(new SortedSetVersion<>(root, comparator));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -203,7 +214,7 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
             }
             BlockTree.iterate(root).forEach(removed::add);
             root = null;
-            next = new SortedSetVersion<>(null, comparator);
+            next = own(new SortedSetVersion<>(null, comparator));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -234,7 +245,7 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
             }
             countChanged = BlockTree.count(root) != BlockTree.count(newRoot);
             root = newRoot;
-            next = new SortedSetVersion<>(root, comparator);
+            next = own(new SortedSetVersion<>(root, comparator));
         }
         publishValue(next);
         if (countChanged) {
@@ -243,5 +254,10 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
         for (T el : flipped) {
             elementSignals.trigger(el);
         }
+    }
+
+    private SortedSetVersion<T> own(SortedSetVersion<T> picture) {
+        picture.owner = this;
+        return picture;
     }
 }

@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -15,8 +14,12 @@ import java.util.function.Supplier;
  *
  * <p>Disposing a reactor disposes all of its reactions and detaches it from its scheduler.
  * Passing {@code keepAlive = false} creates a weak reactor: the scheduler holds it via a
- * {@link java.lang.ref.WeakReference} so it can be garbage-collected once nothing else
- * references it (queued runs do not keep a weak reactor alive).
+ * {@link java.lang.ref.WeakReference}, and queued runs of its reactions, immediate or timed, do
+ * not keep it alive. A weak reactor lives only through its owner and the registers its reactions
+ * read: while your code holds the reactor, or while a reaction of it is subscribed to a register
+ * or signal that is still reachable, that register holds the reaction, and the reaction holds its
+ * reactor. It can be collected, without being disposed, once nothing references it and the
+ * registers its reactions read are gone.
  */
 public final class Reactor implements AutoCloseable {
 
@@ -39,7 +42,8 @@ public final class Reactor implements AutoCloseable {
     /**
      * Creates a reactor using {@link Scheduler#current()}, falling back to {@link Scheduler#getDefault()}.
      *
-     * @param keepAlive {@code false} to hold this reactor weakly in the scheduler
+     * @param keepAlive {@code false} to hold this reactor weakly in the scheduler; it then lives
+     *                  only through its owner and the registers its reactions read
      * @throws ReactiveException if neither a current nor a default scheduler is available
      */
     public Reactor(boolean keepAlive) {
@@ -61,7 +65,8 @@ public final class Reactor implements AutoCloseable {
      * when {@code scheduler} is {@code null}.
      *
      * @param scheduler target scheduler, or {@code null} to use {@link Scheduler#getDefault()}
-     * @param keepAlive {@code false} to hold this reactor weakly in the scheduler
+     * @param keepAlive {@code false} to hold this reactor weakly in the scheduler; it then lives
+     *                  only through its owner and the registers its reactions read
      * @throws ReactiveException if no scheduler is available
      */
     public Reactor(Scheduler scheduler, boolean keepAlive) {
@@ -96,19 +101,28 @@ public final class Reactor implements AutoCloseable {
         return disposed;
     }
 
-    /** Queues {@code action} on this reactor's scheduler. */
+    /** Queues {@code action} on this reactor's scheduler. Does nothing on a disposed reactor. */
     public void queue(Runnable action) {
-        scheduler.queue(action);
+        queue(action, 0.0);
     }
 
-    /** Queues {@code action} on this reactor's scheduler after {@code delayMs} milliseconds. */
+    /**
+     * Queues {@code action} on this reactor's scheduler after {@code delayMs} milliseconds.
+     * Does nothing on a disposed reactor.
+     */
     public void queue(Runnable action, double delayMs) {
+        if (disposed) {
+            return;
+        }
         scheduler.queue(action, delayMs);
     }
 
-    /** Queues {@code action} on this reactor's scheduler after {@code delay}. */
+    /**
+     * Queues {@code action} on this reactor's scheduler after {@code delay}.
+     * Does nothing on a disposed reactor.
+     */
     public void queue(Runnable action, Duration delay) {
-        scheduler.queue(action, delay);
+        queue(action, Timing.durationToMillis(delay));
     }
 
     /** Runs {@code action} on this reactor's scheduler and returns its result. */
@@ -209,12 +223,14 @@ public final class Reactor implements AutoCloseable {
      */
     public void when(BooleanSupplier condition, Runnable action, String name) {
         Objects.requireNonNull(condition, "condition");
-        AtomicReference<Reaction> ref = new AtomicReference<>();
-        Reaction rx = add(name, () -> {
+        add(name, () -> {
             if (!condition.getAsBoolean()) {
                 return;
             }
-            Reaction self = ref.get();
+            // The running reaction is this wait. Using Reaction.current() rather than a reference
+            // filled in after add() returns avoids a race: on a threaded scheduler the first check
+            // can run before add() has returned.
+            Reaction self = Reaction.current();
             if (self != null) {
                 self.dispose();
             }
@@ -222,7 +238,6 @@ public final class Reactor implements AutoCloseable {
                 Reaction.pause(action);
             }
         });
-        ref.set(rx);
     }
 
     /** Disposes every reaction owned by this reactor. The reactor itself remains usable. */

@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.BiPredicate;
 import org.fluorine.ReactiveException;
 import org.fluorine.Register;
@@ -27,6 +26,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
 
     /** Immutable snapshot of a {@link ReactiveDictionary}. */
     public static final class DictionaryVersion<K, V> implements Iterable<KeyValue<K, V>> {
+        private Object owner;
         private final List<KeyValue<K, V>> entries;
         private final BiPredicate<? super K, ? super K> keyEquals;
         private final BiPredicate<? super V, ? super V> valueEquals;
@@ -72,9 +72,9 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
             return kv.value();
         }
 
-        public Optional<V> tryGet(K key) {
+        public Maybe<V> tryGet(K key) {
             KeyValue<K, V> kv = findEntry(key);
-            return kv == null ? Optional.empty() : Optional.ofNullable(kv.value());
+            return kv == null ? Maybe.empty() : Maybe.of(kv.value());
         }
 
         private KeyValue<K, V> findEntry(K key) {
@@ -92,6 +92,10 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
         }
 
         public List<EntryChange<K, V>> diff(DictionaryVersion<K, V> previous) {
+            if (previous != null && previous.owner != this.owner) {
+                throw new org.fluorine.ReactiveException(
+                    "Versions can only be compared if they come from the same dictionary.");
+            }
             List<EntryChange<K, V>> out = new ArrayList<>();
             List<KeyValue<K, V>> oldEntries = previous == null ? List.of() : previous.entries;
             for (KeyValue<K, V> o : oldEntries) {
@@ -115,6 +119,11 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
                 }
             }
             return out;
+        }
+
+        @Override
+        public String toString() {
+            return "DictionaryVersion" + entries;
         }
     }
 
@@ -148,6 +157,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
             BiPredicate<? super V, ? super V> valueEquals) {
         super(new DictionaryVersion<>(fromMap(initial, keyEquals), keyEquals, valueEquals),
               name, (a, b) -> a == b);
+        peekValue().owner = this;
         this.keyEquals = keyEquals;
         this.valueEquals = valueEquals;
         this.keySignals = new SignalMap<>(keyEquals);
@@ -212,11 +222,11 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
         }
     }
 
-    public Optional<V> tryGet(K key) {
+    public Maybe<V> tryGet(K key) {
         keySignals.recordRead(key);
         synchronized (stateLock) {
             int idx = indexOfKeyLocked(key);
-            return idx < 0 ? Optional.empty() : Optional.ofNullable(entries.get(idx).value());
+            return idx < 0 ? Maybe.empty() : Maybe.of(entries.get(idx).value());
         }
     }
 
@@ -245,7 +255,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
                 entries.add(new KeyValue<>(key, value));
                 isNew = true;
             }
-            next = new DictionaryVersion<>(entries, keyEquals, valueEquals);
+            next = own(new DictionaryVersion<>(entries, keyEquals, valueEquals));
         }
         publishValue(next);
         if (isNew) {
@@ -270,7 +280,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
                 return false;
             }
             entries.remove(idx);
-            next = new DictionaryVersion<>(entries, keyEquals, valueEquals);
+            next = own(new DictionaryVersion<>(entries, keyEquals, valueEquals));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -304,7 +314,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
             if (changedKeys.isEmpty()) {
                 return;
             }
-            next = new DictionaryVersion<>(entries, keyEquals, valueEquals);
+            next = own(new DictionaryVersion<>(entries, keyEquals, valueEquals));
         }
         publishValue(next);
         if (countChanged) {
@@ -330,7 +340,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
                 removedKeys.add(kv.key());
             }
             entries.clear();
-            next = new DictionaryVersion<>(List.of(), keyEquals, valueEquals);
+            next = own(new DictionaryVersion<>(List.of(), keyEquals, valueEquals));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -369,7 +379,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
             countChanged = entries.size() != nextEntries.size();
             entries.clear();
             entries.addAll(nextEntries);
-            next = new DictionaryVersion<>(entries, keyEquals, valueEquals);
+            next = own(new DictionaryVersion<>(entries, keyEquals, valueEquals));
         }
         publishValue(next);
         if (countChanged) {
@@ -461,7 +471,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
             }
             entries.clear();
             entries.addAll(nxt);
-            next = new DictionaryVersion<>(entries, keyEquals, valueEquals);
+            next = own(new DictionaryVersion<>(entries, keyEquals, valueEquals));
         }
         publishValue(next);
         for (K k : presence) {
@@ -485,5 +495,10 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
     private KeyValue<K, V> findIn(List<KeyValue<K, V>> list, K key) {
         int i = indexInApply(list, key);
         return i < 0 ? null : list.get(i);
+    }
+
+    private DictionaryVersion<K, V> own(DictionaryVersion<K, V> picture) {
+        picture.owner = this;
+        return picture;
     }
 }

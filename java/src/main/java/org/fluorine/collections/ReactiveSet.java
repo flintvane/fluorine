@@ -22,6 +22,7 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
 
     /** Immutable snapshot of a {@link ReactiveSet}. */
     public static final class SetVersion<T> implements Iterable<T> {
+        private Object owner;
         private final List<T> items;
         private final BiPredicate<? super T, ? super T> equalsFn;
 
@@ -57,6 +58,10 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
         }
 
         public List<ElementChange<T>> diff(SetVersion<T> previous) {
+            if (previous != null && previous.owner != this.owner) {
+                throw new org.fluorine.ReactiveException(
+                    "Versions can only be compared if they come from the same set.");
+            }
             List<ElementChange<T>> out = new ArrayList<>();
             List<T> oldItems = previous == null ? List.of() : previous.items;
             for (T o : oldItems) {
@@ -77,6 +82,11 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
                 }
             }
             return out;
+        }
+
+        @Override
+        public String toString() {
+            return "SetVersion" + items;
         }
     }
 
@@ -100,6 +110,7 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
 
     public ReactiveSet(Collection<? extends T> initial, String name, BiPredicate<? super T, ? super T> equalsFn) {
         super(new SetVersion<>(dedup(initial, equalsFn), equalsFn), name, (a, b) -> a == b);
+        peekValue().owner = this;
         this.equalsFn = equalsFn;
         this.elementSignals = new SignalMap<>(equalsFn);
         this.items.addAll(dedup(initial, equalsFn));
@@ -148,7 +159,7 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
                 return false;
             }
             items.add(item);
-            next = new SetVersion<>(items, equalsFn);
+            next = own(new SetVersion<>(items, equalsFn));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -164,7 +175,7 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
                 return false;
             }
             items.remove(idx);
-            next = new SetVersion<>(items, equalsFn);
+            next = own(new SetVersion<>(items, equalsFn));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -186,7 +197,7 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
             if (added.isEmpty()) {
                 return;
             }
-            next = new SetVersion<>(items, equalsFn);
+            next = own(new SetVersion<>(items, equalsFn));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -204,7 +215,7 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
             }
             removed = new ArrayList<>(items);
             items.clear();
-            next = new SetVersion<>(List.of(), equalsFn);
+            next = own(new SetVersion<>(List.of(), equalsFn));
         }
         publishValue(next);
         countSignal.triggerReactions();
@@ -236,7 +247,7 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
             countChanged = items.size() != nextItems.size();
             items.clear();
             items.addAll(nextItems);
-            next = new SetVersion<>(items, equalsFn);
+            next = own(new SetVersion<>(items, equalsFn));
         }
         publishValue(next);
         if (countChanged) {
@@ -306,7 +317,7 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
             if (!changed) return false;
             items.clear();
             items.addAll(nxt);
-            next = new SetVersion<>(items, equalsFn);
+            next = own(new SetVersion<>(items, equalsFn));
         }
         publishValue(next);
         for (T el : presence) elementSignals.trigger(el);
@@ -318,5 +329,10 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
             if (SignalMap.same(list.get(i), item, equalsFn)) return i;
         }
         return -1;
+    }
+
+    private SetVersion<T> own(SetVersion<T> picture) {
+        picture.owner = this;
+        return picture;
     }
 }

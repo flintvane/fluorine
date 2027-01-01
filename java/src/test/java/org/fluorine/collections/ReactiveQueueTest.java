@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.fluorine.FakeClock;
 import org.fluorine.Reactor;
@@ -22,8 +21,8 @@ class ReactiveQueueTest {
         assertTrue(q.isEmpty());
         assertThrows(NoSuchElementException.class, q::peek);
         assertThrows(NoSuchElementException.class, q::dequeue);
-        assertEquals(Optional.empty(), q.tryPeek());
-        assertEquals(Optional.empty(), q.tryDequeue());
+        assertTrue(q.tryPeek().isEmpty());
+        assertTrue(q.tryDequeue().isEmpty());
 
         AtomicInteger headRuns = new AtomicInteger();
         AtomicInteger sizeRuns = new AtomicInteger();

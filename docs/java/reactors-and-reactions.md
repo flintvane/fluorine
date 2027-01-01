@@ -131,7 +131,7 @@ Setting `n` to `4` keeps waiting (`16 < 25`). Setting `n` to `5` satisfies the c
 
 ## Weak reactors (`keepAlive = false`)
 
-By default, a `Scheduler` holds strong references to its reactors so they stay alive until disposed or until the scheduler shuts down. Passing `keepAlive = false` (`new Reactor(scheduler, false)`) holds the reactor via a `WeakReference`, allowing the JVM garbage collector to reclaim it once your own reference goes away.
+By default, a `Scheduler` holds strong references to its reactors so they stay alive until disposed or until the scheduler shuts down. Passing `keepAlive = false` (`new Reactor(scheduler, false)`) holds the reactor via a `WeakReference`. As in C#, a weak reactor lives only through its owner and the registers its reactions read: a register that one of its reactions has read holds that reaction, and the reaction holds its reactor. So while a register its reactions read is still reachable, the reactor stays alive even after your own reference to it is dropped. The JVM garbage collector can reclaim it, without `dispose()`, once nothing references it and those registers are gone. Queued runs do not keep it alive. The example below adds a reaction that reads no register, so dropping the reactor is enough.
 
 ```java
 import java.lang.ref.WeakReference;
