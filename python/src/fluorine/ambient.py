@@ -7,8 +7,8 @@ Contextvars are copied into asyncio tasks and into copied contexts, so the
 recording slot holds a per-run token rather than the reaction itself. The token
 is deactivated when its run ends, and a read only records while the token is
 active and the read happens on the thread and asyncio task that started the
-run. Asynchronous work started inside a reaction therefore never records
-(spec/semantics.md 10.2).
+run. As a result, asynchronous work started inside a reaction never records
+any dependencies.
 """
 
 from __future__ import annotations
