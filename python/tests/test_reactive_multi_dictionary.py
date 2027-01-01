@@ -153,20 +153,3 @@ def test_multi_compare_orders_keys_and_values_without_equals():
     assert [v['id'] for v in md[{'id': 'b'}]] == [1, 2]
     assert md.add({'id': 'a'}, {'id': 2}) is False
     assert md.contains({'id': 'b'}, {'id': 1}) is True
-
-
-def test_multi_reuses_empty_picture_after_last_pair_leaves():
-    md = ReactiveMultiDictionary()
-    empty = md.value
-    md.add("a", 1)
-    md.remove("a", 1)
-    assert md.value is empty
-    md.add("a", 1)
-    md.clear()
-    assert md.value is empty
-    filled = ReactiveMultiDictionary([("a", 1)])
-    filled.clear()
-    cleared = filled.value
-    filled.clear()
-    assert filled.value is cleared
-    assert cleared is not empty

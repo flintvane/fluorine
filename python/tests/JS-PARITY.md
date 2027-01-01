@@ -213,7 +213,7 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 | notifies presence only for keys the net change adds or removes | merged into | `test_reactive_multi_dictionary.py::test_multi_apply_runs_removed_before_added` |
 | a group read reruns when a different value under that key changes | merged into | `test_reactive_multi_dictionary.py::test_multi_dictionary_subscriptions_and_diff` |
 | enumeration and keys subscribe to the whole multi-dictionary | merged into | `test_reactive_multi_dictionary.py::test_multi_dictionary_subscriptions_and_diff` |
-| does not subscribe when code reads a picture or the sort flags | merged into | `test_reactive_multi_dictionary.py::test_multi_reuses_empty_picture_after_last_pair_leaves` |
+| does not subscribe when code reads a picture or the sort flags | merged into | `test_reactive_list.py::test_list_picture_reads_do_not_subscribe_and_picture_is_frozen` |
 | coalesces several writes into one scheduled run and does not run them inline | merged into | `test_reactive_list.py::test_list_writes_coalesce_and_writer_is_not_rescheduled` |
 | a reaction that writes without reading is not scheduled again | merged into | `test_reactive_list.py::test_list_writes_coalesce_and_writer_is_not_rescheduled` |
 | sees the final picture when a run writes several times | merged into | `test_reactive_list.py::test_list_writes_coalesce_and_writer_is_not_rescheduled` |
@@ -221,7 +221,7 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 | does not run a disposed reaction, including one already queued | merged into | `test_reactive_list.py::test_list_paused_reads_do_not_subscribe_and_disposal_stops_runs` |
 | does not run reactions after the reactor is disposed | merged into | `test_reactive_list.py::test_list_paused_reads_do_not_subscribe_and_disposal_stops_runs` |
 | keeps an old picture intact after later writes | merged into | `test_reactive_multi_dictionary.py::test_multi_dictionary_pair_presence_and_foreign_diff` |
-| reuses the empty picture after the last pair leaves | ported | `test_reactive_multi_dictionary.py::test_multi_reuses_empty_picture_after_last_pair_leaves` |
+| reuses the empty picture after the last pair leaves | dropped | internal caching, not tested (Werner's rule) |
 | diffs unsorted pairs as removals then additions, in enumeration order | merged into | `test_reactive_multi_dictionary.py::test_multi_dictionary_subscriptions_and_diff` |
 | diffs a sorted multi-dictionary in key order and value order | merged into | `test_reactive_multi_dictionary.py::test_multi_compare_orders_keys_and_values_without_equals` |
 | treats a null previous as empty and rejects a picture from another multi-dictionary | ported | `test_reactive_multi_dictionary.py::test_multi_dictionary_pair_presence_and_foreign_diff` |

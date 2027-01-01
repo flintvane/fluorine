@@ -78,7 +78,12 @@ class Reactor:
         action: Callable[[], Any] | None,
         delay: float | int | timedelta = 0.0,
     ) -> None:
-        """Queue action on this reactor's scheduler."""
+        """Queue action on this reactor's scheduler.
+
+        Does nothing if this reactor is disposed. Work queued before disposal still runs.
+        """
+        if self._disposed:
+            return
         self._scheduler.queue(action, delay=delay)
 
     def run(self, action: Callable[[], T] | None) -> T | None:
