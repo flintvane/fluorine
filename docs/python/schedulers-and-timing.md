@@ -21,8 +21,7 @@ custom = Scheduler("ui", max_batch_seconds=0.008, max_batch_items=64)
 
 With the real clock, the scheduler starts a dedicated daemon thread
 named `fluorine-<name>`.
-With a `FakeClock`, it starts no thread
-and runs only when the clock is flushed, drained, or advanced.
+For testing without a worker thread, see [Errors and testing with FakeClock](errors-and-testing.md).
 
 ## Thread-per-scheduler
 
@@ -32,20 +31,27 @@ never on the thread that writes a register.
 ```python
 import threading
 
-from fluorine import Reactor, Register, Scheduler
+from fluorine import Reactor, Scheduler, reactive, reactive_field
 
 scheduler = Scheduler("worker")
-temperature = Register(20.0)
 
+class Thermostat:
+    temperature = reactive_field(20.0)
+
+    @reactive
+    def show(self) -> None:
+        print(
+            "reaction on", threading.current_thread().name,
+            ":", self.temperature,
+        )
+
+thermostat = Thermostat()
 reactor = Reactor(scheduler)
-reactor.add(lambda: print(
-    "reaction on", threading.current_thread().name,
-    ":", temperature.value,
-))
+reactor.add_reactive_methods(thermostat)
 
 # run() waits until the worker thread has executed the function.
 scheduler.run(lambda: None)          # wait for the initial run
-temperature.value = 21.5             # from the main thread
+thermostat.temperature = 21.5        # from the main thread
 scheduler.run(lambda: None)          # wait for the queued run
 
 total = scheduler.run(lambda: sum(range(5)))
@@ -109,9 +115,7 @@ caller sees: invalid literal for int() with base 10: 'not a number'
 ```
 
 After shutdown has begun, `run` raises `ReactiveException`.
-On a `FakeClock` scheduler, `run` runs `action` inline,
-unless another scheduler's turn is running on the same thread,
-in which case it raises `ReactiveException`.
+On the worker thread itself, `run` executes `action` inline.
 
 ## Current and default scheduler
 
@@ -130,44 +134,57 @@ Queues another run `delay` seconds from now.
 An earlier trigger, such as a register write, still runs the reaction sooner.
 
 ```python
-from fluorine import FakeClock, Reaction, Reactor, Register, Scheduler
+import threading
 
-clock = FakeClock()
-scheduler = Scheduler(clock=clock)
+from fluorine import Reaction, Reactor, Scheduler, reactive, reactive_field
+
+scheduler = Scheduler("main")
 reactor = Reactor(scheduler)
+three_frames = threading.Event()
+stopped = threading.Event()
 
-running = Register(True)
-frames = []
+class Animation:
+    running = reactive_field(True)
 
-def animate():
-    if not running.value:
-        print("animation stopped")
-        return
-    frames.append(clock.time)
-    Reaction.run_after(0.016)     # run again in about 16 ms
+    def __init__(self) -> None:
+        self.frames = 0
 
-reactor.add(animate)
-clock.drain()
-clock.advance(0.05)
-print("frames:", len(frames))
+    @reactive
+    def animate(self) -> None:
+        if not self.running:
+            print("animation stopped")
+            stopped.set()
+            return
+        self.frames += 1
+        if self.frames == 1:
+            print("animation started")
+        if self.frames == 3:
+            three_frames.set()
+        Reaction.run_after(0.05)      # run again in about 50 ms
 
-running.value = False
-clock.drain()
-clock.advance(1.0)
-print("frames:", len(frames))
+animation = Animation()
+reactor.add_reactive_methods(animation)
+three_frames.wait(timeout=2)
+
+animation.running = False
+stopped.wait(timeout=2)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:
 
 ```
-frames: 4
+animation started
 animation stopped
-frames: 4
 ```
 
-While `running.value` is `True`, each run schedules the next one.
-When it becomes `False`, the reaction stops scheduling,
-and a later change back to `True` wakes it through its subscription.
+The animation starts with its first run.
+While `animation.running` is `True`, each run schedules the next one.
+When it becomes `False`, the subscription wakes the reaction immediately,
+and the reaction stops scheduling further runs.
+The events above make the script wait until each state is reached.
 
 ### `Reaction.run_not_before(delay)` and `reaction.suspend(delay)`
 
@@ -176,45 +193,56 @@ A trigger during the hold still counts and runs once the hold expires.
 A longer hold already in place is kept.
 
 ```python
-from fluorine import FakeClock, Reaction, Reactor, Register, Scheduler
+import threading
 
-clock = FakeClock()
-scheduler = Scheduler(clock=clock)
+from fluorine import Reaction, Reactor, Scheduler, reactive, reactive_field
+
+scheduler = Scheduler("main")
 reactor = Reactor(scheduler)
+searched = threading.Event()
 
-query = Register("")
-searches = []
+class SearchBox:
+    query = reactive_field("")
 
-def search():
-    text = query.value
-    if text:
-        searches.append((round(clock.time, 2), text))
-    Reaction.run_not_before(0.3)  # at most one search per 0.3 s
+    def __init__(self) -> None:
+        self.searches: list[str] = []
 
-reactor.add(search)
-clock.drain()
+    @reactive
+    def search(self) -> None:
+        text = self.query
+        Reaction.run_not_before(0.2)  # wait at least 0.2 s before searching again
+        if text:
+            self.searches.append(text)
+            searched.set()
 
-query.value = "f"
-clock.drain()
-clock.advance(0.1)
-query.value = "fl"
-clock.drain()
-query.value = "flu"
-clock.advance(0.5)
-print(searches)
+box = SearchBox()
+reactor.add_reactive_methods(box)
+scheduler.run(lambda: None)
+
+def type_queries() -> None:
+    box.query = "f"
+    box.query = "fl"
+    box.query = "flu"
+
+scheduler.run(type_queries)
+searched.wait(timeout=2)
+print(scheduler.run(lambda: list(box.searches)))
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:
 
 ```
-[(0.3, 'flu')]
+['flu']
 ```
 
-The three writes within 0.3 seconds lead to one search,
-which sees the latest query.
+The three writes happen while the reaction is held back.
+They lead to one search, which sees the latest query.
 
-Calling `Reaction.run_after` or `Reaction.run_not_before`
-outside a reaction does nothing.
+For writing tests of timed runs without waiting,
+see [Errors and testing with FakeClock](errors-and-testing.md).
 
 ## AsyncioScheduler
 
@@ -226,19 +254,22 @@ Create it inside a running loop, or pass `loop=`.
 ```python
 import asyncio
 
-from fluorine import AsyncioScheduler, Reactor, Register
+from fluorine import AsyncioScheduler, Reactor, reactive_field
+
+class Person:
+    name = reactive_field("Ada")
 
 async def main() -> None:
     scheduler = AsyncioScheduler(name="aio")
     reactor = Reactor(scheduler)
-    name = Register("Ada")
+    person = Person()
 
-    reactor.add(lambda: print("hello", name.value))
+    reactor.add(lambda: print("hello", person.name))
     await asyncio.sleep(0.01)     # let the loop run the first turn
-    name.value = "Grace"
+    person.name = "Grace"
     await asyncio.sleep(0.01)
 
-    current = await scheduler.run_async(lambda: name.value)
+    current = await scheduler.run_async(lambda: person.name)
     print("run_async returned", current)
 
     scheduler.shutdown()
@@ -268,22 +299,27 @@ See [Errors and testing](errors-and-testing.md) for coroutines.
 ## Shutdown
 
 ```python
-from fluorine import Reactive, Reactor, Register, Scheduler
+from fluorine import Reactive, Reactor, Register, Scheduler, unwrap
 
 scheduler = Scheduler("main")
 Scheduler.default = scheduler
-status = Register("starting")
+
+class Server:
+    def __init__(self) -> None:
+        self.status = Register("starting")
+
+server = unwrap(Server())
 
 with Reactor() as reactor:
-    reactor.add(lambda: print("status:", status.value))
+    reactor.add(lambda: print("status:", server.status))
     scheduler.run(lambda: None)
-    status.value = "ready"
+    server.status = "ready"
     scheduler.run(lambda: None)
 
 Reactive.shutdown()
 print("finished:", scheduler.is_finished)
-status.value = "stopped"          # no reaction is left to run
-print("status is now", status.value)
+server.status = "stopped"         # no reaction is left to run
+print("status is now", server.status)
 ```
 
 Output:

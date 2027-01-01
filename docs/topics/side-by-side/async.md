@@ -19,16 +19,43 @@ The part up to the first `await` is the run. A write to `a` runs the reaction ag
 **Fluorine for Python**
 
 ```python
-# A coroutine returned by a reaction is closed without running.
-# Start the task explicitly from a synchronous reaction:
-def work_reaction():
-    asyncio.create_task(work())
+import asyncio
 
-async def work():
-    av = a.value              # only recorded if read synchronously on the scheduler turn
-    await asyncio.sleep(0.02)
-    print(f"a={av} b={b.value}")  # not recorded
+from fluorine import AsyncioScheduler, Reactor, reactive, reactive_field
+
+class Point:
+    a = reactive_field(1)
+    b = reactive_field(2)
+
+    @reactive
+    def start(self) -> None:
+        av = self.a               # recorded: read synchronously in the reaction
+        asyncio.create_task(self.work(av))
+
+    async def work(self, av: int) -> None:
+        await asyncio.sleep(0.02)
+        print(f"a={av} b={self.b}")   # not recorded
+
+async def main() -> None:
+    scheduler = AsyncioScheduler()
+    reactor = Reactor(scheduler)
+    point = Point()
+    reactor.add_reactive_methods(point)
+    await asyncio.sleep(0.05)
+
+    point.b = 3                # not recorded by the reaction: no new run
+    await asyncio.sleep(0.05)
+    point.a = 4                # runs the reaction again
+    await asyncio.sleep(0.05)
+
+    scheduler.shutdown()
+    await scheduler.wait_finished_async()
+
+asyncio.run(main())
 ```
+
+The read of `a` happens in the synchronous reaction and is recorded.
+The task's read of `b` after the `await` is not recorded ([Errors and testing with FakeClock](../../python/errors-and-testing.md)).
 
 **Fluorine for C#**
 

@@ -85,10 +85,9 @@ such as a window resize or a file change,
 without storing a value inside Fluorine:
 
 ```python
-from fluorine import FakeClock, Reactor, Scheduler, Signal
+from fluorine import Reactor, Scheduler, Signal
 
-clock = FakeClock()
-scheduler = Scheduler(clock=clock)
+scheduler = Scheduler("main")
 reactor = Reactor(scheduler)
 
 resized = Signal("resized")
@@ -99,11 +98,14 @@ def layout():
     print("layout for width", width)
 
 reactor.add(layout)
-clock.drain()
+scheduler.run(lambda: None)
 
 width = 1024
 resized.trigger_reactions()      # queue the readers; nothing runs inline
-clock.drain()
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:
@@ -116,9 +118,9 @@ layout for width 1024
 - `record_read()` subscribes the running, recording reaction. Outside a reaction, or while recording is paused, it does nothing.
 - `trigger_reactions()` queues every subscribed reaction on its scheduler.
 
-The examples on this page use `Scheduler(clock=FakeClock())`,
-which runs reactions only when the test clock is flushed or drained.
-See [Errors and testing with FakeClock](errors-and-testing.md).
+The examples on this page use `Scheduler("main")`.
+`scheduler.run(lambda: None)` waits until the reactions
+queued before that call have run, as described in the [overview](index.md).
 
 ## Accessing registers without `.value`
 
@@ -130,10 +132,9 @@ Reading or assigning the attribute reads or writes that register,
 so it works on any Python class without a base class:
 
 ```python
-from fluorine import FakeClock, Reactor, Scheduler, reactive_field
+from fluorine import Reactor, Scheduler, reactive_field
 
-clock = FakeClock()
-scheduler = Scheduler(clock=clock)
+scheduler = Scheduler("main")
 reactor = Reactor(scheduler)
 
 class Point:
@@ -142,14 +143,17 @@ class Point:
 
 point = Point()
 reactor.add(lambda: print(f"({point.x}, {point.y})"))
-clock.drain()
+scheduler.run(lambda: None)
 
 point.x = 3
 point.y = 4
-clock.drain()
+scheduler.run(lambda: None)
 
 # The Register behind a field is available when you need it:
 print(type(Point.x.get_register(point)).__name__)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:
@@ -171,10 +175,9 @@ Register
 on `obj` and its base classes to the reactor:
 
 ```python
-from fluorine import FakeClock, Reactor, Scheduler, reactive, reactive_field
+from fluorine import Reactor, Scheduler, reactive, reactive_field
 
-clock = FakeClock()
-scheduler = Scheduler(clock=clock)
+scheduler = Scheduler("main")
 
 class Counter:
     count = reactive_field(0)
@@ -190,10 +193,13 @@ class Counter:
 counter = Counter()
 reactor = Reactor(scheduler)
 reactor.add_reactive_methods(counter)   # call after __init__
-clock.drain()
+scheduler.run(lambda: None)
 
 counter.count = 21
-clock.drain()
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:

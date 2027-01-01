@@ -58,28 +58,34 @@ Fluorine catches them and passes them to `Reactive.unhandled_exception`,
 and the scheduler keeps running:
 
 ```python
-from fluorine import FakeClock, Reactive, Reactor, Register, Scheduler
+from fluorine import Reactive, Reactor, Scheduler, reactive, reactive_field
 
 errors: list[BaseException] = []
 Reactive.unhandled_exception = errors.append
 
-clock = FakeClock()
-scheduler = Scheduler(clock=clock)
+scheduler = Scheduler("main")
 reactor = Reactor(scheduler)
-divisor = Register(2)
 
-def show():
-    print("10 /", divisor.value, "=", 10 // divisor.value)
+class Calculator:
+    divisor = reactive_field(2)
 
-reactor.add(show)
-clock.drain()
+    @reactive
+    def show(self) -> None:
+        print("10 /", self.divisor, "=", 10 // self.divisor)
 
-divisor.value = 0             # the reaction raises ZeroDivisionError
-clock.drain()
+calculator = Calculator()
+reactor.add_reactive_methods(calculator)
+scheduler.run(lambda: None)
+
+calculator.divisor = 0        # the reaction raises ZeroDivisionError
+scheduler.run(lambda: None)
 print("reported:", [type(e).__name__ for e in errors])
 
-divisor.value = 5             # the scheduler keeps running
-clock.drain()
+calculator.divisor = 5        # the scheduler keeps running
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:
@@ -116,29 +122,34 @@ Time and queued turns move only when the test moves them,
 so tests are instant and deterministic:
 
 ```python
-from fluorine import FakeClock, Reaction, Reactor, Register, Scheduler
+from fluorine import FakeClock, Reaction, Reactor, Scheduler, reactive, reactive_field
 
 clock = FakeClock()
 scheduler = Scheduler(clock=clock)   # no worker thread
 reactor = Reactor(scheduler)
 
-ticks = Register(0)
-runs = []
+class Timer:
+    ticks = reactive_field(0)
 
-def tick():
-    runs.append((clock.time, ticks.value))
-    Reaction.run_after(1.0)
+    def __init__(self) -> None:
+        self.runs: list[tuple[float, int]] = []
 
-reactor.add(tick)
+    @reactive
+    def tick(self) -> None:
+        self.runs.append((clock.time, self.ticks))
+        Reaction.run_after(1.0)
+
+timer = Timer()
+reactor.add_reactive_methods(timer)
 clock.flush()          # runs queued turns, but no timers
-print(runs)
+print(timer.runs)
 
 clock.advance(2.5)     # moves time forward and runs due timers
-print(runs)
+print(timer.runs)
 
-ticks.value = 7
+timer.ticks = 7
 clock.drain()          # runs turns and timers due at the current time
-print(runs)
+print(timer.runs)
 ```
 
 Output:

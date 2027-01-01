@@ -19,12 +19,31 @@ reactor.add(() => {
 **Fluorine for Python**
 
 ```python
-def show():
-    av = a.value
-    bv = Reaction.pause(lambda: b.value)   # or: with Reaction.pause(): bv = b.value
-    print(f"a={av} b={bv}")
+from fluorine import Reaction, Reactor, Scheduler, reactive, reactive_field
 
-reactor.add(show)
+class Point:
+    a = reactive_field(1)
+    b = reactive_field(2)
+
+    @reactive
+    def show(self) -> None:
+        av = self.a
+        bv = Reaction.pause(lambda: self.b)   # or: with Reaction.pause(): bv = self.b
+        print(f"a={av} b={bv}")
+
+scheduler = Scheduler("main")
+reactor = Reactor(scheduler)
+point = Point()
+reactor.add_reactive_methods(point)
+scheduler.run(lambda: None)
+
+point.b = 3                # not subscribed: no new run
+scheduler.run(lambda: None)
+point.a = 4
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 **Fluorine for C#**

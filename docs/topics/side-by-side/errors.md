@@ -20,14 +20,35 @@ The exception is reported through `Reactive.unhandledException`, the writer cont
 **Fluorine for Python**
 
 ```python
+from fluorine import Reactive, Reactor, Scheduler, reactive, reactive_field
+
 Reactive.unhandled_exception = lambda error: print("error:", error)
 
-def check():
-    if x.value == 1:
-        raise ValueError("boom")
-    print(y.value)
+class Point:
+    x = reactive_field(0)
+    y = reactive_field(0)
 
-reactor.add(check)
+    @reactive
+    def check(self) -> None:
+        if self.x == 1:
+            raise ValueError("boom")
+        print(self.y)
+
+scheduler = Scheduler("main")
+reactor = Reactor(scheduler)
+point = Point()
+reactor.add_reactive_methods(point)
+scheduler.run(lambda: None)
+
+point.x = 1
+scheduler.run(lambda: None)
+point.y = 1
+scheduler.run(lambda: None)
+point.x = 2
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 **Fluorine for C#**

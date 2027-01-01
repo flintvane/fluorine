@@ -50,9 +50,9 @@ a picture from a different collection instance raises `ReactiveException`.
 The `.value` of a collection is read-only;
 change a collection through its methods.
 
-The examples below use `Scheduler(clock=FakeClock())`,
-so `clock.drain()` runs the queued reactions.
-See [Errors and testing with FakeClock](errors-and-testing.md).
+The examples below use `Scheduler("main")`,
+and `scheduler.run(lambda: None)` waits for the queued reactions.
+See the [overview](index.md).
 
 ## Sequences
 
@@ -61,10 +61,9 @@ See [Errors and testing with FakeClock](errors-and-testing.md).
 A variable-length sequence with per-index and per-element subscriptions.
 
 ```python
-from fluorine import FakeClock, ReactiveList, Reactor, Scheduler
+from fluorine import ReactiveList, Reactor, Scheduler
 
-clock = FakeClock()
-scheduler = Scheduler(clock=clock)
+scheduler = Scheduler("main")
 reactor = Reactor(scheduler)
 
 names = ReactiveList(["Ada", "Grace"])
@@ -73,19 +72,22 @@ before = names.value                  # keep a picture
 reactor.add(lambda: print("names:", list(names.value)))
 reactor.add(lambda: print("second name:", names[1]))
 reactor.add(lambda: print("has Grace:", names.contains("Grace")))
-clock.drain()
+scheduler.run(lambda: None)
 
 names.append("Margaret")
-clock.drain()
+scheduler.run(lambda: None)
 names.insert(1, "Katherine")
-clock.drain()
+scheduler.run(lambda: None)
 names[0] = "Augusta"                  # index 1 unchanged: second-name reaction stays quiet
-clock.drain()
+scheduler.run(lambda: None)
 names.remove("Grace")
-clock.drain()
+scheduler.run(lambda: None)
 
 for change in names.value.diff(before):
     print(change.kind.value, change.index, change.value, change.old_value)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:
@@ -111,15 +113,16 @@ added 2 Margaret None
 - **Writes:** `append(item)` (also `add(item)`), `insert(index, item)`, `names[index] = value`, `set_at(index, value)`, `remove(item)`, `remove_at(index)`, `pop(index=-1)`, and `clear()`. Like Python's `list.pop`, `pop` counts negative indexes from the end (`-1` is the last item) and raises `IndexError` for an index outside the list.
 - **Diff:** each `ListChange` has `kind`, `index`, `value`, and `old_value`. The diff compares positions, so an insert shows up as updates at the shifted positions plus an addition at the end.
 
-A negative index raises `IndexError` and records nothing.
+Indexing a list with a negative index, as in `items[-1]` or `items.at(-1)`,
+raises `IndexError` and records nothing.
+`pop` is the exception: it counts negative indexes from the end.
 An index past the end records that index and then raises `IndexError`,
 so a later append that fills the slot wakes the reaction:
 
 ```python
-from fluorine import FakeClock, ReactiveList, Reactor, Scheduler
+from fluorine import ReactiveList, Reactor, Scheduler
 
-clock = FakeClock()
-scheduler = Scheduler(clock=clock)
+scheduler = Scheduler("main")
 reactor = Reactor(scheduler)
 items = ReactiveList(["a"])
 
@@ -130,11 +133,14 @@ def show_third():
         print("third: missing")
 
 reactor.add(show_third)
-clock.drain()
+scheduler.run(lambda: None)
 items.append("b")          # index 2 still missing, but the value there is still absent
-clock.drain()
+scheduler.run(lambda: None)
 items.append("c")          # fills index 2
-clock.drain()
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:
@@ -174,19 +180,21 @@ and `ReactiveArray(["a", "b", "c"])` creates 3 slots.
 `board[index]` subscribes to that slot only:
 
 ```python
-from fluorine import FakeClock, ReactiveArray, Reactor, Scheduler
+from fluorine import ReactiveArray, Reactor, Scheduler
 
-clock = FakeClock()
-scheduler = Scheduler(clock=clock)
+scheduler = Scheduler("main")
 reactor = Reactor(scheduler)
 
 board = ReactiveArray([".", ".", "."])
 reactor.add(lambda: print("slot 1:", board[1]))
-clock.drain()
+scheduler.run(lambda: None)
 board[0] = "X"             # another slot: no run
-clock.drain()
+scheduler.run(lambda: None)
 board[1] = "O"             # this slot: runs
-clock.drain()
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:
@@ -205,10 +213,9 @@ A reactive double-ended queue.
 Its picture is a tuple, and it has no `diff`.
 
 ```python
-from fluorine import FakeClock, ReactiveQueue, Reactor, Scheduler
+from fluorine import ReactiveQueue, Reactor, Scheduler
 
-clock = FakeClock()
-scheduler = Scheduler(clock=clock)
+scheduler = Scheduler("main")
 reactor = Reactor(scheduler)
 
 jobs = ReactiveQueue(["build"])
@@ -221,15 +228,18 @@ def show_next():
 
 reactor.add(show_next)
 reactor.add(lambda: print("jobs waiting:", jobs.count))
-clock.drain()
+scheduler.run(lambda: None)
 
 jobs.push_back("test")        # head unchanged: only the count changes
-clock.drain()
+scheduler.run(lambda: None)
 jobs.push_front("deploy")     # new head
-clock.drain()
+scheduler.run(lambda: None)
 print("done:", jobs.pop_front())
-clock.drain()
+scheduler.run(lambda: None)
 print("contents:", jobs.value)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:
@@ -264,24 +274,23 @@ Each supports `count`, `contains(item)` (a membership subscription for that elem
 | `ReactiveHashedSet` | `HashedSetVersion` | hash order | `name`, `equals`, `hash_fn` |
 
 ```python
-from fluorine import FakeClock, ReactiveHashedSet, ReactiveSet, ReactiveSortedSet, Reactor, Scheduler
+from fluorine import ReactiveHashedSet, ReactiveSet, ReactiveSortedSet, Reactor, Scheduler
 
-clock = FakeClock()
-scheduler = Scheduler(clock=clock)
+scheduler = Scheduler("main")
 reactor = Reactor(scheduler)
 
 online = ReactiveSet(["ada", "grace"])
 reactor.add(lambda: print("online:", sorted(online.value)))
 reactor.add(lambda: print("is grace online:", online.contains("grace")))
-clock.drain()
+scheduler.run(lambda: None)
 
 before = online.value
 online.add("margaret")
-clock.drain()
+scheduler.run(lambda: None)
 online.remove("grace")
-clock.drain()
+scheduler.run(lambda: None)
 online.add("ada")             # already present: nothing changes
-clock.drain()
+scheduler.run(lambda: None)
 
 for change in online.value.diff(before):
     print(change.kind.value, change.item)
@@ -297,6 +306,9 @@ for change in scores.value.diff(picture):
 
 seen = ReactiveHashedSet(["/home", "/about"])
 print("seen /about:", seen.contains("/about"), "size:", seen.count)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:
@@ -334,7 +346,6 @@ All three dictionary classes publish their picture on `.value`.
 
 ```python
 from fluorine import (
-    FakeClock,
     ReactiveDictionary,
     ReactiveHashedDictionary,
     ReactiveSortedDictionary,
@@ -342,22 +353,21 @@ from fluorine import (
     Scheduler,
 )
 
-clock = FakeClock()
-scheduler = Scheduler(clock=clock)
+scheduler = Scheduler("main")
 reactor = Reactor(scheduler)
 
 prices = ReactiveDictionary({"apple": 3, "pear": 2})
 reactor.add(lambda: print("apple costs", prices.get("apple")))
 reactor.add(lambda: print("has pear:", prices.contains_key("pear")))
-clock.drain()
+scheduler.run(lambda: None)
 
 before = prices.value
 prices["apple"] = 4           # value change: presence of pear unaffected
-clock.drain()
+scheduler.run(lambda: None)
 prices["plum"] = 5
-clock.drain()
+scheduler.run(lambda: None)
 del prices["pear"]
-clock.drain()
+scheduler.run(lambda: None)
 
 for change in prices.value.diff(before):
     print(change.kind.value, change.key, change.value, change.old_value)
@@ -369,6 +379,9 @@ print("sorted keys:", by_name.value.keys)
 cache = ReactiveHashedDictionary([("user:1", "Ada"), ("user:2", "Grace")])
 found, name = cache.try_get_value("user:2")
 print("found:", found, name)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:

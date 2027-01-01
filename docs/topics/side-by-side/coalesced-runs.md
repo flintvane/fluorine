@@ -14,8 +14,24 @@ x.value = 1; x.value = 2; x.value = 3;   // one run, sees x=3
 **Fluorine for Python**
 
 ```python
-reactor.add(lambda: print(f"x={x.value}"))
-x.value = 1; x.value = 2; x.value = 3   # one run, sees x=3
+from fluorine import Reactor, Scheduler, reactive_field
+
+class Point:
+    x = reactive_field(0)
+
+scheduler = Scheduler("main")
+reactor = Reactor(scheduler)
+point = Point()
+
+def write_three_times() -> None:
+    reactor.add(lambda: print(f"x={point.x}"))
+    point.x = 1; point.x = 2; point.x = 3   # one run, sees x=3
+
+scheduler.run(write_three_times)
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 **Fluorine for C#**

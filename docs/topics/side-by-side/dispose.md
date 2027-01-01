@@ -19,11 +19,26 @@ After disposal the function never runs again, also when a run was already queued
 **Fluorine for Python**
 
 ```python
+from fluorine import Reactor, Scheduler, reactive_field
+
+class Point:
+    x = reactive_field(0)
+
+scheduler = Scheduler("main")
+point = Point()
+
 reactor = Reactor(scheduler)
-r = reactor.add(lambda: print(x.value))
+r = reactor.add(lambda: print(point.x))
+scheduler.run(lambda: None)
 
 r.dispose()        # one reaction
-reactor.dispose()  # all reactions of the reactor (or use: with Reactor(scheduler) as reactor:)
+reactor.dispose()  # all reactions of the reactor
+                   # (or use: with Reactor(scheduler) as reactor:)
+point.x = 1
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 **Fluorine for C#**

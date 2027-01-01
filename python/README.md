@@ -13,19 +13,25 @@ Requires Python 3.12 or newer. No runtime dependencies; `pytest` is used for tes
 ## Quick start
 
 ```python
-from fluorine import Reactive, Reactor, Register, Scheduler
+from fluorine import Reactor, Scheduler, reactive, reactive_field
 
 scheduler = Scheduler("main")
 Scheduler.default = scheduler
 
-first = Register("Ada")
-last = Register("Lovelace")
+class Person:
+    first = reactive_field("Ada")
+    last = reactive_field("Lovelace")
 
+    @reactive(name="full name")
+    def show(self) -> None:
+        print(f"{self.first} {self.last}")
+
+person = Person()
 with Reactor() as reactor:
-    reactor.add("full name", lambda: print(f"{first.value} {last.value}"))
+    reactor.add_reactive_methods(person)
     scheduler.run(lambda: None)   # wait for the initial run
-    first.value = "Augusta"
-    last.value = "Byron"
+    person.first = "Augusta"
+    person.last = "Byron"
     scheduler.run(lambda: None)
 
 scheduler.shutdown()
@@ -54,20 +60,31 @@ have run on the scheduler's worker thread.
 ## Derived values
 
 ```python
-from fluorine import FakeClock, Reactor, Register, Scheduler
+from fluorine import Reactor, Scheduler, reactive_field
 
-clock = FakeClock()
-reactor = Reactor(Scheduler(clock=clock))
-first = Register("Ada")
-last = Register("Lovelace")
-full: Register[str] = Register("")
+class Person:
+    first = reactive_field("Ada")
+    last = reactive_field("Lovelace")
+    full = reactive_field("")
 
-reactor.computed(full, lambda: f"{first.value} {last.value}")
-reactor.add(lambda: print(full.value))
-clock.drain()
+scheduler = Scheduler("main")
+reactor = Reactor(scheduler)
+person = Person()
 
-last.value = "Byron"
-clock.drain()
+reactor.computed(
+    Person.full.get_register(person),   # computed() needs a Register
+    lambda: f"{person.first} {person.last}",
+)
+reactor.add(lambda: print(person.full))
+scheduler.run(lambda: None)
+scheduler.run(lambda: None)
+
+person.last = "Byron"
+scheduler.run(lambda: None)
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:
@@ -82,19 +99,25 @@ Pass `dispose_old=True` to call `old_value.dispose()` whenever a replaced value 
 ## Waiting for a condition (`when`)
 
 ```python
-from fluorine import FakeClock, Reactor, Register, Scheduler
+from fluorine import Reactor, Scheduler, reactive_field
 
-clock = FakeClock()
-reactor = Reactor(Scheduler(clock=clock))
-ready = Register(False)
+class Download:
+    ready = reactive_field(False)
 
-reactor.when(lambda: ready.value, lambda: print("ready!"))
-clock.drain()
-ready.value = True
-clock.drain()
-ready.value = False
-ready.value = True     # the wait is already over
-clock.drain()
+scheduler = Scheduler("main")
+reactor = Reactor(scheduler)
+download = Download()
+
+reactor.when(lambda: download.ready, lambda: print("ready!"))
+scheduler.run(lambda: None)
+download.ready = True
+scheduler.run(lambda: None)
+download.ready = False
+download.ready = True     # the wait is already over
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 Output:
@@ -111,7 +134,7 @@ Three options, all leaving reactive collections (which subclass `Register`) inta
 
 1. **Descriptors (`reactive_field`):** works on any Python class without inheritance.
    ```python
-   from fluorine import FakeClock, ReactiveField, Reactor, Scheduler, reactive, reactive_field
+   from fluorine import ReactiveField, Reactor, Scheduler, reactive, reactive_field
 
    class Counter:
        count: ReactiveField[int] = reactive_field(0)
@@ -124,13 +147,16 @@ Three options, all leaving reactive collections (which subclass `Register`) inta
            self.doubled = self.count * 2
            print("doubled =", self.doubled)
 
-   clock = FakeClock()
-   reactor = Reactor(Scheduler(clock=clock))
+   scheduler = Scheduler("main")
+   reactor = Reactor(scheduler)
    c = Counter()
    reactor.add_reactive_methods(c)   # wire after __init__
-   clock.drain()
+   scheduler.run(lambda: None)
    c.count = 21
-   clock.drain()
+   scheduler.run(lambda: None)
+
+   scheduler.shutdown()
+   scheduler.wait_finished()
    ```
 
    Output:
@@ -164,15 +190,18 @@ Index edge cases on `ReactiveList` and `ReactiveArray`: a negative index raises 
 
 ```python
 import asyncio
-from fluorine import AsyncioScheduler, Reactor, Register
+from fluorine import AsyncioScheduler, Reactor, reactive_field
+
+class Person:
+    name = reactive_field("Ada")
 
 async def main() -> None:
     scheduler = AsyncioScheduler(name="aio")
     reactor = Reactor(scheduler)
-    name = Register("Ada")
-    reactor.add(lambda: print(name.value))
+    person = Person()
+    reactor.add(lambda: print(person.name))
     await asyncio.sleep(0.01)
-    name.value = "Grace"
+    person.name = "Grace"
     await asyncio.sleep(0.01)
     scheduler.shutdown()
     await scheduler.wait_finished_async()

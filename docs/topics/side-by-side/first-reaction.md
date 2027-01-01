@@ -22,14 +22,32 @@ The first run is queued on `scheduler` and runs on a microtask, after the curren
 **Fluorine for Python**
 
 ```python
-first = Register("Ada")
-last  = Register("Lovelace")
-reactor = Reactor(scheduler)
-reactor.add(lambda: print(f"{first.value} {last.value}"))
+from fluorine import Reactor, Scheduler, reactive, reactive_field
 
-last.value  = "Byron"
-first.value = "Augusta"
-first.value = "Augusta"   # equal: nothing happens
+class Person:
+    first = reactive_field("Ada")
+    last  = reactive_field("Lovelace")
+
+    @reactive
+    def show(self) -> None:
+        print(f"{self.first} {self.last}")
+
+scheduler = Scheduler("main")
+person = Person()
+reactor = Reactor(scheduler)
+reactor.add_reactive_methods(person)
+scheduler.run(lambda: None)
+
+def rename() -> None:
+    person.last  = "Byron"
+    person.first = "Augusta"
+    person.first = "Augusta"   # equal: nothing happens
+
+scheduler.run(rename)
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 **Fluorine for C#**

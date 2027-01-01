@@ -13,7 +13,32 @@ reactor.add(() => console.log(useA.value ? "a=" + a.value : "b=" + b.value));
 **Fluorine for Python**
 
 ```python
-reactor.add(lambda: print(f"a={a.value}" if use_a.value else f"b={b.value}"))
+from fluorine import Reactor, Scheduler, reactive, reactive_field
+
+class Source:
+    use_a = reactive_field(True)
+    a = reactive_field(1)
+    b = reactive_field(2)
+
+    @reactive
+    def show(self) -> None:
+        print(f"a={self.a}" if self.use_a else f"b={self.b}")
+
+scheduler = Scheduler("main")
+reactor = Reactor(scheduler)
+source = Source()
+reactor.add_reactive_methods(source)
+scheduler.run(lambda: None)
+
+source.b = 3               # not read: no new run
+scheduler.run(lambda: None)
+source.use_a = False       # now reads b instead of a
+scheduler.run(lambda: None)
+source.a = 4               # no longer read: no new run
+scheduler.run(lambda: None)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 **Fluorine for C#**

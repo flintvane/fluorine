@@ -20,13 +20,41 @@ A derived value is a reaction writing a register; it is up to date after its sch
 **Fluorine for Python**
 
 ```python
-reactor.computed(full, lambda: f"{first.value} {last.value}")
+import threading
 
-def step():
-    if x.value < 5:
-        x.value = x.value + 1   # queues the next step
+from fluorine import Reactor, Scheduler, reactive, reactive_field
 
-reactor.add(step)
+finished = threading.Event()
+
+class Person:
+    first = reactive_field("Ada")
+    last = reactive_field("Lovelace")
+    full = reactive_field("")
+    x = reactive_field(0)
+
+    @reactive
+    def step(self) -> None:
+        if self.x < 5:
+            self.x = self.x + 1   # queues the next step
+        else:
+            finished.set()
+
+scheduler = Scheduler("main")
+reactor = Reactor(scheduler)
+person = Person()
+
+reactor.computed(
+    Person.full.get_register(person),
+    lambda: f"{person.first} {person.last}",
+)
+reactor.add_reactive_methods(person)
+finished.wait(timeout=2)
+scheduler.run(lambda: None)
+scheduler.run(lambda: None)
+print(person.full, person.x)
+
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
 
 **Fluorine for C#**
