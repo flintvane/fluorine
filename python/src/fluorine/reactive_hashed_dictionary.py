@@ -146,7 +146,7 @@ class ReactiveHashedDictionary(Register[HashedDictionaryVersion[K, V]], Generic[
                 (k, v),
                 _KEY_OF,
                 keq,
-                replace=lambda old, new: (not veq(old[1], new[1]), new),
+                replace=lambda old, new: (not veq(old[1], new[1]), (old[0], new[1])),
             ).root
         self._root: ht.Node | None = root
         self._col_lock = threading.RLock()
@@ -238,7 +238,7 @@ class ReactiveHashedDictionary(Register[HashedDictionaryVersion[K, V]], Generic[
                 (key, val),
                 _KEY_OF,
                 self._key_equals,
-                replace=lambda old, new: (not self._value_equals(old[1], new[1]), new),
+                replace=lambda old, new: (not self._value_equals(old[1], new[1]), (old[0], new[1])),
             )
             if not res.changed:
                 return False
@@ -308,3 +308,67 @@ class ReactiveHashedDictionary(Register[HashedDictionaryVersion[K, V]], Generic[
 
     def __iter__(self) -> Iterator[K]:
         return iter(self.value.keys)
+
+    def apply(self, changes: Iterable[Any]) -> bool:
+        """Apply removed, then added, then updated changes as one write."""
+        from ._bulk import field, kind_of, require_iterable
+
+        recipe = require_iterable(changes, "changes")
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            old_root = self._root
+            root = old_root
+            for ch in recipe:
+                if kind_of(ch) != ChangeKind.REMOVED:
+                    continue
+                key = field(ch, "key")
+                res = ht.remove(root, self._hash_fn(key) & 0xFFFFFFFF, key, _KEY_OF, self._key_equals)
+                if not res.removed:
+                    raise ReactiveException("Apply cannot remove a key that is not in the dictionary.")
+                root = res.root
+            for ch in recipe:
+                if kind_of(ch) != ChangeKind.ADDED:
+                    continue
+                key = field(ch, "key")
+                if ht.find(root, self._hash_fn(key) & 0xFFFFFFFF, key, _KEY_OF, self._key_equals).found:
+                    raise ReactiveException("Apply cannot add a key that is already in the dictionary.")
+                root = ht.add(root, self._hash_fn(key) & 0xFFFFFFFF, (key, field(ch, "value")), _KEY_OF, self._key_equals).root
+            for ch in recipe:
+                if kind_of(ch) != ChangeKind.UPDATED:
+                    continue
+                key = field(ch, "key")
+                if not ht.find(root, self._hash_fn(key) & 0xFFFFFFFF, key, _KEY_OF, self._key_equals).found:
+                    raise ReactiveException("Apply cannot update a key that is not in the dictionary.")
+                root = ht.add(root, self._hash_fn(key) & 0xFFFFFFFF, (key, field(ch, "value")), _KEY_OF, self._key_equals, replace=lambda old, new: (not self._value_equals(old[1], new[1]), (old[0], new[1]))).root
+            old_items = list(ht.iterate(old_root))
+            new_items = list(ht.iterate(root))
+            old_keys = [e[0] for e in old_items]
+            new_keys = [e[0] for e in new_items]
+            touched = []
+            for e in new_items:
+                prev = ht.find(old_root, self._hash_fn(e[0]) & 0xFFFFFFFF, e[0], _KEY_OF, self._key_equals)
+                if not prev.found or not self._value_equals(prev.entry[1], e[1]):
+                    touched.append(e[0])
+            for e in old_items:
+                if not ht.find(root, self._hash_fn(e[0]) & 0xFFFFFFFF, e[0], _KEY_OF, self._key_equals).found:
+                    touched.append(e[0])
+            if not touched and root is old_root:
+                return False
+            if not touched:
+                return False
+            self._root = root
+            self._value = self._picture(HashedDictionaryVersion(root, self._hash_fn, self._key_equals, self._value_equals))
+            for k in touched:
+                sig = self._find_key_signal(k)
+                if sig is not None:
+                    to_trigger.append(sig)
+        for s in to_trigger:
+            s.trigger_reactions()
+        self.trigger_reactions()
+        return True
+
+    def set_value(self, _new_value: Any) -> bool:
+        raise TypeError("Use set(key, value) to write a dictionary entry.")
+
+    def exchange(self, _new_value: Any) -> tuple[bool, Any]:
+        raise TypeError("Use set(key, value) to write a dictionary entry.")

@@ -335,3 +335,9 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
+
+    def set_value(self, _new_value: Any) -> bool:
+        raise TypeError('Use set_at(index, value) to replace a list element.')
+
+    def exchange(self, _new_value: Any) -> tuple[bool, Any]:
+        raise TypeError('Use set_at(index, value) to replace a list element.')

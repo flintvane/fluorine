@@ -1,4 +1,6 @@
 from __future__ import annotations
+import random
+from fluorine.reactive_dictionary import DictChange
 
 import pytest
 from fluorine import ReactiveException
@@ -46,3 +48,22 @@ def test_sorted_dictionary_diff_rejects_picture_from_another_collection():
     assert ReactiveSortedDictionary.Version is type(a.value)
     with pytest.raises(AttributeError):
         a.value.count = 0
+
+
+def test_sorted_dictionary_apply_and_seeded_random_edits():
+    d = ReactiveSortedDictionary({"b": 2})
+    assert d.apply([DictChange(ChangeKind.ADDED, "a", 1), DictChange(ChangeKind.UPDATED, "b", 3)]) is True
+    assert d.items() == (("a", 1), ("b", 3))
+    rng = random.Random(99)
+    ref: dict[str, int] = {}
+    d = ReactiveSortedDictionary()
+    for _ in range(400):
+        key = chr(ord("a") + rng.randrange(10))
+        if rng.random() < 0.7:
+            val = rng.randrange(5)
+            d.set(key, val)
+            ref[key] = val
+        else:
+            d.remove(key)
+            ref.pop(key, None)
+        assert d.items() == tuple(sorted(ref.items()))

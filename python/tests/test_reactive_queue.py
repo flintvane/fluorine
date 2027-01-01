@@ -132,3 +132,97 @@ def test_queue_paused_pop_consumes_without_subscribing():
     q.push_back(2)
     clock.drain()
     assert runs == 1
+
+
+def test_queue_tail_consumer_takes_one_per_run_and_draining_follows_up_once():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    one = ReactiveQueue([1, 2, 3])
+    drained = ReactiveQueue([1, 2, 3])
+    one_runs = 0
+    drain_runs = 0
+    one_seen, drain_seen = [], []
+
+    def one_consumer():
+        nonlocal one_runs
+        one_runs += 1
+        ok, item = one.try_pop_back()
+        if ok:
+            one_seen.append(item)
+
+    def drain_consumer():
+        nonlocal drain_runs
+        drain_runs += 1
+        while True:
+            ok, item = drained.try_pop_back()
+            if not ok:
+                break
+            drain_seen.append(item)
+
+    reactor.add(one_consumer)
+    reactor.add(drain_consumer)
+    clock.drain()
+    assert one_seen == [3, 2, 1] and one_runs == 4
+    assert drain_seen == [3, 2, 1] and drain_runs == 2
+
+
+def test_queue_push_then_pop_in_same_run_still_schedules_follow_up():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    q = ReactiveQueue()
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        if runs == 1:
+            q.push_back(1)
+            q.try_pop_front()
+
+    reactor.add(rx)
+    clock.drain()
+    assert runs == 2
+
+
+def test_queue_shared_items_are_taken_once_across_reactions():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    q = ReactiveQueue([1, 2, 3])
+    taken = []
+
+    def consumer():
+        ok, item = q.try_pop_front()
+        if ok:
+            taken.append(item)
+
+    reactor.add(consumer)
+    reactor.add(consumer)
+    clock.drain()
+    assert sorted(taken) == [1, 2, 3]
+
+
+def test_queue_head_watch_dropped_when_later_run_does_not_pop():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    q = ReactiveQueue([1])
+    runs = 0
+    pop = True
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        if pop:
+            q.try_pop_front()
+        else:
+            _ = q.count
+
+    reaction = reactor.add(rx)
+    clock.drain()
+    pop = False
+    reaction.trigger()
+    clock.drain()
+    before = runs
+    q.push_front(5)
+    clock.drain()
+    # count subscribes to size changes only, so pushing changes count and reruns once
+    assert runs == before + 1

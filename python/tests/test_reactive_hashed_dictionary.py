@@ -1,4 +1,6 @@
 from __future__ import annotations
+import random
+from fluorine.reactive_dictionary import DictChange
 
 import pytest
 from fluorine import ReactiveException
@@ -44,3 +46,31 @@ def test_hashed_dictionary_diff_rejects_picture_from_another_collection():
     assert ReactiveHashedDictionary.Version is type(a.value)
     with pytest.raises(AttributeError):
         a.value.count = 0
+
+
+def test_hashed_dictionary_custom_key_equals_and_constant_hash():
+    d = ReactiveHashedDictionary(key_equals=lambda a, b: a.lower() == b.lower(), hash_fn=lambda k: -1)
+    d.set("A", 1)
+    assert d.contains_key("a")
+    d.set("a", 2)
+    assert len(d) == 1 and d.get("A") == 2
+    assert d.value.keys == ("A",)
+
+
+def test_hashed_dictionary_apply_and_seeded_random_edits_under_constant_hash():
+    d = ReactiveHashedDictionary({"a": 1}, hash_fn=lambda k: 0)
+    assert d.apply([DictChange(ChangeKind.ADDED, "b", 2), DictChange(ChangeKind.REMOVED, "a")]) is True
+    assert dict(d.items()) == {"b": 2}
+    rng = random.Random(5)
+    ref: dict[int, int] = {}
+    d = ReactiveHashedDictionary(hash_fn=lambda k: 0)
+    for _ in range(400):
+        key = rng.randrange(12)
+        if rng.random() < 0.7:
+            val = rng.randrange(4)
+            d.set(key, val)
+            ref[key] = val
+        else:
+            d.remove(key)
+            ref.pop(key, None)
+        assert dict(d.items()) == ref

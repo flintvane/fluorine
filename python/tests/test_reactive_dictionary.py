@@ -146,3 +146,45 @@ def test_dictionary_enumeration_subscribes_to_whole_dictionary():
     d["a"] = 2
     clock.drain()
     assert runs == 2
+
+
+def test_dictionary_apply_notifies_presence_only_for_added_or_removed_keys():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    d = ReactiveDictionary({"a": 1, "b": 2})
+    has_a, has_b, has_c, val_a = [], [], [], []
+    reactor.add(lambda: has_a.append("a" in d))
+    reactor.add(lambda: has_b.append("b" in d))
+    reactor.add(lambda: has_c.append("c" in d))
+    reactor.add(lambda: val_a.append(d.get("a")))
+    clock.drain()
+    d.apply([
+        DictChange(ChangeKind.UPDATED, "a", 5),
+        DictChange(ChangeKind.REMOVED, "b"),
+        DictChange(ChangeKind.ADDED, "c", 3),
+    ])
+    clock.drain()
+    assert has_a == [True]
+    assert has_b == [True, False]
+    assert has_c == [False, True]
+    assert val_a == [1, 5]
+
+
+def test_dictionary_throwing_value_comparer_reaches_writer_and_stores_nothing():
+    def bad(a, b):
+        raise ValueError("cmp")
+
+    d = ReactiveDictionary({"a": 1}, value_equals=bad)
+    before = d.value
+    with pytest.raises(ValueError, match="cmp"):
+        d["a"] = 2
+    assert d.value is before
+    assert d.get("a") == 1
+
+
+def test_dictionary_refuses_whole_assignment_pointing_to_set():
+    d = ReactiveDictionary()
+    with pytest.raises(TypeError, match="set\\(key, value\\)"):
+        d.set_value(None)
+    with pytest.raises(TypeError, match="set\\(key, value\\)"):
+        d.exchange(None)

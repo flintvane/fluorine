@@ -144,3 +144,9 @@ class ReactiveQueue(Register[tuple[T, ...]], Generic[T]):
         self._head_signal.trigger_reactions()
         self._tail_signal.trigger_reactions()
         self.trigger_reactions()
+
+    def set_value(self, _new_value: Any) -> bool:
+        raise TypeError('A reactive queue has no value. Add elements with push_front or push_back.')
+
+    def exchange(self, _new_value: Any) -> tuple[bool, Any]:
+        raise TypeError('A reactive queue has no value. Add elements with push_front or push_back.')

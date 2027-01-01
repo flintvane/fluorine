@@ -337,3 +337,9 @@ class ReactiveDictionary(Register[DictionaryVersion[K, V]], Generic[K, V]):
             sig.trigger_reactions()
         self.trigger_reactions()
         return True
+
+    def set_value(self, _new_value: Any) -> bool:
+        raise TypeError('Use set(key, value) to write a dictionary entry.')
+
+    def exchange(self, _new_value: Any) -> tuple[bool, Any]:
+        raise TypeError('Use set(key, value) to write a dictionary entry.')

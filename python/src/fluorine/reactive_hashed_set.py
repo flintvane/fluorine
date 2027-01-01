@@ -209,3 +209,87 @@ class ReactiveHashedSet(Register[HashedSetVersion[T]], Generic[T]):
         for s in to_trigger:
             s.trigger_reactions()
         self.trigger_reactions()
+
+    def set(self, items: Iterable[T]) -> bool:
+        """Replace the contents with the distinct elements of items, keeping stored instances that remain."""
+        from ._bulk import require_iterable
+
+        incoming = require_iterable(items, "items")
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            old_root = self._root
+            new_root = None
+            for item in incoming:
+                found = ht.find(old_root, self._hash_fn(item) & 0xFFFFFFFF, item, _IDENTITY, self._item_equals)
+                chosen = found.entry if found.found else item
+                new_root = ht.add(new_root, self._hash_fn(chosen) & 0xFFFFFFFF, chosen, _IDENTITY, self._item_equals).root
+            old_items = list(ht.iterate(old_root))
+            new_items = list(ht.iterate(new_root))
+            removed = [x for x in old_items if not ht.find(new_root, self._hash_fn(x) & 0xFFFFFFFF, x, _IDENTITY, self._item_equals).found]
+            added = [x for x in new_items if not ht.find(old_root, self._hash_fn(x) & 0xFFFFFFFF, x, _IDENTITY, self._item_equals).found]
+            if not removed and not added:
+                return False
+            self._root = new_root
+            self._value = self._picture(HashedSetVersion(new_root, self._hash_fn, self._item_equals))
+            for x in removed + added:
+                sig = self._find_item_signal(x)
+                if sig is not None:
+                    to_trigger.append(sig)
+        for s in to_trigger:
+            s.trigger_reactions()
+        self.trigger_reactions()
+        return True
+
+    def apply(self, changes: Iterable[Any]) -> bool:
+        """Apply changes in order as one write. A bad change raises and leaves the set unchanged."""
+        from ._bulk import field, kind_of, require_iterable
+
+        recipe = require_iterable(changes, "changes")
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            old_root = self._root
+            root = old_root
+            for ch in recipe:
+                kind = kind_of(ch)
+                item = field(ch, "item")
+                if kind == ChangeKind.REMOVED:
+                    res = ht.remove(root, self._hash_fn(item) & 0xFFFFFFFF, item, _IDENTITY, self._item_equals)
+                    if not res.removed:
+                        raise ReactiveException("Apply cannot remove an element that is not in the set.")
+                    root = res.root
+                elif kind == ChangeKind.ADDED:
+                    res_add = ht.add(root, self._hash_fn(item) & 0xFFFFFFFF, item, _IDENTITY, self._item_equals)
+                    if not res_add.inserted:
+                        raise ReactiveException("Apply cannot add an element that is already in the set.")
+                    root = res_add.root
+                elif kind == ChangeKind.UPDATED:
+                    if not ht.find(root, self._hash_fn(item) & 0xFFFFFFFF, item, _IDENTITY, self._item_equals).found:
+                        raise ReactiveException("Apply cannot update an element that is not in the set.")
+                    root = ht.add(root, self._hash_fn(item) & 0xFFFFFFFF, item, _IDENTITY, self._item_equals, replace=lambda old, new: (old is not new, new)).root
+                else:
+                    raise ReactiveException("Apply cannot use an unrecognised change.")
+            old_items = list(ht.iterate(old_root))
+            new_items = list(ht.iterate(root))
+            removed = [x for x in old_items if not ht.find(root, self._hash_fn(x) & 0xFFFFFFFF, x, _IDENTITY, self._item_equals).found]
+            added = [x for x in new_items if not ht.find(old_root, self._hash_fn(x) & 0xFFFFFFFF, x, _IDENTITY, self._item_equals).found]
+            updated = any(
+                ht.find(root, self._hash_fn(x) & 0xFFFFFFFF, x, _IDENTITY, self._item_equals).found and ht.find(root, self._hash_fn(x) & 0xFFFFFFFF, x, _IDENTITY, self._item_equals).entry is not x for x in old_items
+            )
+            if not removed and not added and not updated:
+                return False
+            self._root = root
+            self._value = self._picture(HashedSetVersion(root, self._hash_fn, self._item_equals))
+            for x in removed + added:
+                sig = self._find_item_signal(x)
+                if sig is not None:
+                    to_trigger.append(sig)
+        for s in to_trigger:
+            s.trigger_reactions()
+        self.trigger_reactions()
+        return True
+
+    def set_value(self, _new_value: Any) -> bool:
+        raise TypeError("Use set(items) to replace the contents of a set.")
+
+    def exchange(self, _new_value: Any) -> tuple[bool, Any]:
+        raise TypeError("Use set(items) to replace the contents of a set.")

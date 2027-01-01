@@ -90,3 +90,46 @@ def test_set_diff_rejects_picture_from_another_set():
         a.value.diff(b.value)
     assert ReactiveSet.Version is type(a.value)
     assert a.value.diff(None)[0].kind == ChangeKind.ADDED
+
+
+def test_set_custom_equals_matches_and_keeps_first_instance():
+    eq = lambda a, b: a["id"] == b["id"]
+    first = {"id": 1, "n": 1}
+    s = ReactiveSet([first], equals=eq)
+    assert {"id": 1, "n": 2} in s
+    assert s.add({"id": 1}) is False
+    assert next(iter(s.value)) is first
+    assert s.remove({"id": 1, "n": 9}) is True
+    with pytest.raises(ReactiveException):
+        ReactiveSet([1], equals="nope")
+
+
+def test_set_custom_equals_presence_subscription():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    s = ReactiveSet([], equals=lambda a, b: a["id"] == b["id"])
+    seen = []
+    reactor.add(lambda: seen.append({"id": 1} in s))
+    clock.drain()
+    s.add({"id": 1, "n": 0})
+    clock.drain()
+    assert seen == [False, True]
+    s.remove({"id": 1})
+    clock.drain()
+    assert seen == [False, True, False]
+
+
+def test_set_throwing_equals_reaches_writer_and_stores_nothing():
+    def bad(a, b):
+        raise ValueError("bad equals")
+
+    s = ReactiveSet(["a"], equals=bad)
+    with pytest.raises(ValueError, match="bad equals"):
+        s.add("b")
+    assert list(s.value) == ["a"]
+
+
+def test_set_refuses_whole_assignment_pointing_to_set():
+    s = ReactiveSet()
+    with pytest.raises(TypeError, match="set\\(items\\)"):
+        s.set_value(None)

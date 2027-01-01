@@ -1,4 +1,8 @@
 from __future__ import annotations
+import random
+import pytest
+from fluorine import ReactiveException
+from fluorine.reactive_set import SetChange
 
 import pytest
 from fluorine import ReactiveException
@@ -48,3 +52,45 @@ def test_sorted_set_diff_rejects_picture_from_another_collection():
     assert ReactiveSortedSet.Version is type(a.value)
     with pytest.raises(AttributeError):
         a.value.count = 0
+
+
+def test_sorted_set_descending_comparer_and_bulk_changes():
+    s = ReactiveSortedSet([1, 3, 2], compare=lambda a, b: b - a)
+    assert list(s.value) == [3, 2, 1]
+    assert s.set([2, 4]) is True
+    assert list(s.value) == [4, 2]
+    assert s.apply([SetChange(ChangeKind.ADDED, 5), SetChange(ChangeKind.REMOVED, 2)]) is True
+    assert list(s.value) == [5, 4]
+    with pytest.raises(ReactiveException):
+        s.apply([SetChange(ChangeKind.ADDED, 5)])
+    assert list(s.value) == [5, 4]
+
+
+def test_sorted_set_matches_reference_across_seeded_random_edits():
+    rng = random.Random(1234)
+    s = ReactiveSortedSet()
+    ref: set[int] = set()
+    for _ in range(400):
+        item = rng.randrange(30)
+        if rng.random() < 0.6:
+            assert s.add(item) == (item not in ref)
+            ref.add(item)
+        else:
+            assert s.remove(item) == (item in ref)
+            ref.discard(item)
+        assert list(s.value) == sorted(ref)
+
+
+def test_sorted_set_presence_reactions():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    s = ReactiveSortedSet([1])
+    seen = []
+    reactor.add(lambda: seen.append(2 in s))
+    clock.drain()
+    s.add(3)
+    clock.drain()
+    assert seen == [False]
+    s.add(2)
+    clock.drain()
+    assert seen == [False, True]

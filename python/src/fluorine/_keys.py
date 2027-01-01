@@ -165,3 +165,59 @@ def check_index(index: Any) -> int:
     if index < 0:
         raise IndexError("index out of range")
     return index
+
+
+class MatchSet:
+    """Set whose membership uses a custom equals function, scanning stored items."""
+
+    __slots__ = ("_items", "_equals")
+
+    def __init__(self, items: Any = (), equals: Any = None) -> None:
+        self._items: list[Any] = []
+        self._equals = equals
+        for item in items:
+            self.add(item)
+
+    def _index(self, item: Any) -> int:
+        for i, stored in enumerate(self._items):
+            if stored is item or self._equals(item, stored):
+                return i
+        return -1
+
+    def __contains__(self, item: object) -> bool:
+        return self._index(item) >= 0
+
+    def add(self, item: Any) -> None:
+        if self._index(item) < 0:
+            self._items.append(item)
+
+    def remove(self, item: Any) -> None:
+        i = self._index(item)
+        if i < 0:
+            raise KeyError(item)
+        del self._items[i]
+
+    def replace(self, item: Any) -> bool:
+        i = self._index(item)
+        if i < 0:
+            return False
+        self._items[i] = item
+        return True
+
+    def stored(self, item: Any) -> Any:
+        i = self._index(item)
+        return item if i < 0 else self._items[i]
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def clear(self) -> None:
+        self._items.clear()
+
+    def __iter__(self) -> Any:
+        return iter(list(self._items))
+
+    def copy(self) -> "MatchSet":
+        s = MatchSet((), self._equals)
+        s._items = list(self._items)
+        return s

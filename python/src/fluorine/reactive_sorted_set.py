@@ -210,3 +210,87 @@ class ReactiveSortedSet(Register[SortedSetVersion[T]], Generic[T]):
         for s in to_trigger:
             s.trigger_reactions()
         self.trigger_reactions()
+
+    def set(self, items: Iterable[T]) -> bool:
+        """Replace the contents with the distinct elements of items, keeping stored instances that remain."""
+        from ._bulk import require_iterable
+
+        incoming = require_iterable(items, "items")
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            old_root = self._root
+            new_root = None
+            for item in incoming:
+                found = bt.find(old_root, item, self._compare)
+                chosen = found.item if found.found else item
+                new_root = bt.add(new_root, chosen, self._compare).root
+            old_items = list(bt.iterate(old_root))
+            new_items = list(bt.iterate(new_root))
+            removed = [x for x in old_items if not bt.find(new_root, x, self._compare).found]
+            added = [x for x in new_items if not bt.find(old_root, x, self._compare).found]
+            if not removed and not added:
+                return False
+            self._root = new_root
+            self._value = self._picture(SortedSetVersion(new_root, self._compare))
+            for x in removed + added:
+                sig = self._find_item_signal(x)
+                if sig is not None:
+                    to_trigger.append(sig)
+        for s in to_trigger:
+            s.trigger_reactions()
+        self.trigger_reactions()
+        return True
+
+    def apply(self, changes: Iterable[Any]) -> bool:
+        """Apply changes in order as one write. A bad change raises and leaves the set unchanged."""
+        from ._bulk import field, kind_of, require_iterable
+
+        recipe = require_iterable(changes, "changes")
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            old_root = self._root
+            root = old_root
+            for ch in recipe:
+                kind = kind_of(ch)
+                item = field(ch, "item")
+                if kind == ChangeKind.REMOVED:
+                    res = bt.remove(root, item, self._compare)
+                    if not res.removed:
+                        raise ReactiveException("Apply cannot remove an element that is not in the set.")
+                    root = res.root
+                elif kind == ChangeKind.ADDED:
+                    res_add = bt.add(root, item, self._compare)
+                    if not res_add.inserted:
+                        raise ReactiveException("Apply cannot add an element that is already in the set.")
+                    root = res_add.root
+                elif kind == ChangeKind.UPDATED:
+                    if not bt.find(root, item, self._compare).found:
+                        raise ReactiveException("Apply cannot update an element that is not in the set.")
+                    root = bt.add(root, item, self._compare, replace=lambda old, new: (old is not new, new)).root
+                else:
+                    raise ReactiveException("Apply cannot use an unrecognised change.")
+            old_items = list(bt.iterate(old_root))
+            new_items = list(bt.iterate(root))
+            removed = [x for x in old_items if not bt.find(root, x, self._compare).found]
+            added = [x for x in new_items if not bt.find(old_root, x, self._compare).found]
+            updated = any(
+                bt.find(root, x, self._compare).found and bt.find(root, x, self._compare).item is not x for x in old_items
+            )
+            if not removed and not added and not updated:
+                return False
+            self._root = root
+            self._value = self._picture(SortedSetVersion(root, self._compare))
+            for x in removed + added:
+                sig = self._find_item_signal(x)
+                if sig is not None:
+                    to_trigger.append(sig)
+        for s in to_trigger:
+            s.trigger_reactions()
+        self.trigger_reactions()
+        return True
+
+    def set_value(self, _new_value: Any) -> bool:
+        raise TypeError("Use set(items) to replace the contents of a set.")
+
+    def exchange(self, _new_value: Any) -> tuple[bool, Any]:
+        raise TypeError("Use set(items) to replace the contents of a set.")

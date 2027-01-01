@@ -151,10 +151,9 @@ Note: a coroutine returned by a synchronous reaction function is not awaited and
 
 ## TODO
 
-Collection test parity with the JavaScript suite is partial. Ported: list construction, edits, index tracking, past-end and negative indexes, clear, `indexOf`, pictures and diffs; dictionary NaN keys, presence versus value, missing-key reads, `apply`, foreign diff; set NaN, bulk `set`, `apply`, foreign diff; queue ends, one-item-per-run consumption, empty pops, count, paused pops; array construction, slots, whole-array reads, frozen pictures; multi-dictionary NaN and foreign diff; foreign diff and `Version` for the sorted and hashed collections.
+Still not ported from the JS suite:
 
-Still missing:
-
-- `apply` and bulk `set` on the sorted, hashed and multi collections.
-- The remaining JS cases in `reactiveDictionary.test.js` (apply notification detail, throwing comparer), `reactiveSet.test.js` (custom equals), `reactiveQueue.test.js` (tail follow-ups, shared consumers, push-then-pop follow-up), `reactiveMultiDictionary.test.js`, and the sorted and hashed test files (ordering, custom comparers and hashes, randomized checks).
-- `set_value` / `exchange` on collections still raise the read-only `.value` error rather than a message pointing at `set`.
+- Sorted and hashed dictionaries still replace... see below.
+- Multi-dictionary custom key/value equality and sorted multi-dictionaries are not implemented.
+- Several JS cases remain unported: dictionary apply edge cases beyond those tested, queue construction and picture cases, multi-dictionary ordering and picture reuse, sorted/hashed picture sharing and diff ordering, and list/array/set cases not covered earlier.
+- `ReactiveSet` custom `equals` is implemented by scanning, and unhashable elements work with it.

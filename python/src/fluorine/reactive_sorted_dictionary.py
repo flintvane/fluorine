@@ -142,7 +142,7 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
                 root,
                 (k, v),
                 self._entry_compare,
-                replace=lambda old, new: (not veq(old[1], new[1]), new),
+                replace=lambda old, new: (not veq(old[1], new[1]), (old[0], new[1])),
             ).root
         self._root: bt.Node | None = root
         self._col_lock = threading.RLock()
@@ -233,7 +233,7 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
                 self._root,
                 (key, val),
                 self._entry_compare,
-                replace=lambda old, new: (not self._value_equals(old[1], new[1]), new),
+                replace=lambda old, new: (not self._value_equals(old[1], new[1]), (old[0], new[1])),
             )
             if not res.changed:
                 return False
@@ -303,3 +303,67 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
 
     def __iter__(self) -> Iterator[K]:
         return iter(self.value.keys)
+
+    def apply(self, changes: Iterable[Any]) -> bool:
+        """Apply removed, then added, then updated changes as one write."""
+        from ._bulk import field, kind_of, require_iterable
+
+        recipe = require_iterable(changes, "changes")
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            old_root = self._root
+            root = old_root
+            for ch in recipe:
+                if kind_of(ch) != ChangeKind.REMOVED:
+                    continue
+                key = field(ch, "key")
+                res = bt.remove(root, (key, None), self._entry_compare)
+                if not res.removed:
+                    raise ReactiveException("Apply cannot remove a key that is not in the dictionary.")
+                root = res.root
+            for ch in recipe:
+                if kind_of(ch) != ChangeKind.ADDED:
+                    continue
+                key = field(ch, "key")
+                if bt.find(root, (key, None), self._entry_compare).found:
+                    raise ReactiveException("Apply cannot add a key that is already in the dictionary.")
+                root = bt.add(root, (key, field(ch, "value")), self._entry_compare).root
+            for ch in recipe:
+                if kind_of(ch) != ChangeKind.UPDATED:
+                    continue
+                key = field(ch, "key")
+                if not bt.find(root, (key, None), self._entry_compare).found:
+                    raise ReactiveException("Apply cannot update a key that is not in the dictionary.")
+                root = bt.add(root, (key, field(ch, "value")), self._entry_compare, replace=lambda old, new: (not self._value_equals(old[1], new[1]), (old[0], new[1]))).root
+            old_items = list(bt.iterate(old_root))
+            new_items = list(bt.iterate(root))
+            old_keys = [e[0] for e in old_items]
+            new_keys = [e[0] for e in new_items]
+            touched = []
+            for e in new_items:
+                prev = bt.find(old_root, (e[0], None), self._entry_compare)
+                if not prev.found or not self._value_equals(prev.item[1], e[1]):
+                    touched.append(e[0])
+            for e in old_items:
+                if not bt.find(root, (e[0], None), self._entry_compare).found:
+                    touched.append(e[0])
+            if not touched and root is old_root:
+                return False
+            if not touched:
+                return False
+            self._root = root
+            self._value = self._picture(SortedDictionaryVersion(root, self._key_compare, self._entry_compare, self._value_equals))
+            for k in touched:
+                sig = self._find_key_signal(k)
+                if sig is not None:
+                    to_trigger.append(sig)
+        for s in to_trigger:
+            s.trigger_reactions()
+        self.trigger_reactions()
+        return True
+
+    def set_value(self, _new_value: Any) -> bool:
+        raise TypeError("Use set(key, value) to write a dictionary entry.")
+
+    def exchange(self, _new_value: Any) -> tuple[bool, Any]:
+        raise TypeError("Use set(key, value) to write a dictionary entry.")

@@ -164,3 +164,9 @@ class ReactiveArray(Register[ArrayVersion[T]], Generic[T]):
 
     def __iter__(self) -> Iterator[T]:
         return iter(self.value)
+
+    def set_value(self, _new_value: Any) -> bool:
+        raise TypeError('Use set_at(index, value) to replace an array slot.')
+
+    def exchange(self, _new_value: Any) -> tuple[bool, Any]:
+        raise TypeError('Use set_at(index, value) to replace an array slot.')

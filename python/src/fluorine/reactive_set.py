@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
-from ._keys import EqKey, EqSet
+from ._keys import EqKey, EqSet, MatchSet
 from .errors import ReactiveException
 from .reactive_list import ChangeKind
 from .register import Register, Signal
@@ -28,7 +28,7 @@ class SetVersion(Generic[T]):
 
     def __init__(self, items: Any) -> None:
         object.__setattr__(self, "_owner", None)
-        object.__setattr__(self, "_items", items.copy() if isinstance(items, EqSet) else EqSet(items))
+        object.__setattr__(self, "_items", items.copy() if isinstance(items, (EqSet, MatchSet)) else EqSet(items))
 
     @property
     def count(self) -> int:
@@ -78,15 +78,28 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
     """A reactive set with per-element presence and count subscriptions."""
     Version = SetVersion
 
+    def _empty(self) -> Any:
+        return EqSet() if self._item_equals is None else MatchSet((), self._item_equals)
+
     def _picture(self, picture: SetVersion) -> SetVersion:
         object.__setattr__(picture, "_owner", self)
         return picture
 
-    def __init__(self, items: Iterable[T] = (), *, name: str | None = None) -> None:
-        self._items: EqSet = EqSet(items)
+    def __init__(
+        self,
+        items: Iterable[T] = (),
+        *,
+        name: str | None = None,
+        equals: Callable[[T, T], bool] | None = None,
+    ) -> None:
+        if equals is not None and not callable(equals):
+            raise ReactiveException("equals must be callable")
+        self._item_equals = equals
+        self._items: Any = EqSet(items) if equals is None else MatchSet(items, equals)
         self._col_lock = threading.RLock()
         self._count_signal = Signal()
-        self._item_signals: dict[EqKey, Signal] = {}
+        self._item_signals: dict[Any, Signal] = {}
+        self._custom_signal_keys: list[Any] = []
         super().__init__(SetVersion(self._items), name=name)
         self._picture(self._value)
 
@@ -100,8 +113,17 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
     def value(self, _ignored: Any) -> None:
         raise ReactiveException("ReactiveSet.value is read-only")
 
+    def _signal_key(self, item: T) -> Any:
+        if self._item_equals is None:
+            return EqKey(item)
+        for key in self._custom_signal_keys:
+            if key is item or self._item_equals(item, key):
+                return ("custom", id(key))
+        self._custom_signal_keys.append(item)
+        return ("custom", id(item))
+
     def _get_item_signal(self, item: T) -> Signal:
-        ek = EqKey(item)
+        ek = self._signal_key(item)
         sig = self._item_signals.get(ek)
         if sig is None:
             sig = Signal()
@@ -138,8 +160,8 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             self._items.add(item)
             self._value = self._picture(SetVersion(self._items))
             to_trigger.append(self._count_signal)
-            if EqKey(item) in self._item_signals:
-                to_trigger.append(self._item_signals[EqKey(item)])
+            if self._signal_key(item) in self._item_signals:
+                to_trigger.append(self._item_signals[self._signal_key(item)])
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
@@ -153,8 +175,8 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             self._items.remove(item)
             self._value = self._picture(SetVersion(self._items))
             to_trigger.append(self._count_signal)
-            if EqKey(item) in self._item_signals:
-                to_trigger.append(self._item_signals[EqKey(item)])
+            if self._signal_key(item) in self._item_signals:
+                to_trigger.append(self._item_signals[self._signal_key(item)])
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
@@ -167,11 +189,11 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
                 return
             old = list(self._items)
             self._items.clear()
-            self._value = self._picture(SetVersion(EqSet()))
+            self._value = self._picture(SetVersion(self._empty()))
             to_trigger.append(self._count_signal)
             for item in old:
-                if EqKey(item) in self._item_signals:
-                    to_trigger.append(self._item_signals[EqKey(item)])
+                if self._signal_key(item) in self._item_signals:
+                    to_trigger.append(self._item_signals[self._signal_key(item)])
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
@@ -180,7 +202,9 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
         """Make the contents equal to items in one write. Stored instances of elements that remain are kept."""
         from ._bulk import require_iterable
 
-        incoming = EqSet(require_iterable(items, "items"))
+        incoming = self._empty()
+        for x in require_iterable(items, "items"):
+            incoming.add(x)
         to_trigger: list[Signal] = []
         with self._col_lock:
             old = self._items
@@ -188,7 +212,7 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             added = [x for x in incoming if x not in old]
             if not removed and not added:
                 return False
-            nxt = EqSet()
+            nxt = self._empty()
             for x in old:
                 if x in incoming:
                     nxt.add(x)
@@ -197,8 +221,8 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             self._items = nxt
             self._value = self._picture(SetVersion(self._items))
             for x in removed + added:
-                if EqKey(x) in self._item_signals:
-                    to_trigger.append(self._item_signals[EqKey(x)])
+                if self._signal_key(x) in self._item_signals:
+                    to_trigger.append(self._item_signals[self._signal_key(x)])
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
@@ -237,9 +261,15 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             self._items = nxt
             self._value = self._picture(SetVersion(self._items))
             for x in removed + added:
-                if EqKey(x) in self._item_signals:
-                    to_trigger.append(self._item_signals[EqKey(x)])
+                if self._signal_key(x) in self._item_signals:
+                    to_trigger.append(self._item_signals[self._signal_key(x)])
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
         return True
+
+    def set_value(self, _new_value: Any) -> bool:
+        raise TypeError('Use set(items) to replace the contents of a set.')
+
+    def exchange(self, _new_value: Any) -> tuple[bool, Any]:
+        raise TypeError('Use set(items) to replace the contents of a set.')

@@ -2,6 +2,7 @@ from __future__ import annotations
 import pytest
 
 from fluorine import ReactiveException
+from fluorine.reactive_multi_dictionary import MultiDictChange
 
 from fluorine import ChangeKind, FakeClock, ReactiveMultiDictionary, Reactor, Scheduler
 
@@ -71,3 +72,54 @@ def test_multi_dictionary_pair_presence_and_foreign_diff():
     with pytest.raises(ReactiveException):
         md.value.diff(other.value)
     assert ReactiveMultiDictionary.Version is type(md.value)
+
+
+def test_multi_set_replaces_pairs_and_rejected_apply_leaves_them():
+    md = ReactiveMultiDictionary([("a", 1), ("a", 2)])
+    assert md.set([("a", 2), ("b", 3)]) is True
+    assert sorted(md.value, key=str) == sorted([("a", 2), ("b", 3)], key=str)
+    assert md.set([("b", 3), ("a", 2)]) is False
+    before = md.value
+    with pytest.raises(ReactiveException):
+        md.apply([MultiDictChange(ChangeKind.REMOVED, "zz", 1)])
+    with pytest.raises(ReactiveException):
+        md.apply([MultiDictChange(ChangeKind.UPDATED, "a", 2)])
+    assert md.value is before
+
+
+def test_multi_apply_runs_removed_before_added():
+    md = ReactiveMultiDictionary([("a", 1)])
+    assert md.apply([
+        MultiDictChange(ChangeKind.ADDED, "a", 1),
+        MultiDictChange(ChangeKind.REMOVED, "a", 1),
+    ]) is False
+    assert list(md.value) == [("a", 1)]
+
+
+def test_multi_key_presence_separate_from_group_and_missing_key_subscribes():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    md = ReactiveMultiDictionary([("a", 1)])
+    presence, group, missing = [], [], []
+    reactor.add(lambda: presence.append("a" in md))
+    reactor.add(lambda: group.append(md["a"]))
+    reactor.add(lambda: missing.append("b" in md))
+    clock.drain()
+    md.add("a", 2)
+    clock.drain()
+    assert presence == [True]
+    assert group[-1] == frozenset({1, 2})
+    md.add("b", 1)
+    clock.drain()
+    assert missing == [False, True]
+    md.clear()
+    clock.drain()
+    assert presence == [True, False]
+
+
+def test_multi_refuses_whole_assignment_pointing_to_set():
+    md = ReactiveMultiDictionary()
+    with pytest.raises(TypeError, match="set\\(pairs\\)"):
+        md.set_value(None)
+    with pytest.raises(TypeError, match="set\\(pairs\\)"):
+        md.exchange(None)
