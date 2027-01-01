@@ -7,6 +7,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
+from ._keys import EqKey, EqSet
 from .errors import ReactiveException
 from .reactive_list import ChangeKind
 from .register import Register, Signal
@@ -25,8 +26,8 @@ class SetVersion(Generic[T]):
 
     __slots__ = ("_items",)
 
-    def __init__(self, items: frozenset[T]) -> None:
-        self._items: frozenset[T] = items
+    def __init__(self, items: Any) -> None:
+        self._items: EqSet = items.copy() if isinstance(items, EqSet) else EqSet(items)
 
     @property
     def count(self) -> int:
@@ -47,27 +48,29 @@ class SetVersion(Generic[T]):
     def diff(self, previous: SetVersion[T] | None) -> list[SetChange[T]]:
         if previous is self:
             return []
-        old_set = frozenset() if previous is None else previous._items
+        old_items = [] if previous is None else list(previous._items)
         changes: list[SetChange[T]] = []
-        for item in self._items - old_set:
-            changes.append(SetChange(ChangeKind.ADDED, item))
-        for item in old_set - self._items:
-            changes.append(SetChange(ChangeKind.REMOVED, item))
+        for item in self._items:
+            if item not in old_items:
+                changes.append(SetChange(ChangeKind.ADDED, item))
+        for item in old_items:
+            if item not in self._items:
+                changes.append(SetChange(ChangeKind.REMOVED, item))
         return changes
 
     def __repr__(self) -> str:
-        return f"SetVersion({set(self._items)!r})"
+        return f"SetVersion({list(self._items)!r})"
 
 
 class ReactiveSet(Register[SetVersion[T]], Generic[T]):
     """A reactive set with per-element presence and count subscriptions."""
 
     def __init__(self, items: Iterable[T] = (), *, name: str | None = None) -> None:
-        self._items: set[T] = set(items)
+        self._items: EqSet = EqSet(items)
         self._col_lock = threading.RLock()
         self._count_signal = Signal()
-        self._item_signals: dict[T, Signal] = {}
-        super().__init__(SetVersion(frozenset(self._items)), name=name)
+        self._item_signals: dict[EqKey, Signal] = {}
+        super().__init__(SetVersion(self._items), name=name)
 
     @property
     def value(self) -> SetVersion[T]:
@@ -80,15 +83,16 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
         raise ReactiveException("ReactiveSet.value is read-only")
 
     def _get_item_signal(self, item: T) -> Signal:
-        sig = self._item_signals.get(item)
+        ek = EqKey(item)
+        sig = self._item_signals.get(ek)
         if sig is None:
             sig = Signal()
-            self._item_signals[item] = sig
+            self._item_signals[ek] = sig
         return sig
 
     @property
     def count(self) -> int:
-        self._count_signal.record_read()
+        self.record_read()
         with self._col_lock:
             return len(self._items)
 
@@ -114,10 +118,10 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             if item in self._items:
                 return False
             self._items.add(item)
-            self._value = SetVersion(frozenset(self._items))
+            self._value = SetVersion(self._items)
             to_trigger.append(self._count_signal)
-            if item in self._item_signals:
-                to_trigger.append(self._item_signals[item])
+            if EqKey(item) in self._item_signals:
+                to_trigger.append(self._item_signals[EqKey(item)])
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
@@ -129,10 +133,10 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             if item not in self._items:
                 return False
             self._items.remove(item)
-            self._value = SetVersion(frozenset(self._items))
+            self._value = SetVersion(self._items)
             to_trigger.append(self._count_signal)
-            if item in self._item_signals:
-                to_trigger.append(self._item_signals[item])
+            if EqKey(item) in self._item_signals:
+                to_trigger.append(self._item_signals[EqKey(item)])
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
@@ -145,11 +149,11 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
                 return
             old = list(self._items)
             self._items.clear()
-            self._value = SetVersion(frozenset())
+            self._value = SetVersion(EqSet())
             to_trigger.append(self._count_signal)
             for item in old:
-                if item in self._item_signals:
-                    to_trigger.append(self._item_signals[item])
+                if EqKey(item) in self._item_signals:
+                    to_trigger.append(self._item_signals[EqKey(item)])
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()

@@ -147,3 +147,254 @@ def test_asyncio_scheduler_basic_and_delayed():
         assert sched.is_finished is True
 
     asyncio.run(main())
+
+
+def test_reactor_uses_current_scheduler_before_default():
+    clock = FakeClock()
+    fallback = Scheduler(clock=clock)
+    other = Scheduler(clock=clock)
+    Scheduler.default = fallback
+    seen: dict[str, object] = {}
+
+    def probe():
+        seen["implicit"] = Reactor().scheduler
+        seen["null"] = Reactor(None).scheduler
+
+    Reactor(other).add(probe)
+    clock.drain()
+    assert seen["implicit"] is other
+    assert Scheduler.current is None
+    assert Reactor(other).scheduler is other
+
+
+def test_scheduler_rejects_empty_name_and_run_executes_inline():
+    clock = FakeClock()
+    with pytest.raises(ReactiveException):
+        Scheduler("   ", clock=clock)
+    scheduler = Scheduler(clock=clock)
+    assert scheduler.run(lambda: 4) == 4
+    assert scheduler.run(None) is None
+    seen: dict[str, object] = {}
+
+    def queued():
+        seen["current"] = Scheduler.current
+        seen["nested"] = scheduler.run(lambda: Scheduler.current)
+
+    scheduler.queue(queued)
+    clock.drain()
+    assert seen["current"] is scheduler
+    assert seen["nested"] is scheduler
+    assert Scheduler.current is None
+
+
+def test_shutdown_drops_queued_work_and_second_shutdown_does_nothing():
+    clock = FakeClock()
+    scheduler = Scheduler(clock=clock)
+    reactor = Reactor(scheduler)
+    reg = Register(0)
+    runs = 0
+    action = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        _ = reg.value
+
+    reactor.add(rx)
+    clock.drain()
+
+    def act():
+        nonlocal action
+        action += 1
+
+    scheduler.queue(act)
+    reg.value = 1
+    scheduler.shutdown()
+    scheduler.shutdown()
+    clock.drain()
+    assert runs == 1
+    assert action == 0
+    assert reactor.add(lambda: None) is None
+    reg.value = 2
+    clock.drain()
+    assert runs == 1
+    assert scheduler.is_finished is True
+
+
+def test_shutdown_lets_running_reaction_finish_as_last_work():
+    clock = FakeClock()
+    scheduler = Scheduler(clock=clock)
+    reactor = Reactor(scheduler)
+    reg = Register(0)
+    runs = 0
+    finishing = False
+
+    def rx():
+        nonlocal runs, finishing
+        runs += 1
+        _ = reg.value
+        if runs == 1:
+            reg.value = 1
+            scheduler.shutdown()
+            finishing = scheduler.is_finishing
+
+            def later():
+                nonlocal runs
+                runs += 10
+
+            scheduler.queue(later)
+
+    from fluorine import Reaction
+
+    reactor.add(rx)
+    clock.drain()
+    assert finishing is True
+    assert runs == 1
+    assert scheduler.is_finished is True
+    assert Reaction.current is None
+
+
+def test_reactive_shutdown_stops_every_scheduler_without_waiting_for_current():
+    clock = FakeClock()
+    first = Scheduler(clock=clock)
+    second = Scheduler(clock=clock)
+    Reactor(first).add(lambda: Reactive.shutdown())
+    clock.drain()
+    assert first.is_finished is True
+    assert second.is_finished is True
+
+
+def test_missing_or_throwing_exception_handler_warns(caplog):
+    import logging
+
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    Reactive.unhandled_exception = None
+    with caplog.at_level(logging.WARNING, logger="fluorine"):
+        reactor.add(lambda: (_ for _ in ()).throw(RuntimeError("bare")))
+        clock.drain()
+        assert sum("Fluorine warning" in rec.getMessage() for rec in caplog.records) == 1
+        caplog.clear()
+
+        def bad_handler(error):
+            raise RuntimeError("handler")
+
+        Reactive.unhandled_exception = bad_handler
+        reactor.add(lambda: (_ for _ in ()).throw(RuntimeError("again")))
+        clock.drain()
+        assert sum("Fluorine warning" in rec.getMessage() for rec in caplog.records) == 2
+
+
+def test_fake_clock_moves_only_on_advance():
+    clock = FakeClock(10)
+    fired = 0
+
+    def fire():
+        nonlocal fired
+        fired += 1
+
+    clock.set_timeout(fire, 5)
+    clock.flush()
+    assert fired == 0
+    clock.advance(4)
+    assert fired == 0
+    clock.advance(1)
+    assert fired == 1
+    assert clock.time == 15
+    with pytest.raises(Exception):
+        clock.advance(-1)
+
+
+def test_batch_stops_when_shutdown_called_inside_item():
+    clock = FakeClock()
+    scheduler = Scheduler(clock=clock)
+    ran: list[int] = []
+
+    def first():
+        ran.append(1)
+        scheduler.shutdown()
+
+    scheduler.queue(first)
+    scheduler.queue(lambda: ran.append(2))
+    scheduler.queue(lambda: ran.append(3))
+    clock.drain()
+    assert ran == [1]
+    assert scheduler.is_finished is True
+
+
+def test_self_retriggering_reaction_yields_so_shutdown_can_finish():
+    clock = FakeClock()
+    scheduler = Scheduler(clock=clock, max_batch_items=16)
+    reactor = Reactor(scheduler)
+    reg = Register(0)
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        reg.value
+        reg.value = reg.value + 1
+
+    reactor.add(rx)
+    clock.flush()
+    assert runs == 16
+    scheduler.shutdown()
+    clock.drain()
+    assert runs == 16
+    assert scheduler.is_finished is True
+
+
+def test_batch_time_budget_yields_then_resumes():
+    clock = FakeClock()
+    scheduler = Scheduler(clock=clock, max_batch_seconds=0.008, max_batch_items=1000)
+    ran = 0
+
+    def step():
+        nonlocal ran
+        ran += 1
+        clock._time += 0.005
+
+    for _ in range(5):
+        scheduler.queue(step)
+    clock.flush()
+    assert ran == 2
+    clock.drain()
+    assert ran == 4
+    clock.drain()
+    assert ran == 5
+
+
+def test_negative_batch_budget_rejected():
+    clock = FakeClock()
+    with pytest.raises(ReactiveException):
+        Scheduler(clock=clock, max_batch_seconds=-1)
+    with pytest.raises(ReactiveException):
+        Scheduler(clock=clock, max_batch_items=0)
+
+
+def test_threaded_run_blocks_until_action_completes_and_returns_result():
+    sched = Scheduler("blocking")
+    started = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    result: list[object] = []
+
+    def slow():
+        started.set()
+        release.wait(timeout=2.0)
+        return "done"
+
+    def caller():
+        result.append(sched.run(slow))
+        finished.set()
+
+    t = threading.Thread(target=caller)
+    t.start()
+    assert started.wait(timeout=2.0)
+    assert not finished.wait(timeout=0.1)
+    release.set()
+    assert finished.wait(timeout=2.0)
+    t.join(timeout=2.0)
+    assert result == ["done"]
+    sched.shutdown()
+    assert sched.wait_finished(timeout=2.0)

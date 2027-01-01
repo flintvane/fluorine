@@ -27,7 +27,8 @@ def test_dictionary_per_key_and_diff():
 
     d["a"] = 10
     clock.drain()
-    assert (a_seen, b_seen, count_seen) == ([1, 10], [False], [1, 2])
+    # count subscribes to the whole dictionary, so a value replacement reruns it
+    assert (a_seen, b_seen, count_seen) == ([1, 10], [False], [1, 2, 2])
 
     d["b"] = 2
     clock.drain()

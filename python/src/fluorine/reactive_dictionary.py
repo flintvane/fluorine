@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
+from ._keys import EqKey, EqMap
 from .errors import ReactiveException
 from .reactive_list import ChangeKind
 from .register import Register, Signal, default_equals
@@ -34,7 +35,7 @@ class DictionaryVersion(Generic[K, V]):
         entries: dict[K, V],
         value_equals: Callable[[V, V], bool] = default_equals,
     ) -> None:
-        self._entries: dict[K, V] = dict(entries)
+        self._entries: EqMap = entries.copy() if isinstance(entries, EqMap) else EqMap(entries)
         self._value_equals = value_equals
 
     @property
@@ -110,10 +111,11 @@ class ReactiveDictionary(Register[DictionaryVersion[K, V]], Generic[K, V]):
         if not callable(veq):
             raise ReactiveException("value_equals must be callable")
         self._value_equals: Callable[[Any, Any], bool] = veq
-        self._entries: dict[K, V] = dict(entries)
+        self._entries: EqMap = EqMap(dict(entries) if isinstance(entries, Mapping) else dict(entries))
         self._col_lock = threading.RLock()
         self._count_signal = Signal()
-        self._key_signals: dict[K, Signal] = {}
+        self._key_signals: dict[EqKey, Signal] = {}
+        self._presence_signals: dict[EqKey, Signal] = {}
         super().__init__(DictionaryVersion(self._entries, veq), name=name)
 
     @property
@@ -127,15 +129,33 @@ class ReactiveDictionary(Register[DictionaryVersion[K, V]], Generic[K, V]):
         raise ReactiveException("ReactiveDictionary.value is read-only")
 
     def _get_key_signal(self, key: K) -> Signal:
-        sig = self._key_signals.get(key)
+        """Signal for readers of the value stored under key."""
+        ek = EqKey(key)
+        sig = self._key_signals.get(ek)
         if sig is None:
             sig = Signal()
-            self._key_signals[key] = sig
+            self._key_signals[ek] = sig
         return sig
+
+    def _get_presence_signal(self, key: K) -> Signal:
+        """Signal for readers of whether key is present."""
+        ek = EqKey(key)
+        sig = self._presence_signals.get(ek)
+        if sig is None:
+            sig = Signal()
+            self._presence_signals[ek] = sig
+        return sig
+
+    def _fire_key(self, key: K, presence: bool, to_trigger: list[Signal]) -> None:
+        ek = EqKey(key)
+        if presence and ek in self._presence_signals:
+            to_trigger.append(self._presence_signals[ek])
+        if ek in self._key_signals:
+            to_trigger.append(self._key_signals[ek])
 
     @property
     def count(self) -> int:
-        self._count_signal.record_read()
+        self.record_read()
         with self._col_lock:
             return len(self._entries)
 
@@ -144,7 +164,7 @@ class ReactiveDictionary(Register[DictionaryVersion[K, V]], Generic[K, V]):
 
     def contains_key(self, key: K) -> bool:
         with self._col_lock:
-            sig = self._get_key_signal(key)
+            sig = self._get_presence_signal(key)
         sig.record_read()
         with self._col_lock:
             return key in self._entries
@@ -191,8 +211,7 @@ class ReactiveDictionary(Register[DictionaryVersion[K, V]], Generic[K, V]):
             self._value = DictionaryVersion(self._entries, self._value_equals)
             if not existed:
                 to_trigger.append(self._count_signal)
-            if key in self._key_signals:
-                to_trigger.append(self._key_signals[key])
+            self._fire_key(key, presence=not existed, to_trigger=to_trigger)
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
@@ -206,8 +225,7 @@ class ReactiveDictionary(Register[DictionaryVersion[K, V]], Generic[K, V]):
             del self._entries[key]
             self._value = DictionaryVersion(self._entries, self._value_equals)
             to_trigger.append(self._count_signal)
-            if key in self._key_signals:
-                to_trigger.append(self._key_signals[key])
+            self._fire_key(key, presence=True, to_trigger=to_trigger)
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
@@ -227,8 +245,7 @@ class ReactiveDictionary(Register[DictionaryVersion[K, V]], Generic[K, V]):
             self._value = DictionaryVersion(self._entries, self._value_equals)
             to_trigger.append(self._count_signal)
             for k in old_keys:
-                if k in self._key_signals:
-                    to_trigger.append(self._key_signals[k])
+                self._fire_key(k, presence=True, to_trigger=to_trigger)
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()

@@ -241,3 +241,242 @@ def test_weak_reactor_kept_alive_by_live_register():
     del reg
     gc.collect()
     assert ref() is None
+
+
+def test_subscription_kept_when_read_normally_and_paused():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    reg = Register(0)
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        _ = reg.value
+        Reaction.pause(lambda: reg.value)
+
+    reactor.add(rx)
+    clock.drain()
+    reg.value = 1
+    clock.drain()
+    assert runs == 2
+
+
+def test_own_write_seen_at_once_and_queues_one_later_run():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    reg = Register(0)
+    seen: list[int] = []
+
+    def rx():
+        if reg.value == 0:
+            reg.value = 4
+        seen.append(reg.value)
+
+    reactor.add(rx)
+    clock.drain()
+    assert seen == [4, 4]
+
+
+def test_triggers_before_run_coalesce_and_keep_first_queue_position():
+    clock = FakeClock()
+    scheduler = Scheduler(clock=clock)
+    reactor = Reactor(scheduler)
+    order: list[str] = []
+    record = False
+
+    first = reactor.add(lambda: order.append("r1") if record else None)
+    second = reactor.add(lambda: order.append("r2") if record else None)
+    clock.drain()
+    record = True
+    scheduler.queue(lambda: order.append("a1"))
+    first.trigger()
+    reactor.queue(lambda: order.append("a2"))
+    second.trigger()
+    scheduler.queue(lambda: order.append("a3"))
+    first.trigger()
+    clock.drain()
+    assert order == ["a1", "r1", "a2", "r2", "a3"]
+
+
+def test_self_trigger_goes_to_end_of_queue():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    reg = Register(0)
+    order: list[str] = []
+    go = False
+    second = reactor.add(lambda: order.append("r2") if go else None)
+    third = reactor.add(lambda: order.append("r3") if go else None)
+
+    def first_fn():
+        value = reg.value
+        if not go:
+            return
+        order.append("r1")
+        if value == 0:
+            second.trigger()
+            third.trigger()
+        if value < 3:
+            reg.value = value + 1
+
+    first = reactor.add(first_fn)
+    clock.drain()
+    go = True
+    first.trigger()
+    clock.drain()
+    assert order == ["r1", "r2", "r3", "r1", "r1", "r1"]
+
+
+def test_several_writes_from_one_reaction_seen_together():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    a, b = Register(0), Register(0)
+    seen: list[tuple[int, int]] = []
+    write = False
+
+    def writer_fn():
+        if not write:
+            return
+        a.value = 1
+        b.value = 2
+
+    writer = reactor.add(writer_fn)
+    reactor.add(lambda: seen.append((a.value, b.value)))
+    clock.drain()
+    seen.clear()
+    write = True
+    writer.trigger()
+    clock.drain()
+    assert seen == [(1, 2)]
+
+
+def test_pause_returns_value_and_restores_recording_when_function_throws():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    tracked, hidden = Register(0), Register(1)
+    runs = 0
+    peeked = 0
+
+    def boom():
+        raise RuntimeError("x")
+
+    def rx():
+        nonlocal runs, peeked
+        runs += 1
+        peeked = Reaction.pause(lambda: hidden.value)
+        with pytest.raises(RuntimeError, match="x"):
+            Reaction.pause(boom)
+        _ = tracked.value
+
+    reactor.add(rx)
+    clock.drain()
+    assert peeked == 1
+    hidden.value = 5
+    clock.drain()
+    assert runs == 1
+    tracked.value = 1
+    clock.drain()
+    assert runs == 2
+
+
+def test_pause_outside_reaction_does_nothing():
+    scope = Reaction.pause()
+    scope.dispose()
+    scope.dispose()
+    assert Reaction.pause(lambda: 7) == 7
+    assert Reaction.is_recording is False
+    Reaction.run_after(10)
+    Reaction.run_not_before(10)
+
+
+def test_writes_made_while_paused_still_trigger():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    reg = Register(0)
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        value = reg.value
+
+        def paused():
+            if value == 0:
+                reg.value = 1
+
+        Reaction.pause(paused)
+
+    reactor.add(rx)
+    clock.drain()
+    assert reg.value == 1
+    assert runs == 2
+
+
+def test_null_lambda_is_empty_and_null_actions_ignored():
+    clock = FakeClock()
+    scheduler = Scheduler(clock=clock)
+    reactor = Reactor(scheduler)
+    reaction = reactor.add(None)
+    scheduler.queue(None)
+    scheduler.queue(None, 10)
+    reactor.queue(None)
+    clock.drain()
+    assert reaction is not None
+    assert not reaction.is_disposed
+
+
+def test_run_that_disposes_itself_ignores_reads_after_dispose():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    a, b = Register(0), Register(0)
+    runs = 0
+    self_ref: list[Reaction] = []
+
+    def rx():
+        nonlocal runs
+        _ = a.value
+        self_ref[0].dispose()
+        _ = b.value
+        runs += 1
+
+    self_ref.append(reactor.add(rx))
+    clock.drain()
+    assert runs == 1
+    a.value = 1
+    b.value = 1
+    clock.drain()
+    assert runs == 1
+
+
+def test_clear_and_reactor_dispose_dispose_every_reaction():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    reg = Register(0)
+    first = 0
+    second = 0
+
+    def f():
+        nonlocal first
+        first += 1
+        _ = reg.value
+
+    reactor.add(f)
+    clock.drain()
+    reactor.clear()
+    reg.value = 1
+    clock.drain()
+    assert first == 1
+
+    def s():
+        nonlocal second
+        second += 1
+        _ = reg.value
+
+    r2 = reactor.add(s)
+    clock.drain()
+    assert second == 1
+    reactor.dispose()
+    assert r2.is_disposed
+    reg.value = 2
+    clock.drain()
+    assert second == 1

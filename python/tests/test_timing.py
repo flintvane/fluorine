@@ -81,8 +81,156 @@ def test_earlier_trigger_moves_run_earlier_later_does_not():
     assert times == [0.0, 0.4]
 
 
-def test_run_after_outside_reaction_raises():
+def test_run_after_outside_reaction_does_nothing():
+    Reaction.run_after(0.1)
+    Reaction.run_not_before(0.1)
+
+
+def test_ordinary_trigger_or_write_moves_future_start_to_now():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    reg = Register(0)
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        _ = reg.value
+
+    reaction = reactor.add(rx)
+    clock.drain()
+    reaction.trigger(5.0)
+    reaction.trigger()
+    clock.drain()
+    assert runs == 2
+
+    reaction.trigger(5.0)
+    reg.value = 1
+    clock.drain()
+    assert runs == 3
+    clock.advance(5.0)
+    assert runs == 3
+
+
+def test_later_suspension_holds_queued_reaction():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+
+    reaction = reactor.add(rx)
+    clock.drain()
+    reaction.suspend(0.8)
+    reaction.suspend(0.1)
+    reaction.trigger()
+    clock.advance(0.799)
+    assert runs == 1
+    clock.advance(0.001)
+    assert runs == 2
+    clock.advance(1.0)
+    assert runs == 2
+
+
+def test_suspension_alone_does_not_run_reaction():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+
+    reaction = reactor.add(rx)
+    clock.drain()
+    reaction.suspend(0.2)
+    clock.advance(0.5)
+    assert runs == 1
+    reaction.trigger()
+    clock.drain()
+    assert runs == 2
+
+
+def test_later_of_future_start_and_suspension_wins():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        if runs == 1:
+            Reaction.run_after(1.0)
+            Reaction.run_not_before(0.5)
+
+    reactor.add(rx)
+    clock.drain()
+    clock.advance(0.499)
+    assert runs == 1
+    clock.advance(0.001)
+    assert runs == 1
+    clock.advance(0.5)
+    assert runs == 2
+
+
+def test_dispose_clears_suspension():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    reg = Register(0)
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        _ = reg.value
+
+    reaction = reactor.add(rx)
+    clock.drain()
+    reaction.suspend(10.0)
+    reaction.dispose()
+    clock.drain()
+    reg.value = 1
+    clock.drain()
+    assert runs == 1
+
+
+def test_delayed_action_waits_and_is_dropped_when_shutdown_begins():
+    clock = FakeClock()
+    scheduler = Scheduler(clock=clock)
+    reactor = Reactor(scheduler)
+    hits = {"a": 0, "b": 0, "dropped": 0}
+
+    def a():
+        hits["a"] += 1
+
+    def b():
+        hits["b"] += 1
+
+    def dropped():
+        hits["dropped"] += 1
+
+    scheduler.queue(a, 0.8)
+    reactor.queue(b, 0.8)
+    clock.advance(0.799)
+    assert hits["a"] == 0 and hits["b"] == 0
+    clock.advance(0.001)
+    assert hits["a"] == 1 and hits["b"] == 1
+
+    scheduler.queue(dropped, 5.0)
+    scheduler.shutdown()
+    clock.advance(10.0)
+    assert hits["dropped"] == 0
+    assert scheduler.is_finished is True
+
+
+def test_negative_or_nan_delay_rejected():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    reaction = reactor.add(lambda: None)
+    clock.drain()
     with pytest.raises(ReactiveException):
-        Reaction.run_after(0.1)
+        reaction.trigger(-1)
     with pytest.raises(ReactiveException):
-        Reaction.run_not_before(0.1)
+        reactor.queue(lambda: None, float("nan"))

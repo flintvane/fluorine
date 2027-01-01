@@ -162,7 +162,7 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
 
     @property
     def count(self) -> int:
-        self._count_signal.record_read()
+        self.record_read()
         with self._col_lock:
             return bt.count(self._root)
 

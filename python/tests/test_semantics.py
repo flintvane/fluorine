@@ -224,3 +224,105 @@ def test_collection_clear_and_list_mutations():
     hs = ReactiveHashedSet(["a", "b"])
     hs.clear()
     assert len(hs) == 0
+
+
+def test_computed_unchanged_when_function_throws_and_dispose_stops_updates():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    errors: list[BaseException] = []
+    Reactive.unhandled_exception = errors.append
+    source = Register(1)
+    dest = Register(5)
+    fail = True
+
+    def compute():
+        value = source.value
+        if fail:
+            raise RuntimeError("compute")
+        return value * 2
+
+    reaction = reactor.computed(dest, compute)
+    clock.drain()
+    assert dest.value == 5
+    assert len(errors) == 1
+    fail = False
+    source.value = 3
+    clock.drain()
+    assert dest.value == 6
+    reaction.dispose()
+    source.value = 10
+    clock.drain()
+    assert dest.value == 6
+
+
+def test_read_inside_equals_is_attributed_to_running_reaction():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    other = Register(0)
+
+    def eq(nxt, prev):
+        _ = other.value
+        return nxt == prev
+
+    reg = Register(0, equals=eq)
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        if runs == 1:
+            reg.value = 1
+
+    reactor.add(rx)
+    clock.drain()
+    assert runs == 1
+    other.value = 1
+    clock.drain()
+    assert runs == 2
+
+
+def test_reaction_created_by_another_reaction_is_queued():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    created = 0
+
+    def outer():
+        nonlocal created
+        if created > 0:
+            return
+        created += 1
+
+        def inner():
+            nonlocal created
+            created += 1
+
+        reactor.add(inner)
+
+    reactor.add(outer)
+    clock.drain()
+    assert created == 2
+
+
+def test_manual_trigger_queues_readers_without_subscribing():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    reg = Register(1, name="shadow")
+    seen: list[int] = []
+    runs = 0
+
+    def reader():
+        reg.record_read()
+        seen.append(reg.value)
+
+    def silent():
+        nonlocal runs
+        runs += 1
+
+    reactor.add(reader)
+    reactor.add(silent)
+    clock.drain()
+    reg.trigger_reactions()
+    clock.drain()
+    assert seen == [1, 1]
+    assert runs == 1
+    assert reg.name == "shadow"

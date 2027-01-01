@@ -6,6 +6,7 @@ import threading
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any, Generic, TypeVar
 
+from ._keys import check_index
 from .errors import ReactiveException
 from .reactive_list import ChangeKind, ListChange
 from .register import Register, Signal, default_equals
@@ -114,8 +115,7 @@ class ReactiveArray(Register[ArrayVersion[T]], Generic[T]):
         return sig
 
     def at(self, index: int) -> T:
-        if index < 0:
-            raise IndexError("array index out of range")
+        check_index(index)
         with self._col_lock:
             sig = self._get_index_signal(index)
         sig.record_read()
@@ -131,8 +131,7 @@ class ReactiveArray(Register[ArrayVersion[T]], Generic[T]):
         self.set_at(index, value)
 
     def set_at(self, index: int, value: T) -> bool:
-        if index < 0:
-            raise IndexError("array index out of range")
+        check_index(index)
         sig: Signal | None = None
         with self._col_lock:
             if index >= len(self._items):

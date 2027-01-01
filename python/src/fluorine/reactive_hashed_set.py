@@ -120,7 +120,7 @@ class ReactiveHashedSet(Register[HashedSetVersion[T]], Generic[T]):
 
     @property
     def count(self) -> int:
-        self._count_signal.record_read()
+        self.record_read()
         with self._col_lock:
             return ht.count(self._root)
 

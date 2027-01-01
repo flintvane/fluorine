@@ -134,7 +134,7 @@ class Reaction(metaclass=_ReactionMeta):
         delay_sec = normalize_delay(delay)
         reaction = ambient.current_reaction.get()
         if reaction is None:
-            raise ReactiveException("run_after can only be called inside a running reaction")
+            return
         reaction.trigger(delay_sec)
 
     @staticmethod
@@ -143,7 +143,7 @@ class Reaction(metaclass=_ReactionMeta):
         delay_sec = normalize_delay(delay)
         reaction = ambient.current_reaction.get()
         if reaction is None:
-            raise ReactiveException("run_not_before can only be called inside a running reaction")
+            return
         reaction.suspend(delay_sec)
 
     def trigger(self, delay: float | int | timedelta = 0.0) -> None:
@@ -225,11 +225,21 @@ class Reaction(metaclass=_ReactionMeta):
                 self._unsubscribe_stale(gen)
 
     def _nested_run(self, already_outer: bool) -> None:
+        """Run inline. Executing a reaction that is already running (paused) merges into
+        that outer run: the lambda runs again, and dependencies read by either invocation
+        belong to the same run."""
         if self._disposed:
             return
-        if already_outer:
-            raise ReactiveException("Cannot recursively execute a reaction that is already running")
-        self._run()
+        if not already_outer:
+            self._run()
+            return
+        tok_cur = ambient.current_reaction.set(self)
+        tok_rec = ambient.recording_reaction.set(self)
+        try:
+            safe_invoke(self._action)
+        finally:
+            ambient.recording_reaction.reset(tok_rec)
+            ambient.current_reaction.reset(tok_cur)
 
 
 def _pause_recording() -> PauseScope:

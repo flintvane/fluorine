@@ -103,3 +103,52 @@ def test_signal_record_and_trigger():
     assert count == 1  # never inline
     clock.drain()
     assert count == 2
+
+
+def test_exchange_does_not_subscribe_the_writer():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    reg = Register(1)
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        assert reg.exchange(1) == (False, 1)
+
+    reactor.add(rx)
+    clock.drain()
+    assert runs == 1
+    assert reg.set_value(2) is True
+    assert reg.exchange(3) == (True, 2)
+    clock.drain()
+    assert runs == 1
+
+
+def test_signal_paused_read_does_not_subscribe():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    refresh = Signal("refresh")
+    runs = 0
+    paused_runs = 0
+
+    def watch():
+        nonlocal runs
+        runs += 1
+        refresh.record_read()
+
+    def paused():
+        nonlocal paused_runs
+        paused_runs += 1
+        Reaction.pause(lambda: refresh.record_read())
+
+    from fluorine import Reaction
+
+    named = reactor.add("watch", watch)
+    reactor.add(paused)
+    clock.drain()
+    assert named.name == "watch"
+    refresh.trigger_reactions()
+    clock.drain()
+    assert runs == 2
+    assert paused_runs == 1

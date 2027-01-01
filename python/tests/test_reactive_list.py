@@ -36,20 +36,20 @@ def test_list_per_index_count_and_presence_subscriptions():
     clock.drain()
     assert (idx0_runs, count_runs, has30_runs) == (1, 1, 1)
 
-    # Updating index 1 does not wake idx0, count, or has30
+    # Updating index 1 does not wake idx0 or has30; count subscribes to the whole list
     lst[1] = 25
     clock.drain()
-    assert (idx0_runs, count_runs, has30_runs) == (1, 1, 1)
+    assert (idx0_runs, count_runs, has30_runs) == (1, 2, 1)
 
     # Appending 30 wakes count and has30, not idx0
     lst.append(30)
     clock.drain()
-    assert (idx0_runs, count_runs, has30_runs) == (1, 2, 2)
+    assert (idx0_runs, count_runs, has30_runs) == (1, 3, 2)
 
     # Appending second 30 wakes count, NOT has30 (still present)
     lst.append(30)
     clock.drain()
-    assert (idx0_runs, count_runs, has30_runs) == (1, 3, 2)
+    assert (idx0_runs, count_runs, has30_runs) == (1, 4, 2)
 
 
 def test_list_negative_and_oob_index_semantics():

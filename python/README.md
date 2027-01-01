@@ -145,3 +145,15 @@ Note: a coroutine returned by a synchronous reaction function is not awaited and
 - **Async functions:** a coroutine returned by a reaction function is not awaited and is closed rather than becoming part of the reaction run; reads after `await` in an async coroutine are not recorded.
 - **Disposal & pause:** disposing a reaction drops its subscriptions immediately and skips any already-queued run. A pause scope belongs strictly to the reaction run that created it.
 - **UI bindings:** no UI framework bindings (WPF/WinForms/Blazor/AutoNotify).
+- **Pictures and collection API:** collections expose their snapshot as `.value` (a `ListVersion`, `DictionaryVersion`, `SetVersion`, ...). There are no separate `.entries` / `.values` picture properties as in the JavaScript port, and a `ReactiveQueue` does expose a tuple snapshot through `.value`. Snapshots are tuples or mappings rather than frozen JavaScript objects. `ReactiveDictionary` and `ReactiveSet` accept `None` as a key or element.
+- **`Reactor(None)`:** Python cannot tell an omitted scheduler from `None`, so `Reactor(None)` behaves like `Reactor()` and uses the current scheduler, then the default.
+- **Coroutines:** unlike the JavaScript port, which logs a rejected promise returned by a reaction, Python closes a returned coroutine without reporting it.
+
+## TODO
+
+Test parity with the JavaScript suite is partial. Core modules (execute, reaction, register, scheduler, timing, when, unwrap, semantics) have ported tests. Still to port from `js/test/`:
+
+- `reactiveList.test.js`: construction, insert/remove edge cases, index tracking across shifts, past-end reads, presence, clear, `indexOf`, enumeration, pictures and diffs.
+- `reactiveDictionary.test.js`: construction, NaN keys, presence versus value, missing-key `get`, clear, enumeration, pictures and diffs, `apply`.
+- `reactiveSet.test.js`, `reactiveArray.test.js`, `reactiveQueue.test.js`, and the sorted, hashed and multi collections: the remaining construction, edit, tracking and diff cases.
+- JavaScript `apply` / bulk `set` on dictionaries and sets, `Version` class attributes, and rejection of a picture from another collection in `diff` are not implemented.

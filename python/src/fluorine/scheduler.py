@@ -121,6 +121,7 @@ class Scheduler(metaclass=_SchedulerMeta):
 
         self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
+        self._micro_gen: int = 0
         self._finishing: bool = False
         self._finished: bool = False
         self._finished_event = threading.Event()
@@ -426,6 +427,16 @@ class Scheduler(metaclass=_SchedulerMeta):
         else:
             self._schedule_clock_turn()
 
+    def _post_microtask(self) -> None:
+        """Post a clock turn as a microtask. A later yield can invalidate it."""
+        assert isinstance(self._clock, FakeClock)
+        gen = self._micro_gen
+        def turn() -> None:
+            if gen != self._micro_gen:
+                return
+            self._clock_turn()
+        self._clock.queue_microtask(turn)
+
     def _schedule_clock_turn(self, force_timer: bool = False) -> None:
         """Schedule a turn on FakeClock (caller holds self._lock)."""
         assert isinstance(self._clock, FakeClock)
@@ -435,7 +446,7 @@ class Scheduler(metaclass=_SchedulerMeta):
             if self._posted != "micro":
                 self._cancel_clock_timer()
                 self._posted = "micro"
-                self._clock.queue_microtask(self._clock_turn)
+                self._post_microtask()
             return
         if not self._heap:
             self._cancel_clock_timer()
@@ -447,10 +458,14 @@ class Scheduler(metaclass=_SchedulerMeta):
             if self._posted != "micro":
                 self._cancel_clock_timer()
                 self._posted = "micro"
-                self._clock.queue_microtask(self._clock_turn)
+                self._post_microtask()
         else:
             if self._posted == "micro":
-                return
+                if not force_timer:
+                    return
+                # Yielding: drop the pending microtask so the next turn waits for a timer.
+                self._micro_gen += 1
+                self._posted = None
             delay = max(0.0, next_due - now)
             target_due = now + delay
             if self._posted == "timer" and self._timer_due is not None and self._timer_due <= target_due:

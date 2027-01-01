@@ -7,6 +7,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
+from ._keys import EqKey, EqMap, EqSet
 from .errors import ReactiveException
 from .reactive_list import ChangeKind
 from .register import Register, Signal
@@ -28,7 +29,7 @@ class MultiDictVersion(Generic[K, V]):
     __slots__ = ("_map",)
 
     def __init__(self, mapping: dict[K, frozenset[V]]) -> None:
-        self._map: dict[K, frozenset[V]] = dict(mapping)
+        self._map: EqMap = mapping.copy() if isinstance(mapping, EqMap) else EqMap(mapping)
 
     @property
     def count(self) -> int:
@@ -68,17 +69,19 @@ class MultiDictVersion(Generic[K, V]):
     def diff(self, previous: MultiDictVersion[K, V] | None) -> list[MultiDictChange[K, V]]:
         if previous is self:
             return []
-        old_map = {} if previous is None else previous._map
+        old_map = EqMap() if previous is None else previous._map
         new_map = self._map
         changes: list[MultiDictChange[K, V]] = []
-        all_keys = set(old_map.keys()) | set(new_map.keys())
+        all_keys = list(new_map.keys()) + [k for k in old_map.keys() if k not in new_map]
         for k in all_keys:
-            old_vs = old_map.get(k, frozenset())
-            new_vs = new_map.get(k, frozenset())
-            for v in new_vs - old_vs:
-                changes.append(MultiDictChange(ChangeKind.ADDED, k, v))
-            for v in old_vs - new_vs:
-                changes.append(MultiDictChange(ChangeKind.REMOVED, k, v))
+            old_vs = old_map.get(k) or EqSet()
+            new_vs = new_map.get(k) or EqSet()
+            for v in new_vs:
+                if v not in old_vs:
+                    changes.append(MultiDictChange(ChangeKind.ADDED, k, v))
+            for v in old_vs:
+                if v not in new_vs:
+                    changes.append(MultiDictChange(ChangeKind.REMOVED, k, v))
         return changes
 
     def __repr__(self) -> str:
@@ -94,17 +97,21 @@ class ReactiveMultiDictionary(Register[MultiDictVersion[K, V]], Generic[K, V]):
         *,
         name: str | None = None,
     ) -> None:
-        self._map: dict[K, set[V]] = {}
+        self._map: EqMap = EqMap()
         for k, v in pairs:
-            self._map.setdefault(k, set()).add(v)
+            vs = self._map.get(k)
+            if vs is None:
+                vs = EqSet()
+                self._map[k] = vs
+            vs.add(v)
         self._col_lock = threading.RLock()
         self._count_signal = Signal()
-        self._key_signals: dict[K, Signal] = {}
-        self._pair_signals: dict[tuple[K, V], Signal] = {}
+        self._key_signals: dict[EqKey, Signal] = {}
+        self._pair_signals: dict[tuple[EqKey, EqKey], Signal] = {}
         super().__init__(self._snapshot(), name=name)
 
     def _snapshot(self) -> MultiDictVersion[K, V]:
-        return MultiDictVersion({k: frozenset(vs) for k, vs in self._map.items()})
+        return MultiDictVersion(EqMap([(k, vs.copy()) for k, vs in self._map.items()]))
 
     @property
     def value(self) -> MultiDictVersion[K, V]:
@@ -117,14 +124,15 @@ class ReactiveMultiDictionary(Register[MultiDictVersion[K, V]], Generic[K, V]):
         raise ReactiveException("ReactiveMultiDictionary.value is read-only")
 
     def _get_key_signal(self, key: K) -> Signal:
-        sig = self._key_signals.get(key)
+        ek = EqKey(key)
+        sig = self._key_signals.get(ek)
         if sig is None:
             sig = Signal()
-            self._key_signals[key] = sig
+            self._key_signals[ek] = sig
         return sig
 
     def _get_pair_signal(self, key: K, value: V) -> Signal:
-        pair = (key, value)
+        pair = (EqKey(key), EqKey(value))
         sig = self._pair_signals.get(pair)
         if sig is None:
             sig = Signal()
@@ -133,7 +141,7 @@ class ReactiveMultiDictionary(Register[MultiDictVersion[K, V]], Generic[K, V]):
 
     @property
     def count(self) -> int:
-        self._count_signal.record_read()
+        self.record_read()
         with self._col_lock:
             return len(self._map)
 
@@ -177,16 +185,16 @@ class ReactiveMultiDictionary(Register[MultiDictVersion[K, V]], Generic[K, V]):
                 return False
             new_key = vs is None
             if vs is None:
-                vs = set()
+                vs = EqSet()
                 self._map[key] = vs
             vs.add(value)
             self._value = self._snapshot()
             if new_key:
                 to_trigger.append(self._count_signal)
-            if key in self._key_signals:
-                to_trigger.append(self._key_signals[key])
-            if (key, value) in self._pair_signals:
-                to_trigger.append(self._pair_signals[(key, value)])
+            if EqKey(key) in self._key_signals:
+                to_trigger.append(self._key_signals[EqKey(key)])
+            if (EqKey(key), EqKey(value)) in self._pair_signals:
+                to_trigger.append(self._pair_signals[(EqKey(key), EqKey(value))])
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
@@ -205,10 +213,10 @@ class ReactiveMultiDictionary(Register[MultiDictVersion[K, V]], Generic[K, V]):
             self._value = self._snapshot()
             if removed_key:
                 to_trigger.append(self._count_signal)
-            if key in self._key_signals:
-                to_trigger.append(self._key_signals[key])
-            if (key, value) in self._pair_signals:
-                to_trigger.append(self._pair_signals[(key, value)])
+            if EqKey(key) in self._key_signals:
+                to_trigger.append(self._key_signals[EqKey(key)])
+            if (EqKey(key), EqKey(value)) in self._pair_signals:
+                to_trigger.append(self._pair_signals[(EqKey(key), EqKey(value))])
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
@@ -222,8 +230,8 @@ class ReactiveMultiDictionary(Register[MultiDictVersion[K, V]], Generic[K, V]):
                 return False
             self._value = self._snapshot()
             to_trigger.append(self._count_signal)
-            if key in self._key_signals:
-                to_trigger.append(self._key_signals[key])
+            if EqKey(key) in self._key_signals:
+                to_trigger.append(self._key_signals[EqKey(key)])
             for v in vs:
                 if (key, v) in self._pair_signals:
                     to_trigger.append(self._pair_signals[(key, v)])
@@ -242,11 +250,11 @@ class ReactiveMultiDictionary(Register[MultiDictVersion[K, V]], Generic[K, V]):
             self._value = self._snapshot()
             to_trigger.append(self._count_signal)
             for k, vs in old:
-                if k in self._key_signals:
-                    to_trigger.append(self._key_signals[k])
+                if EqKey(k) in self._key_signals:
+                    to_trigger.append(self._key_signals[EqKey(k)])
                 for v in vs:
-                    if (k, v) in self._pair_signals:
-                        to_trigger.append(self._pair_signals[(k, v)])
+                    if (EqKey(k), EqKey(v)) in self._pair_signals:
+                        to_trigger.append(self._pair_signals[(EqKey(k), EqKey(v))])
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Generic, TypeVar
 
+from ._keys import check_index
 from .errors import ReactiveException
 from .register import Register, Signal, default_equals
 
@@ -42,6 +43,7 @@ class ListVersion(Generic[T]):
     ) -> None:
         self._items: tuple[T, ...] = items
         self._equals = equals
+
 
     @property
     def count(self) -> int:
@@ -156,9 +158,21 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
                 to_fire.append(sig)
         return to_fire
 
+    def _shifted_index_signals(self, old_items: list[T], new_items: list[T]) -> list[Signal]:
+        """Index watches whose slot now holds a different value (or lost/gained one)."""
+        out: list[Signal] = []
+        for idx, sig in self._index_signals.items():
+            old_has = idx < len(old_items)
+            new_has = idx < len(new_items)
+            if not old_has and not new_has:
+                continue
+            if old_has != new_has or not self._item_equals(old_items[idx], new_items[idx]):
+                out.append(sig)
+        return out
+
     @property
     def count(self) -> int:
-        self._count_signal.record_read()
+        self.record_read()
         with self._col_lock:
             return len(self._items)
 
@@ -166,8 +180,7 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
         return self.count
 
     def at(self, index: int) -> T:
-        if index < 0:
-            raise IndexError("list index out of range")
+        check_index(index)
         with self._col_lock:
             sig = self._get_index_signal(index)
         sig.record_read()
@@ -183,8 +196,7 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
         self.set_at(index, value)
 
     def set_at(self, index: int, value: T) -> bool:
-        if index < 0:
-            raise IndexError("list index out of range")
+        check_index(index)
         to_trigger: list[Signal] = []
         with self._col_lock:
             if index >= len(self._items):
@@ -242,8 +254,7 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
         self.append(item)
 
     def insert(self, index: int, item: T) -> None:
-        if index < 0:
-            raise IndexError("list index out of range")
+        check_index(index)
         to_trigger: list[Signal] = []
         with self._col_lock:
             if index > len(self._items):
@@ -252,17 +263,14 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
             self._items.insert(index, item)
             self._value = ListVersion(tuple(self._items), self._item_equals)
             to_trigger.append(self._count_signal)
-            for idx, sig in self._index_signals.items():
-                if idx >= index:
-                    to_trigger.append(sig)
+            to_trigger.extend(self._shifted_index_signals(old_items, self._items))
             to_trigger.extend(self._presence_signals_to_fire(old_items, self._items))
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
 
     def remove_at(self, index: int) -> T:
-        if index < 0:
-            raise IndexError("list index out of range")
+        check_index(index)
         to_trigger: list[Signal] = []
         with self._col_lock:
             if index >= len(self._items):
@@ -271,9 +279,7 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
             removed = self._items.pop(index)
             self._value = ListVersion(tuple(self._items), self._item_equals)
             to_trigger.append(self._count_signal)
-            for idx, sig in self._index_signals.items():
-                if idx >= index:
-                    to_trigger.append(sig)
+            to_trigger.extend(self._shifted_index_signals(old_items, self._items))
             to_trigger.extend(self._presence_signals_to_fire(old_items, self._items))
         for sig in to_trigger:
             sig.trigger_reactions()
@@ -305,9 +311,7 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
             self._items.clear()
             self._value = ListVersion((), self._item_equals)
             to_trigger.append(self._count_signal)
-            for idx, sig in self._index_signals.items():
-                if idx < len(old_items):
-                    to_trigger.append(sig)
+            to_trigger.extend(self._shifted_index_signals(old_items, self._items))
             to_trigger.extend(self._presence_signals_to_fire(old_items, self._items))
         for sig in to_trigger:
             sig.trigger_reactions()
