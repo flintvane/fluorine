@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-from fluorine import FakeClock, Reactor, Scheduler
-from fluorine.reactive_dictionary import ReactiveDictionary
+import pytest
+
+from fluorine import FakeClock, Reactive, ReactiveException, Reactor, Scheduler
+from fluorine.reactive_dictionary import DictChange, ReactiveDictionary
 from fluorine.reactive_list import ChangeKind
 
 
@@ -41,3 +43,106 @@ def test_dictionary_per_key_and_diff():
         (ChangeKind.UPDATED, "a", 10, 1),
         (ChangeKind.ADDED, "b", 2, None),
     }
+
+
+def test_dictionary_nan_is_one_key_and_keeps_first_key_instance():
+    a = float("nan")
+    b = float("nan")
+    d = ReactiveDictionary({a: 1})
+    assert d.contains_key(b)
+    assert d.set(b, 2) is True
+    assert len(d) == 1
+    assert d.get(a) == 2
+    assert d.value.keys[0] is a
+
+
+def test_dictionary_presence_is_separate_from_value():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    d = ReactiveDictionary({"a": 1})
+    presence = []
+    values = []
+    missing = []
+    reactor.add(lambda: presence.append("a" in d))
+    reactor.add(lambda: values.append(d.get("a")))
+    reactor.add(lambda: missing.append(d.try_get_value("b")))
+    clock.drain()
+    d["a"] = 2
+    clock.drain()
+    assert presence == [True]
+    assert values == [1, 2]
+    assert missing == [(False, None)]
+    d["b"] = 5
+    clock.drain()
+    assert missing[-1] == (True, 5)
+    d.clear()
+    clock.drain()
+    assert presence == [True, False]
+
+
+def test_dictionary_get_subscribes_before_missing_key_raises():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    errors = []
+    Reactive.unhandled_exception = errors.append
+    d = ReactiveDictionary()
+    runs = 0
+    seen = []
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        seen.append(d["k"])
+
+    reactor.add(rx)
+    clock.drain()
+    assert runs == 1 and len(errors) == 1
+    d["k"] = 3
+    clock.drain()
+    assert seen == [3]
+
+
+def test_dictionary_apply_orders_removed_added_updated_and_rejects_bad_recipe():
+    d = ReactiveDictionary({"a": 1, "b": 2})
+    assert d.apply([
+        DictChange(ChangeKind.UPDATED, "a", 10),
+        DictChange(ChangeKind.REMOVED, "b"),
+        DictChange(ChangeKind.ADDED, "c", 3),
+    ]) is True
+    assert dict(d.value.items()) == {"a": 10, "c": 3}
+    before = d.value
+    with pytest.raises(ReactiveException):
+        d.apply([DictChange(ChangeKind.REMOVED, "zz")])
+    with pytest.raises(ReactiveException):
+        d.apply([DictChange(ChangeKind.ADDED, "a", 1)])
+    assert d.value is before
+
+
+def test_dictionary_diff_rejects_picture_from_another_dictionary():
+    a = ReactiveDictionary({"x": 1})
+    b = ReactiveDictionary({"x": 1})
+    assert a.value.diff(a.value) == []
+    assert len(a.value.diff(None)) == 1
+    with pytest.raises(ReactiveException):
+        a.value.diff(b.value)
+    assert ReactiveDictionary.Version is type(a.value)
+    with pytest.raises(AttributeError):
+        a.value.count = 3
+
+
+def test_dictionary_enumeration_subscribes_to_whole_dictionary():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    d = ReactiveDictionary({"a": 1})
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        list(d)
+
+    reactor.add(rx)
+    clock.drain()
+    d["a"] = 2
+    clock.drain()
+    assert runs == 2

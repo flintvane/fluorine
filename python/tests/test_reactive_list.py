@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from fluorine import FakeClock, Reactor, Scheduler
+from fluorine import FakeClock, Reactive, ReactiveException, Reaction, Reactor, Scheduler
 from fluorine.reactive_list import ChangeKind, ReactiveList
 
 
@@ -100,3 +100,312 @@ def test_list_snapshot_and_diff():
         (ChangeKind.UPDATED, 1, "B", "b"),
         (ChangeKind.ADDED, 2, "c", None),
     ]
+
+
+def _read_index(lst, index):
+    try:
+        return lst[index]
+    except IndexError:
+        return "missing"
+
+
+def test_list_construction_copies_source_and_exposes_version():
+    source = ["a", "b"]
+    lst = ReactiveList(source)
+    source.append("c")
+    source[0] = "z"
+    assert list(lst) == ["a", "b"]
+    assert ReactiveList.Version is type(lst.value)
+    assert lst.count == 2
+    with pytest.raises(TypeError):
+        ReactiveList(None)
+    with pytest.raises(ReactiveException):
+        ReactiveList([1], equals="nope")
+
+
+def test_list_construction_does_not_subscribe_creator():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    runs = 0
+    created = []
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        created.append(ReactiveList([1, 2]))
+
+    reactor.add(rx)
+    clock.drain()
+    created[0].append(3)
+    clock.drain()
+    assert runs == 1
+
+
+def test_list_insert_remove_and_replace_edits():
+    lst = ReactiveList(["b", "d"])
+    lst.insert(0, "a")
+    lst.insert(2, "c")
+    lst.insert(lst.count, "e")
+    lst.append("f")
+    assert list(lst) == ["a", "b", "c", "d", "e", "f"]
+    picture = lst.value
+    with pytest.raises(IndexError):
+        lst.insert(-1, "z")
+    with pytest.raises(IndexError):
+        lst.insert(7, "z")
+    with pytest.raises(TypeError):
+        lst.insert(1.5, "z")
+    assert lst.value is picture
+
+    dup = ReactiveList(["a", "b", "a"])
+    assert dup.remove("missing") is False
+    assert dup.remove("a") is True
+    assert list(dup) == ["b", "a"]
+
+    rem = ReactiveList(["a", "b", "c"])
+    rem.remove_at(1)
+    assert list(rem) == ["a", "c"]
+    picture = rem.value
+    with pytest.raises(IndexError):
+        rem.remove_at(2)
+    with pytest.raises(IndexError):
+        rem.remove_at(-1)
+    assert rem.value is picture
+
+    kept = {"id": 1}
+    rep = ReactiveList([kept, "b"])
+    assert rep.set_at(0, kept) is False
+    assert rep.set_at(1, "c") is True
+    assert list(rep) == [kept, "c"]
+
+
+def test_list_nan_equal_and_negative_zero_is_python_equal():
+    lst = ReactiveList([float("nan"), 0.0])
+    assert lst.contains(float("nan"))
+    assert lst.index_of(float("nan")) == 0
+    assert lst.set_at(0, float("nan")) is False
+    # Python equality: -0.0 == 0.0, unlike JS Object.is
+    assert lst.set_at(1, -0.0) is False
+
+
+def test_list_iteration_walks_snapshot():
+    lst = ReactiveList(["a", "b", "c"])
+    seen = []
+    for item in lst:
+        seen.append(item)
+        if item == "a":
+            lst.remove_at(0)
+    assert seen == ["a", "b", "c"]
+    assert list(lst) == ["b", "c"]
+
+
+def test_list_indexes_follow_insert_and_removal():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    lst = ReactiveList(["a", "b", "c"])
+    seen = [[], [], [], []]
+    for index in range(4):
+        reactor.add(lambda index=index: seen[index].append(_read_index(lst, index)))
+    clock.drain()
+    lst.insert(1, "x")
+    clock.drain()
+    assert seen[0] == ["a"]
+    assert seen[1] == ["b", "x"]
+    assert seen[2] == ["c", "b"]
+    assert seen[3] == ["missing", "c"]
+
+    lst2 = ReactiveList(["a", "b", "c"])
+    seen2 = [[], [], []]
+    for index in range(3):
+        reactor.add(lambda index=index: seen2[index].append(_read_index(lst2, index)))
+    clock.drain()
+    lst2.remove_at(1)
+    clock.drain()
+    assert seen2[0] == ["a"]
+    assert seen2[1] == ["b", "c"]
+    assert seen2[2] == ["c", "missing"]
+
+
+def test_list_shifted_position_with_equal_value_is_skipped():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    lst = ReactiveList(["a", "b", "b"])
+    seen = [[], [], []]
+    for index in range(3):
+        reactor.add(lambda index=index: seen[index].append(_read_index(lst, index)))
+    clock.drain()
+    lst.remove_at(1)
+    clock.drain()
+    assert seen[1] == ["b"]
+    assert seen[2] == ["b", "missing"]
+    lst.insert(0, "a")
+    clock.drain()
+    assert seen[0] == ["a"]
+    assert seen[1] == ["b", "a"]
+    assert seen[2] == ["b", "missing", "b"]
+
+
+def test_list_past_end_read_runs_when_position_becomes_present():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    errors = []
+    Reactive.unhandled_exception = errors.append
+    lst = ReactiveList()
+    runs = 0
+    seen = []
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        seen.append(lst[0])
+
+    reactor.add(rx)
+    clock.drain()
+    assert runs == 1
+    assert len(errors) == 1
+    lst.append("a")
+    clock.drain()
+    assert runs == 2
+    assert seen == ["a"]
+
+
+def test_list_clear_notifies_occupied_positions_and_present_values():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    lst = ReactiveList(["a", "a", "b"])
+    seen = {i: [] for i in (0, 1, 2, 4)}
+    has_c = []
+    for index in (0, 1, 2, 4):
+        reactor.add(lambda index=index: seen[index].append(_read_index(lst, index)))
+    reactor.add(lambda: has_c.append("c" in lst))
+    clock.drain()
+    lst.clear()
+    clock.drain()
+    assert seen[0] == ["a", "missing"]
+    assert seen[2] == ["b", "missing"]
+    assert seen[4] == ["missing"]
+    assert has_c == [False]
+    lst.clear()
+    clock.drain()
+    assert seen[0] == ["a", "missing"]
+    lst.append("z")
+    clock.drain()
+    assert seen[0] == ["a", "missing", "z"]
+    assert seen[1] == ["a", "missing"]
+
+
+def test_list_index_of_subscribes_to_whole_list():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    lst = ReactiveList(["a", "b"])
+    found = []
+    present = []
+    reactor.add(lambda: found.append(lst.index_of("a")))
+    reactor.add(lambda: present.append("a" in lst))
+    clock.drain()
+    lst.set_at(1, "c")
+    clock.drain()
+    assert found == [0, 0]
+    assert present == [True]
+    lst.remove("a")
+    clock.drain()
+    assert found == [0, 0, -1]
+
+
+def test_list_picture_reads_do_not_subscribe_and_picture_is_frozen():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    lst = ReactiveList(["a", "b"])
+    picture = lst.value
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        _ = (picture.count, picture.at(0), picture.contains("b"), picture.index_of("missing"))
+
+    reactor.add(rx)
+    clock.drain()
+    lst.append("c")
+    clock.drain()
+    assert runs == 1
+    assert list(picture) == ["a", "b"]
+    with pytest.raises(AttributeError):
+        picture.count = 9
+    with pytest.raises(TypeError):
+        picture.diff(object())
+
+
+def test_list_writes_coalesce_and_writer_is_not_rescheduled():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    lst = ReactiveList()
+    seen = []
+    reactor.add(lambda: seen.append(list(lst)))
+    clock.drain()
+    lst.append("a")
+    lst.insert(0, "b")
+    lst.set_at(1, "c")
+    lst.remove("b")
+    assert seen == [[]]
+    clock.drain()
+    assert seen == [[], ["c"]]
+
+    runs = 0
+
+    def writer():
+        nonlocal runs
+        runs += 1
+        if runs == 1:
+            lst.append(1)
+            lst.clear()
+
+    reactor.add(writer)
+    clock.drain()
+    assert runs == 1
+
+
+def test_list_paused_reads_do_not_subscribe_and_disposal_stops_runs():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    lst = ReactiveList()
+    runs = 0
+
+    def paused():
+        nonlocal runs
+        runs += 1
+        Reaction.pause(lambda: (lst.count, lst.value, "a" in lst, _read_index(lst, 0)))
+
+    reactor.add(paused)
+    clock.drain()
+    lst.append("a")
+    clock.drain()
+    assert runs == 1
+
+    other = 0
+
+    def watch():
+        nonlocal other
+        other += 1
+        _ = lst.count
+
+    reaction = reactor.add(watch)
+    clock.drain()
+    lst.append("b")
+    reaction.dispose()
+    clock.drain()
+    assert other == 1
+
+
+def test_list_diff_orders_updates_added_and_removed():
+    lst = ReactiveList(["a", "b", "c"])
+    before = lst.value
+    lst.set_at(1, "B")
+    lst.append("d")
+    changes = lst.value.diff(before)
+    assert [(c.kind, c.index) for c in changes] == [(ChangeKind.UPDATED, 1), (ChangeKind.ADDED, 3)]
+    shorter = ReactiveList(["a"])
+    removed = shorter.value.diff(before)
+    assert [c.kind for c in removed] == [ChangeKind.REMOVED, ChangeKind.REMOVED]
+    assert before.diff(before) == []
+    assert len(before.diff(None)) == 3

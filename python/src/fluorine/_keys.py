@@ -126,6 +126,17 @@ class EqSet:
     def remove(self, item: Any) -> None:
         del self._d[EqKey(item)]
 
+    def replace(self, item: Any) -> bool:
+        """Store item in place of the equal stored instance. False if absent."""
+        ek = EqKey(item)
+        if ek not in self._d:
+            return False
+        self._d[ek] = item
+        return True
+
+    def stored(self, item: Any) -> Any:
+        return self._d.get(EqKey(item), item)
+
     def __len__(self) -> int:
         return len(self._d)
 

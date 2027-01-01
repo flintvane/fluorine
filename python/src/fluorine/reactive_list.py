@@ -34,15 +34,16 @@ class ListChange(Generic[T]):
 class ListVersion(Generic[T]):
     """Immutable snapshot of a ReactiveList. Reading it records no dependencies."""
 
-    __slots__ = ("_items", "_equals")
+    __slots__ = ("_items", "_equals", "_owner")
 
     def __init__(
         self,
         items: tuple[T, ...],
         equals: Callable[[T, T], bool] = default_equals,
     ) -> None:
-        self._items: tuple[T, ...] = items
-        self._equals = equals
+        object.__setattr__(self, "_owner", None)
+        object.__setattr__(self, "_items", items)
+        object.__setattr__(self, "_equals", equals)
 
 
     @property
@@ -63,6 +64,9 @@ class ListVersion(Generic[T]):
     def at(self, index: int) -> T:
         return self[index]
 
+    def get(self, index: int) -> T:
+        return self[index]
+
     def contains(self, item: T) -> bool:
         return any(self._equals(x, item) for x in self._items)
 
@@ -79,6 +83,8 @@ class ListVersion(Generic[T]):
         """Compute positional changes from previous to this snapshot."""
         if previous is self:
             return []
+        if previous is not None and not isinstance(previous, ListVersion):
+            raise TypeError("diff expects a picture, or None")
         old_items = () if previous is None else previous._items
         new_items = self._items
         changes: list[ListChange[T]] = []
@@ -96,6 +102,13 @@ class ListVersion(Generic[T]):
         return f"ListVersion({list(self._items)!r})"
 
 
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
 class ReactiveList(Register[ListVersion[T]], Generic[T]):
     """A reactive list with per-index, per-element-presence, and count subscriptions.
 
@@ -103,6 +116,11 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
     that position before raising IndexError, so a later write filling that slot
     triggers the reaction.
     """
+    Version = ListVersion
+
+    def _picture(self, picture: ListVersion) -> ListVersion:
+        object.__setattr__(picture, "_owner", self)
+        return picture
 
     def __init__(
         self,
@@ -121,6 +139,7 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
         self._index_signals: dict[int, Signal] = {}
         self._presence_signals: list[tuple[T, Signal]] = []
         super().__init__(ListVersion(tuple(self._items), eq), name=name)
+        self._picture(self._value)
 
     @property
     def value(self) -> ListVersion[T]:
@@ -205,7 +224,7 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
                 return False
             old_items = list(self._items)
             self._items[index] = value
-            self._value = ListVersion(tuple(self._items), self._item_equals)
+            self._value = self._picture(ListVersion(tuple(self._items), self._item_equals))
             if index in self._index_signals:
                 to_trigger.append(self._index_signals[index])
             to_trigger.extend(self._presence_signals_to_fire(old_items, self._items))
@@ -241,7 +260,7 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
             old_items = list(self._items)
             idx = len(self._items)
             self._items.append(item)
-            self._value = ListVersion(tuple(self._items), self._item_equals)
+            self._value = self._picture(ListVersion(tuple(self._items), self._item_equals))
             to_trigger.append(self._count_signal)
             if idx in self._index_signals:
                 to_trigger.append(self._index_signals[idx])
@@ -261,7 +280,7 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
                 raise IndexError("list index out of range")
             old_items = list(self._items)
             self._items.insert(index, item)
-            self._value = ListVersion(tuple(self._items), self._item_equals)
+            self._value = self._picture(ListVersion(tuple(self._items), self._item_equals))
             to_trigger.append(self._count_signal)
             to_trigger.extend(self._shifted_index_signals(old_items, self._items))
             to_trigger.extend(self._presence_signals_to_fire(old_items, self._items))
@@ -277,7 +296,7 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
                 raise IndexError("list index out of range")
             old_items = list(self._items)
             removed = self._items.pop(index)
-            self._value = ListVersion(tuple(self._items), self._item_equals)
+            self._value = self._picture(ListVersion(tuple(self._items), self._item_equals))
             to_trigger.append(self._count_signal)
             to_trigger.extend(self._shifted_index_signals(old_items, self._items))
             to_trigger.extend(self._presence_signals_to_fire(old_items, self._items))
@@ -309,7 +328,7 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
                 return
             old_items = list(self._items)
             self._items.clear()
-            self._value = ListVersion((), self._item_equals)
+            self._value = self._picture(ListVersion((), self._item_equals))
             to_trigger.append(self._count_signal)
             to_trigger.extend(self._shifted_index_signals(old_items, self._items))
             to_trigger.extend(self._presence_signals_to_fire(old_items, self._items))

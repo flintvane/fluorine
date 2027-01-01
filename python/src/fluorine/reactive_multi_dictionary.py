@@ -26,10 +26,11 @@ class MultiDictChange(Generic[K, V]):
 class MultiDictVersion(Generic[K, V]):
     """Immutable snapshot of a ReactiveMultiDictionary."""
 
-    __slots__ = ("_map",)
+    __slots__ = ("_map", "_owner")
 
     def __init__(self, mapping: dict[K, frozenset[V]]) -> None:
-        self._map: EqMap = mapping.copy() if isinstance(mapping, EqMap) else EqMap(mapping)
+        object.__setattr__(self, "_owner", None)
+        object.__setattr__(self, "_map", mapping.copy() if isinstance(mapping, EqMap) else EqMap(mapping))
 
     @property
     def count(self) -> int:
@@ -69,6 +70,10 @@ class MultiDictVersion(Generic[K, V]):
     def diff(self, previous: MultiDictVersion[K, V] | None) -> list[MultiDictChange[K, V]]:
         if previous is self:
             return []
+        if previous is not None and (
+            not isinstance(previous, MultiDictVersion) or previous._owner is not self._owner
+        ):
+            raise ReactiveException("diff expects a picture from the same collection, or None")
         old_map = EqMap() if previous is None else previous._map
         new_map = self._map
         changes: list[MultiDictChange[K, V]] = []
@@ -88,8 +93,20 @@ class MultiDictVersion(Generic[K, V]):
         return f"MultiDictVersion({ {k: set(v) for k, v in self._map.items()}!r})"
 
 
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
 class ReactiveMultiDictionary(Register[MultiDictVersion[K, V]], Generic[K, V]):
     """A reactive multi-dictionary mapping each key to a set of distinct values."""
+    Version = MultiDictVersion
+
+    def _picture(self, picture: MultiDictVersion) -> MultiDictVersion:
+        object.__setattr__(picture, "_owner", self)
+        return picture
 
     def __init__(
         self,
@@ -109,9 +126,10 @@ class ReactiveMultiDictionary(Register[MultiDictVersion[K, V]], Generic[K, V]):
         self._key_signals: dict[EqKey, Signal] = {}
         self._pair_signals: dict[tuple[EqKey, EqKey], Signal] = {}
         super().__init__(self._snapshot(), name=name)
+        self._picture(self._value)
 
     def _snapshot(self) -> MultiDictVersion[K, V]:
-        return MultiDictVersion(EqMap([(k, vs.copy()) for k, vs in self._map.items()]))
+        return self._picture(MultiDictVersion(EqMap([(k, vs.copy()) for k, vs in self._map.items()])))
 
     @property
     def value(self) -> MultiDictVersion[K, V]:

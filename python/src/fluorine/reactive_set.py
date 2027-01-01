@@ -24,10 +24,11 @@ class SetChange(Generic[T]):
 class SetVersion(Generic[T]):
     """Immutable snapshot of a ReactiveSet. Reading it records nothing."""
 
-    __slots__ = ("_items",)
+    __slots__ = ("_items", "_owner")
 
     def __init__(self, items: Any) -> None:
-        self._items: EqSet = items.copy() if isinstance(items, EqSet) else EqSet(items)
+        object.__setattr__(self, "_owner", None)
+        object.__setattr__(self, "_items", items.copy() if isinstance(items, EqSet) else EqSet(items))
 
     @property
     def count(self) -> int:
@@ -48,6 +49,10 @@ class SetVersion(Generic[T]):
     def diff(self, previous: SetVersion[T] | None) -> list[SetChange[T]]:
         if previous is self:
             return []
+        if previous is not None and (
+            not isinstance(previous, SetVersion) or previous._owner is not self._owner
+        ):
+            raise ReactiveException("diff expects a picture from the same collection, or None")
         old_items = [] if previous is None else list(previous._items)
         changes: list[SetChange[T]] = []
         for item in self._items:
@@ -62,8 +67,20 @@ class SetVersion(Generic[T]):
         return f"SetVersion({list(self._items)!r})"
 
 
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
 class ReactiveSet(Register[SetVersion[T]], Generic[T]):
     """A reactive set with per-element presence and count subscriptions."""
+    Version = SetVersion
+
+    def _picture(self, picture: SetVersion) -> SetVersion:
+        object.__setattr__(picture, "_owner", self)
+        return picture
 
     def __init__(self, items: Iterable[T] = (), *, name: str | None = None) -> None:
         self._items: EqSet = EqSet(items)
@@ -71,6 +88,7 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
         self._count_signal = Signal()
         self._item_signals: dict[EqKey, Signal] = {}
         super().__init__(SetVersion(self._items), name=name)
+        self._picture(self._value)
 
     @property
     def value(self) -> SetVersion[T]:
@@ -118,7 +136,7 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             if item in self._items:
                 return False
             self._items.add(item)
-            self._value = SetVersion(self._items)
+            self._value = self._picture(SetVersion(self._items))
             to_trigger.append(self._count_signal)
             if EqKey(item) in self._item_signals:
                 to_trigger.append(self._item_signals[EqKey(item)])
@@ -133,7 +151,7 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             if item not in self._items:
                 return False
             self._items.remove(item)
-            self._value = SetVersion(self._items)
+            self._value = self._picture(SetVersion(self._items))
             to_trigger.append(self._count_signal)
             if EqKey(item) in self._item_signals:
                 to_trigger.append(self._item_signals[EqKey(item)])
@@ -149,7 +167,7 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
                 return
             old = list(self._items)
             self._items.clear()
-            self._value = SetVersion(EqSet())
+            self._value = self._picture(SetVersion(EqSet()))
             to_trigger.append(self._count_signal)
             for item in old:
                 if EqKey(item) in self._item_signals:
@@ -157,3 +175,71 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
         for sig in to_trigger:
             sig.trigger_reactions()
         self.trigger_reactions()
+
+    def set(self, items: Iterable[T]) -> bool:
+        """Make the contents equal to items in one write. Stored instances of elements that remain are kept."""
+        from ._bulk import require_iterable
+
+        incoming = EqSet(require_iterable(items, "items"))
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            old = self._items
+            removed = [x for x in old if x not in incoming]
+            added = [x for x in incoming if x not in old]
+            if not removed and not added:
+                return False
+            nxt = EqSet()
+            for x in old:
+                if x in incoming:
+                    nxt.add(x)
+            for x in added:
+                nxt.add(x)
+            self._items = nxt
+            self._value = self._picture(SetVersion(self._items))
+            for x in removed + added:
+                if EqKey(x) in self._item_signals:
+                    to_trigger.append(self._item_signals[EqKey(x)])
+        for sig in to_trigger:
+            sig.trigger_reactions()
+        self.trigger_reactions()
+        return True
+
+    def apply(self, changes: Iterable[Any]) -> bool:
+        """Apply removed, then added, then updated changes as one write."""
+        from ._bulk import field, kind_of, require_iterable
+
+        recipe = require_iterable(changes, "changes")
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            nxt = self._items.copy()
+            for ch in recipe:
+                if kind_of(ch) == ChangeKind.REMOVED:
+                    item = field(ch, "item")
+                    if item not in nxt:
+                        raise ReactiveException("Apply cannot remove an element that is not in the set.")
+                    nxt.remove(item)
+            for ch in recipe:
+                if kind_of(ch) == ChangeKind.ADDED:
+                    item = field(ch, "item")
+                    if item in nxt:
+                        raise ReactiveException("Apply cannot add an element that is already in the set.")
+                    nxt.add(item)
+            for ch in recipe:
+                if kind_of(ch) == ChangeKind.UPDATED:
+                    if not nxt.replace(field(ch, "item")):
+                        raise ReactiveException("Apply cannot update an element that is not in the set.")
+            old = self._items
+            removed = [x for x in old if x not in nxt]
+            added = [x for x in nxt if x not in old]
+            updated = any(old.stored(x) is not x for x in nxt if x in old)
+            if not removed and not added and not updated:
+                return False
+            self._items = nxt
+            self._value = self._picture(SetVersion(self._items))
+            for x in removed + added:
+                if EqKey(x) in self._item_signals:
+                    to_trigger.append(self._item_signals[EqKey(x)])
+        for sig in to_trigger:
+            sig.trigger_reactions()
+        self.trigger_reactions()
+        return True

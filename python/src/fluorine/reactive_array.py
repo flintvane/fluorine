@@ -17,15 +17,16 @@ T = TypeVar("T")
 class ArrayVersion(Generic[T]):
     """Immutable snapshot of a ReactiveArray. Reading it records nothing."""
 
-    __slots__ = ("_items", "_equals")
+    __slots__ = ("_items", "_equals", "_owner")
 
     def __init__(
         self,
         items: tuple[T, ...],
         equals: Callable[[T, T], bool] = default_equals,
     ) -> None:
-        self._items: tuple[T, ...] = items
-        self._equals = equals
+        object.__setattr__(self, "_owner", None)
+        object.__setattr__(self, "_items", items)
+        object.__setattr__(self, "_equals", equals)
 
     @property
     def count(self) -> int:
@@ -48,6 +49,8 @@ class ArrayVersion(Generic[T]):
     def diff(self, previous: ArrayVersion[T] | None) -> list[ListChange[T]]:
         if previous is self:
             return []
+        if previous is not None and not isinstance(previous, ArrayVersion):
+            raise TypeError("diff expects a picture, or None")
         old_items = () if previous is None else previous._items
         new_items = self._items
         changes: list[ListChange[T]] = []
@@ -65,8 +68,20 @@ class ArrayVersion(Generic[T]):
         return f"ArrayVersion({list(self._items)!r})"
 
 
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
 class ReactiveArray(Register[ArrayVersion[T]], Generic[T]):
     """A fixed-length reactive array with per-index subscriptions."""
+    Version = ArrayVersion
+
+    def _picture(self, picture: ArrayVersion) -> ArrayVersion:
+        object.__setattr__(picture, "_owner", self)
+        return picture
 
     def __init__(
         self,
@@ -89,6 +104,7 @@ class ReactiveArray(Register[ArrayVersion[T]], Generic[T]):
         self._col_lock = threading.RLock()
         self._index_signals: dict[int, Signal] = {}
         super().__init__(ArrayVersion(tuple(self._items), eq), name=name)
+        self._picture(self._value)
 
     @property
     def value(self) -> ArrayVersion[T]:
@@ -139,7 +155,7 @@ class ReactiveArray(Register[ArrayVersion[T]], Generic[T]):
             if self._item_equals(self._items[index], value):
                 return False
             self._items[index] = value
-            self._value = ArrayVersion(tuple(self._items), self._item_equals)
+            self._value = self._picture(ArrayVersion(tuple(self._items), self._item_equals))
             sig = self._index_signals.get(index)
         if sig is not None:
             sig.trigger_reactions()

@@ -19,7 +19,7 @@ V = TypeVar("V")
 class SortedDictionaryVersion(Generic[K, V]):
     """Immutable sorted dictionary snapshot backed by a persistent B+ tree."""
 
-    __slots__ = ("_root", "_key_compare", "_entry_compare", "_value_equals")
+    __slots__ = ("_root", "_key_compare", "_entry_compare", "_value_equals", "_owner")
 
     def __init__(
         self,
@@ -28,10 +28,11 @@ class SortedDictionaryVersion(Generic[K, V]):
         entry_compare: Callable[[Any, Any], int],
         value_equals: Callable[[Any, Any], bool],
     ) -> None:
-        self._root = root
-        self._key_compare = key_compare
-        self._entry_compare = entry_compare
-        self._value_equals = value_equals
+        object.__setattr__(self, "_owner", None)
+        object.__setattr__(self, "_root", root)
+        object.__setattr__(self, "_key_compare", key_compare)
+        object.__setattr__(self, "_entry_compare", entry_compare)
+        object.__setattr__(self, "_value_equals", value_equals)
 
     @property
     def count(self) -> int:
@@ -77,6 +78,10 @@ class SortedDictionaryVersion(Generic[K, V]):
     def diff(self, previous: SortedDictionaryVersion[K, V] | None) -> list[DictChange[K, V]]:
         if previous is self:
             return []
+        if previous is not None and (
+            not isinstance(previous, SortedDictionaryVersion) or previous._owner is not self._owner
+        ):
+            raise ReactiveException("diff expects a picture from the same collection, or None")
         old_root = None if previous is None else previous._root
         changes: list[DictChange[K, V]] = []
 
@@ -98,8 +103,20 @@ class SortedDictionaryVersion(Generic[K, V]):
         return f"SortedDictionaryVersion({dict(self)!r})"
 
 
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
 class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[K, V]):
     """A reactive sorted dictionary backed by a persistent B+ tree."""
+    Version = SortedDictionaryVersion
+
+    def _picture(self, picture: SortedDictionaryVersion) -> SortedDictionaryVersion:
+        object.__setattr__(picture, "_owner", self)
+        return picture
 
     def __init__(
         self,
@@ -135,6 +152,7 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
             SortedDictionaryVersion(self._root, kcmp, self._entry_compare, veq),
             name=name,
         )
+        self._picture(self._value)
 
     @property
     def value(self) -> SortedDictionaryVersion[K, V]:
@@ -220,9 +238,9 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
             if not res.changed:
                 return False
             self._root = res.root
-            self._value = SortedDictionaryVersion(
+            self._value = self._picture(SortedDictionaryVersion(
                 self._root, self._key_compare, self._entry_compare, self._value_equals
-            )
+            ))
             if res.inserted:
                 to_trigger.append(self._count_signal)
             sig = self._find_key_signal(key)
@@ -240,9 +258,9 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
             if not res.removed:
                 return False
             self._root = res.root
-            self._value = SortedDictionaryVersion(
+            self._value = self._picture(SortedDictionaryVersion(
                 self._root, self._key_compare, self._entry_compare, self._value_equals
-            )
+            ))
             to_trigger.append(self._count_signal)
             sig = self._find_key_signal(key)
             if sig is not None:
@@ -263,9 +281,9 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
                 return
             old_root = self._root
             self._root = None
-            self._value = SortedDictionaryVersion(
+            self._value = self._picture(SortedDictionaryVersion(
                 None, self._key_compare, self._entry_compare, self._value_equals
-            )
+            ))
             to_trigger.append(self._count_signal)
             for k, sig in self._key_signals:
                 if bt.find(old_root, (k, None), self._entry_compare).found:

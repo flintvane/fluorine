@@ -19,7 +19,7 @@ _IDENTITY = lambda x: x
 class HashedSetVersion(Generic[T]):
     """Immutable snapshot of a ReactiveHashedSet backed by a persistent 32-way HAMT."""
 
-    __slots__ = ("_root", "_hash_fn", "_equals")
+    __slots__ = ("_root", "_hash_fn", "_equals", "_owner")
 
     def __init__(
         self,
@@ -27,9 +27,10 @@ class HashedSetVersion(Generic[T]):
         hash_fn: Callable[[Any], int],
         equals: Callable[[Any, Any], bool],
     ) -> None:
-        self._root = root
-        self._hash_fn = hash_fn
-        self._equals = equals
+        object.__setattr__(self, "_owner", None)
+        object.__setattr__(self, "_root", root)
+        object.__setattr__(self, "_hash_fn", hash_fn)
+        object.__setattr__(self, "_equals", equals)
 
     @property
     def count(self) -> int:
@@ -50,6 +51,10 @@ class HashedSetVersion(Generic[T]):
     def diff(self, previous: HashedSetVersion[T] | None) -> list[SetChange[T]]:
         if previous is self:
             return []
+        if previous is not None and (
+            not isinstance(previous, HashedSetVersion) or previous._owner is not self._owner
+        ):
+            raise ReactiveException("diff expects a picture from the same collection, or None")
         old_root = None if previous is None else previous._root
         changes: list[SetChange[T]] = []
         ht.diff(
@@ -66,8 +71,20 @@ class HashedSetVersion(Generic[T]):
         return f"HashedSetVersion({list(self)!r})"
 
 
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
 class ReactiveHashedSet(Register[HashedSetVersion[T]], Generic[T]):
     """A reactive hashed set backed by a persistent 32-way HAMT with structural sharing."""
+    Version = HashedSetVersion
+
+    def _picture(self, picture: HashedSetVersion) -> HashedSetVersion:
+        object.__setattr__(picture, "_owner", self)
+        return picture
 
     def __init__(
         self,
@@ -93,6 +110,7 @@ class ReactiveHashedSet(Register[HashedSetVersion[T]], Generic[T]):
         self._count_signal = Signal()
         self._item_signals: list[tuple[T, Signal]] = []
         super().__init__(HashedSetVersion(self._root, hfn, eq), name=name)
+        self._picture(self._value)
 
     @property
     def value(self) -> HashedSetVersion[T]:
@@ -149,7 +167,7 @@ class ReactiveHashedSet(Register[HashedSetVersion[T]], Generic[T]):
             if not res.changed:
                 return False
             self._root = res.root
-            self._value = HashedSetVersion(self._root, self._hash_fn, self._item_equals)
+            self._value = self._picture(HashedSetVersion(self._root, self._hash_fn, self._item_equals))
             to_trigger.append(self._count_signal)
             sig = self._find_item_signal(item)
             if sig is not None:
@@ -166,7 +184,7 @@ class ReactiveHashedSet(Register[HashedSetVersion[T]], Generic[T]):
             if not res.removed:
                 return False
             self._root = res.root
-            self._value = HashedSetVersion(self._root, self._hash_fn, self._item_equals)
+            self._value = self._picture(HashedSetVersion(self._root, self._hash_fn, self._item_equals))
             to_trigger.append(self._count_signal)
             sig = self._find_item_signal(item)
             if sig is not None:
@@ -183,7 +201,7 @@ class ReactiveHashedSet(Register[HashedSetVersion[T]], Generic[T]):
                 return
             old_root = self._root
             self._root = None
-            self._value = HashedSetVersion(None, self._hash_fn, self._item_equals)
+            self._value = self._picture(HashedSetVersion(None, self._hash_fn, self._item_equals))
             to_trigger.append(self._count_signal)
             for k, sig in self._item_signals:
                 if ht.find(old_root, self._hash_fn(k) & 0xFFFFFFFF, k, _IDENTITY, self._item_equals).found:

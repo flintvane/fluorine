@@ -151,9 +151,10 @@ Note: a coroutine returned by a synchronous reaction function is not awaited and
 
 ## TODO
 
-Test parity with the JavaScript suite is partial. Core modules (execute, reaction, register, scheduler, timing, when, unwrap, semantics) have ported tests. Still to port from `js/test/`:
+Collection test parity with the JavaScript suite is partial. Ported: list construction, edits, index tracking, past-end and negative indexes, clear, `indexOf`, pictures and diffs; dictionary NaN keys, presence versus value, missing-key reads, `apply`, foreign diff; set NaN, bulk `set`, `apply`, foreign diff; queue ends, one-item-per-run consumption, empty pops, count, paused pops; array construction, slots, whole-array reads, frozen pictures; multi-dictionary NaN and foreign diff; foreign diff and `Version` for the sorted and hashed collections.
 
-- `reactiveList.test.js`: construction, insert/remove edge cases, index tracking across shifts, past-end reads, presence, clear, `indexOf`, enumeration, pictures and diffs.
-- `reactiveDictionary.test.js`: construction, NaN keys, presence versus value, missing-key `get`, clear, enumeration, pictures and diffs, `apply`.
-- `reactiveSet.test.js`, `reactiveArray.test.js`, `reactiveQueue.test.js`, and the sorted, hashed and multi collections: the remaining construction, edit, tracking and diff cases.
-- JavaScript `apply` / bulk `set` on dictionaries and sets, `Version` class attributes, and rejection of a picture from another collection in `diff` are not implemented.
+Still missing:
+
+- `apply` and bulk `set` on the sorted, hashed and multi collections.
+- The remaining JS cases in `reactiveDictionary.test.js` (apply notification detail, throwing comparer), `reactiveSet.test.js` (custom equals), `reactiveQueue.test.js` (tail follow-ups, shared consumers, push-then-pop follow-up), `reactiveMultiDictionary.test.js`, and the sorted and hashed test files (ordering, custom comparers and hashes, randomized checks).
+- `set_value` / `exchange` on collections still raise the read-only `.value` error rather than a message pointing at `set`.

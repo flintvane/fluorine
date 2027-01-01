@@ -20,7 +20,7 @@ _KEY_OF = lambda e: e[0]
 class HashedDictionaryVersion(Generic[K, V]):
     """Immutable snapshot of a ReactiveHashedDictionary backed by a persistent HAMT."""
 
-    __slots__ = ("_root", "_hash_fn", "_key_equals", "_value_equals")
+    __slots__ = ("_root", "_hash_fn", "_key_equals", "_value_equals", "_owner")
 
     def __init__(
         self,
@@ -29,10 +29,11 @@ class HashedDictionaryVersion(Generic[K, V]):
         key_equals: Callable[[Any, Any], bool],
         value_equals: Callable[[Any, Any], bool],
     ) -> None:
-        self._root = root
-        self._hash_fn = hash_fn
-        self._key_equals = key_equals
-        self._value_equals = value_equals
+        object.__setattr__(self, "_owner", None)
+        object.__setattr__(self, "_root", root)
+        object.__setattr__(self, "_hash_fn", hash_fn)
+        object.__setattr__(self, "_key_equals", key_equals)
+        object.__setattr__(self, "_value_equals", value_equals)
 
     @property
     def count(self) -> int:
@@ -78,6 +79,10 @@ class HashedDictionaryVersion(Generic[K, V]):
     def diff(self, previous: HashedDictionaryVersion[K, V] | None) -> list[DictChange[K, V]]:
         if previous is self:
             return []
+        if previous is not None and (
+            not isinstance(previous, HashedDictionaryVersion) or previous._owner is not self._owner
+        ):
+            raise ReactiveException("diff expects a picture from the same collection, or None")
         old_root = None if previous is None else previous._root
         changes: list[DictChange[K, V]] = []
 
@@ -100,8 +105,20 @@ class HashedDictionaryVersion(Generic[K, V]):
         return f"HashedDictionaryVersion({dict(self)!r})"
 
 
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
 class ReactiveHashedDictionary(Register[HashedDictionaryVersion[K, V]], Generic[K, V]):
     """A reactive hashed dictionary backed by a persistent 32-way HAMT."""
+    Version = HashedDictionaryVersion
+
+    def _picture(self, picture: HashedDictionaryVersion) -> HashedDictionaryVersion:
+        object.__setattr__(picture, "_owner", self)
+        return picture
 
     def __init__(
         self,
@@ -136,6 +153,7 @@ class ReactiveHashedDictionary(Register[HashedDictionaryVersion[K, V]], Generic[
         self._count_signal = Signal()
         self._key_signals: list[tuple[K, Signal]] = []
         super().__init__(HashedDictionaryVersion(self._root, hfn, keq, veq), name=name)
+        self._picture(self._value)
 
     @property
     def value(self) -> HashedDictionaryVersion[K, V]:
@@ -225,9 +243,9 @@ class ReactiveHashedDictionary(Register[HashedDictionaryVersion[K, V]], Generic[
             if not res.changed:
                 return False
             self._root = res.root
-            self._value = HashedDictionaryVersion(
+            self._value = self._picture(HashedDictionaryVersion(
                 self._root, self._hash_fn, self._key_equals, self._value_equals
-            )
+            ))
             if res.inserted:
                 to_trigger.append(self._count_signal)
             sig = self._find_key_signal(key)
@@ -245,9 +263,9 @@ class ReactiveHashedDictionary(Register[HashedDictionaryVersion[K, V]], Generic[
             if not res.removed:
                 return False
             self._root = res.root
-            self._value = HashedDictionaryVersion(
+            self._value = self._picture(HashedDictionaryVersion(
                 self._root, self._hash_fn, self._key_equals, self._value_equals
-            )
+            ))
             to_trigger.append(self._count_signal)
             sig = self._find_key_signal(key)
             if sig is not None:
@@ -268,9 +286,9 @@ class ReactiveHashedDictionary(Register[HashedDictionaryVersion[K, V]], Generic[
                 return
             old_root = self._root
             self._root = None
-            self._value = HashedDictionaryVersion(
+            self._value = self._picture(HashedDictionaryVersion(
                 None, self._hash_fn, self._key_equals, self._value_equals
-            )
+            ))
             to_trigger.append(self._count_signal)
             for k, sig in self._key_signals:
                 if ht.find(old_root, self._hash_fn(k) & 0xFFFFFFFF, k, _KEY_OF, self._key_equals).found:

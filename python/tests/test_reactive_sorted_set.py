@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import pytest
+from fluorine import ReactiveException
+
 from fluorine import ChangeKind, FakeClock, ReactiveSortedSet, Reactor, Scheduler
 
 
@@ -33,3 +36,15 @@ def test_sorted_set_order_subscriptions_and_diff():
         (ChangeKind.ADDED, 4),
         (ChangeKind.REMOVED, 5),
     ]
+
+
+def test_sorted_set_diff_rejects_picture_from_another_collection():
+    a = ReactiveSortedSet([1])
+    b = ReactiveSortedSet([1])
+    assert a.value.diff(a.value) == []
+    assert len(a.value.diff(None)) == 1
+    with pytest.raises(ReactiveException):
+        a.value.diff(b.value)
+    assert ReactiveSortedSet.Version is type(a.value)
+    with pytest.raises(AttributeError):
+        a.value.count = 0

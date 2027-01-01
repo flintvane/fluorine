@@ -1,4 +1,7 @@
 from __future__ import annotations
+import pytest
+
+from fluorine import ReactiveException
 
 from fluorine import ChangeKind, FakeClock, ReactiveMultiDictionary, Reactor, Scheduler
 
@@ -35,3 +38,36 @@ def test_multi_dictionary_subscriptions_and_diff():
         (ChangeKind.ADDED, "tags", "c"),
         (ChangeKind.REMOVED, "tags", "a"),
     }
+
+
+def test_multi_dictionary_nan_keys_and_values_unify():
+    md = ReactiveMultiDictionary([(float("nan"), float("nan"))])
+    assert md.contains_key(float("nan"))
+    assert md.contains(float("nan"), float("nan"))
+    assert md.add(float("nan"), float("nan")) is False
+    assert md.count == 1
+
+
+def test_multi_dictionary_pair_presence_and_foreign_diff():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    md = ReactiveMultiDictionary([("k", 1)])
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        md.contains("k", 2)
+
+    reactor.add(rx)
+    clock.drain()
+    md.add("k", 3)
+    clock.drain()
+    assert runs == 1
+    md.add("k", 2)
+    clock.drain()
+    assert runs == 2
+    other = ReactiveMultiDictionary()
+    with pytest.raises(ReactiveException):
+        md.value.diff(other.value)
+    assert ReactiveMultiDictionary.Version is type(md.value)

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import pytest
+from fluorine import ReactiveException
+
 from fluorine import ChangeKind, FakeClock, ReactiveHashedDictionary, Reactor, Scheduler
 
 
@@ -29,3 +32,15 @@ def test_hashed_dictionary_subscriptions_and_diff():
         (ChangeKind.REMOVED, "k2", None, 20),
         (ChangeKind.ADDED, "k3", 30, None),
     }
+
+
+def test_hashed_dictionary_diff_rejects_picture_from_another_collection():
+    a = ReactiveHashedDictionary({"a": 1})
+    b = ReactiveHashedDictionary({"a": 1})
+    assert a.value.diff(a.value) == []
+    assert len(a.value.diff(None)) == 1
+    with pytest.raises(ReactiveException):
+        a.value.diff(b.value)
+    assert ReactiveHashedDictionary.Version is type(a.value)
+    with pytest.raises(AttributeError):
+        a.value.count = 0

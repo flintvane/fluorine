@@ -18,11 +18,12 @@ T = TypeVar("T")
 class SortedSetVersion(Generic[T]):
     """Immutable sorted snapshot backed by a persistent B+ tree."""
 
-    __slots__ = ("_root", "_compare")
+    __slots__ = ("_root", "_compare", "_owner")
 
     def __init__(self, root: bt.Node | None, compare: Callable[[Any, Any], int]) -> None:
-        self._root = root
-        self._compare = compare
+        object.__setattr__(self, "_owner", None)
+        object.__setattr__(self, "_root", root)
+        object.__setattr__(self, "_compare", compare)
 
     @property
     def count(self) -> int:
@@ -49,6 +50,10 @@ class SortedSetVersion(Generic[T]):
     def diff(self, previous: SortedSetVersion[T] | None) -> list[SetChange[T]]:
         if previous is self:
             return []
+        if previous is not None and (
+            not isinstance(previous, SortedSetVersion) or previous._owner is not self._owner
+        ):
+            raise ReactiveException("diff expects a picture from the same collection, or None")
         old_root = None if previous is None else previous._root
         changes: list[SetChange[T]] = []
         bt.diff(
@@ -64,8 +69,20 @@ class SortedSetVersion(Generic[T]):
         return f"SortedSetVersion({list(self)!r})"
 
 
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError(f"{type(self).__name__} is frozen")
+
 class ReactiveSortedSet(Register[SortedSetVersion[T]], Generic[T]):
     """A reactive sorted set backed by a persistent B+ tree with structural sharing."""
+    Version = SortedSetVersion
+
+    def _picture(self, picture: SortedSetVersion) -> SortedSetVersion:
+        object.__setattr__(picture, "_owner", self)
+        return picture
 
     def __init__(
         self,
@@ -86,6 +103,7 @@ class ReactiveSortedSet(Register[SortedSetVersion[T]], Generic[T]):
         self._count_signal = Signal()
         self._item_signals: list[tuple[T, Signal]] = []
         super().__init__(SortedSetVersion(self._root, cmp_fn), name=name)
+        self._picture(self._value)
 
     @property
     def value(self) -> SortedSetVersion[T]:
@@ -150,7 +168,7 @@ class ReactiveSortedSet(Register[SortedSetVersion[T]], Generic[T]):
             if not res.changed:
                 return False
             self._root = res.root
-            self._value = SortedSetVersion(self._root, self._compare)
+            self._value = self._picture(SortedSetVersion(self._root, self._compare))
             to_trigger.append(self._count_signal)
             sig = self._find_item_signal(item)
             if sig is not None:
@@ -167,7 +185,7 @@ class ReactiveSortedSet(Register[SortedSetVersion[T]], Generic[T]):
             if not res.removed:
                 return False
             self._root = res.root
-            self._value = SortedSetVersion(self._root, self._compare)
+            self._value = self._picture(SortedSetVersion(self._root, self._compare))
             to_trigger.append(self._count_signal)
             sig = self._find_item_signal(item)
             if sig is not None:
@@ -184,7 +202,7 @@ class ReactiveSortedSet(Register[SortedSetVersion[T]], Generic[T]):
                 return
             old_root = self._root
             self._root = None
-            self._value = SortedSetVersion(None, self._compare)
+            self._value = self._picture(SortedSetVersion(None, self._compare))
             to_trigger.append(self._count_signal)
             for key, sig in self._item_signals:
                 if bt.find(old_root, key, self._compare).found:
