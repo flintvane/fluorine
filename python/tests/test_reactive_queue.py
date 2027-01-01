@@ -226,3 +226,22 @@ def test_queue_head_watch_dropped_when_later_run_does_not_pop():
     clock.drain()
     # count subscribes to size changes only, so pushing changes count and reruns once
     assert runs == before + 1
+
+
+def test_queue_construction_copies_source_and_rejects_none():
+    src = [1, 2]
+    q = ReactiveQueue(src)
+    src.append(3)
+    assert q.count == 2
+    assert ReactiveQueue().count == 0
+    with pytest.raises(TypeError):
+        ReactiveQueue(None)
+
+
+def test_queue_picture_is_snapshot_and_value_assignment_points_to_push():
+    q = ReactiveQueue([1, 2])
+    picture = q.value
+    q.push_back(3)
+    assert tuple(picture) == (1, 2)
+    with pytest.raises(TypeError, match="push_front or push_back"):
+        q.set_value(None)

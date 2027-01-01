@@ -149,11 +149,4 @@ Note: a coroutine returned by a synchronous reaction function is not awaited and
 - **`Reactor(None)`:** Python cannot tell an omitted scheduler from `None`, so `Reactor(None)` behaves like `Reactor()` and uses the current scheduler, then the default.
 - **Coroutines:** unlike the JavaScript port, which logs a rejected promise returned by a reaction, Python closes a returned coroutine without reporting it.
 
-## TODO
-
-Still not ported from the JS suite:
-
-- Sorted and hashed dictionaries still replace... see below.
-- Multi-dictionary custom key/value equality and sorted multi-dictionaries are not implemented.
-- Several JS cases remain unported: dictionary apply edge cases beyond those tested, queue construction and picture cases, multi-dictionary ordering and picture reuse, sorted/hashed picture sharing and diff ordering, and list/array/set cases not covered earlier.
-- `ReactiveSet` custom `equals` is implemented by scanning, and unhashable elements work with it.
+- **Multi-dictionary groups:** `get_values` returns a tuple, in value order when `value_compare` is given, rather than a set.

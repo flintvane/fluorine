@@ -18,7 +18,7 @@ def test_multi_dictionary_subscriptions_and_diff():
     reactor.add(lambda: tags_seen.append(md["tags"]))
     reactor.add(lambda: has_c.append(md.contains("tags", "c")))
     clock.drain()
-    assert tags_seen == [frozenset({"a", "b"})]
+    assert tags_seen == [("a", "b")]
     assert has_c == [False]
 
     v1 = md.value
@@ -30,7 +30,7 @@ def test_multi_dictionary_subscriptions_and_diff():
     md.add("tags", "c")
     md.remove("tags", "a")
     clock.drain()
-    assert tags_seen[-1] == frozenset({"b", "c"})
+    assert tags_seen[-1] == ("b", "c")
     assert has_c == [False, True]
 
     diff = {(c.kind, c.key, c.value) for c in md.value.diff(v1)}
@@ -108,7 +108,7 @@ def test_multi_key_presence_separate_from_group_and_missing_key_subscribes():
     md.add("a", 2)
     clock.drain()
     assert presence == [True]
-    assert group[-1] == frozenset({1, 2})
+    assert group[-1] == (1, 2)
     md.add("b", 1)
     clock.drain()
     assert missing == [False, True]
@@ -123,3 +123,50 @@ def test_multi_refuses_whole_assignment_pointing_to_set():
         md.set_value(None)
     with pytest.raises(TypeError, match="set\\(pairs\\)"):
         md.exchange(None)
+
+
+def test_multi_custom_key_and_value_equality_keeps_first_instances():
+    key = {"id": "a", "n": 1}
+    value = {"id": 1, "n": 1}
+    md = ReactiveMultiDictionary(
+        [(key, value), ({"id": "a", "n": 2}, {"id": 1, "n": 9})],
+        name="groups",
+        key_equals=lambda a, b: a["id"] == b["id"],
+        value_equals=lambda a, b: a["id"] == b["id"],
+    )
+    assert md.name == "groups"
+    assert md.count == 1
+    assert md.value.keys[0] is key
+    assert md[key][0] is value
+    assert md.add({"id": "a"}, {"id": 1}) is False
+
+
+def test_multi_compare_orders_keys_and_values_without_equals():
+    md = ReactiveMultiDictionary(
+        [({'id': 'b'}, {'id': 2, 'n': 9}), ({'id': 'a'}, {'id': 2, 'n': 1}), ({'id': 'b'}, {'id': 1, 'n': 3})],
+        key_equals=lambda a, b: False,
+        value_equals=lambda a, b: False,
+        key_compare=lambda a, b: (a['id'] > b['id']) - (a['id'] < b['id']),
+        value_compare=lambda a, b: a['id'] - b['id'],
+    )
+    assert [k['id'] for k in md.value.keys] == ['a', 'b']
+    assert [v['id'] for v in md[{'id': 'b'}]] == [1, 2]
+    assert md.add({'id': 'a'}, {'id': 2}) is False
+    assert md.contains({'id': 'b'}, {'id': 1}) is True
+
+
+def test_multi_reuses_empty_picture_after_last_pair_leaves():
+    md = ReactiveMultiDictionary()
+    empty = md.value
+    md.add("a", 1)
+    md.remove("a", 1)
+    assert md.value is empty
+    md.add("a", 1)
+    md.clear()
+    assert md.value is empty
+    filled = ReactiveMultiDictionary([("a", 1)])
+    filled.clear()
+    cleared = filled.value
+    filled.clear()
+    assert filled.value is cleared
+    assert cleared is not empty

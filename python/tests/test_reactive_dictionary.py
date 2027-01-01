@@ -188,3 +188,19 @@ def test_dictionary_refuses_whole_assignment_pointing_to_set():
         d.set_value(None)
     with pytest.raises(TypeError, match="set\\(key, value\\)"):
         d.exchange(None)
+
+
+def test_dictionary_apply_rejects_bad_recipe_without_publishing_and_nets_changes():
+    d = ReactiveDictionary({"a": 1, "b": 2})
+    before = d.value
+    with pytest.raises(TypeError):
+        d.apply(None)
+    with pytest.raises(ReactiveException):
+        d.apply([DictChange(ChangeKind.UPDATED, "missing", 1)])
+    assert d.value is before
+    assert d.apply([
+        DictChange(ChangeKind.ADDED, "a", 1),
+        DictChange(ChangeKind.REMOVED, "a"),
+    ]) is False
+    assert d.value is before
+    assert d.apply([DictChange(ChangeKind.UPDATED, "a", 1)]) is False
