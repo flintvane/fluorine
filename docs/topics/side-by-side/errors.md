@@ -17,6 +17,19 @@ reactor.add(() => {
 
 The exception is reported through `Reactive.unhandledException`, the writer continues, and the reaction keeps the registers it read before the exception: here `x`. A write to `x` runs it again ([Errors and testing with FakeClock](../../js/errors-and-testing.md)).
 
+**Fluorine for Python**
+
+```python
+Reactive.unhandled_exception = lambda error: print("error:", error)
+
+def check():
+    if x.value == 1:
+        raise ValueError("boom")
+    print(y.value)
+
+reactor.add(check)
+```
+
 **Fluorine for C#**
 
 ```csharp

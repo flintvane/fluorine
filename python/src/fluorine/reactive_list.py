@@ -1,0 +1,314 @@
+"""ReactiveList, ListVersion, ChangeKind, and diff helpers."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any, Generic, TypeVar
+
+from .errors import ReactiveException
+from .register import Register, Signal, default_equals
+
+T = TypeVar("T")
+
+
+class ChangeKind(str, Enum):
+    """Kind of change reported by collection snapshot diff() methods."""
+
+    ADDED = "added"
+    REMOVED = "removed"
+    UPDATED = "updated"
+
+
+@dataclass(frozen=True, slots=True)
+class ListChange(Generic[T]):
+    kind: ChangeKind
+    index: int
+    value: T | None = None
+    old_value: T | None = None
+
+
+class ListVersion(Generic[T]):
+    """Immutable snapshot of a ReactiveList. Reading it records no dependencies."""
+
+    __slots__ = ("_items", "_equals")
+
+    def __init__(
+        self,
+        items: tuple[T, ...],
+        equals: Callable[[T, T], bool] = default_equals,
+    ) -> None:
+        self._items: tuple[T, ...] = items
+        self._equals = equals
+
+    @property
+    def count(self) -> int:
+        return len(self._items)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def __iter__(self) -> Iterator[T]:
+        return iter(self._items)
+
+    def __getitem__(self, index: int) -> T:
+        if index < 0 or index >= len(self._items):
+            raise IndexError("list index out of range")
+        return self._items[index]
+
+    def at(self, index: int) -> T:
+        return self[index]
+
+    def contains(self, item: T) -> bool:
+        return any(self._equals(x, item) for x in self._items)
+
+    def __contains__(self, item: object) -> bool:
+        return self.contains(item)  # type: ignore[arg-type]
+
+    def index_of(self, item: T) -> int:
+        for i, x in enumerate(self._items):
+            if self._equals(x, item):
+                return i
+        return -1
+
+    def diff(self, previous: ListVersion[T] | None) -> list[ListChange[T]]:
+        """Compute positional changes from previous to this snapshot."""
+        if previous is self:
+            return []
+        old_items = () if previous is None else previous._items
+        new_items = self._items
+        changes: list[ListChange[T]] = []
+        common = min(len(old_items), len(new_items))
+        for i in range(common):
+            if not self._equals(old_items[i], new_items[i]):
+                changes.append(ListChange(ChangeKind.UPDATED, i, new_items[i], old_items[i]))
+        for i in range(common, len(new_items)):
+            changes.append(ListChange(ChangeKind.ADDED, i, new_items[i], None))
+        for i in range(common, len(old_items)):
+            changes.append(ListChange(ChangeKind.REMOVED, i, None, old_items[i]))
+        return changes
+
+    def __repr__(self) -> str:
+        return f"ListVersion({list(self._items)!r})"
+
+
+class ReactiveList(Register[ListVersion[T]], Generic[T]):
+    """A reactive list with per-index, per-element-presence, and count subscriptions.
+
+    Negative indices raise IndexError without recording. Indices >= len record
+    that position before raising IndexError, so a later write filling that slot
+    triggers the reaction.
+    """
+
+    def __init__(
+        self,
+        items: Iterable[T] = (),
+        *,
+        name: str | None = None,
+        equals: Callable[[T, T], bool] | None = None,
+    ) -> None:
+        eq = default_equals if equals is None else equals
+        if not callable(eq):
+            raise ReactiveException("equals must be callable")
+        self._item_equals: Callable[[Any, Any], bool] = eq
+        self._items: list[T] = list(items)
+        self._col_lock = threading.RLock()
+        self._count_signal = Signal()
+        self._index_signals: dict[int, Signal] = {}
+        self._presence_signals: list[tuple[T, Signal]] = []
+        super().__init__(ListVersion(tuple(self._items), eq), name=name)
+
+    @property
+    def value(self) -> ListVersion[T]:
+        self.record_read()
+        with self._col_lock:
+            return self._value
+
+    @value.setter
+    def value(self, _ignored: Any) -> None:
+        raise ReactiveException("ReactiveList.value is read-only; mutate the list with its methods")
+
+    def _get_index_signal(self, index: int) -> Signal:
+        sig = self._index_signals.get(index)
+        if sig is None:
+            sig = Signal()
+            self._index_signals[index] = sig
+        return sig
+
+    def _get_presence_signal(self, item: T) -> Signal:
+        for key, sig in self._presence_signals:
+            if self._item_equals(key, item):
+                return sig
+        sig = Signal()
+        self._presence_signals.append((item, sig))
+        return sig
+
+    def _presence_signals_to_fire(self, old_items: list[T], new_items: list[T]) -> list[Signal]:
+        if not self._presence_signals:
+            return []
+        to_fire: list[Signal] = []
+        for key, sig in self._presence_signals:
+            was = any(self._item_equals(x, key) for x in old_items)
+            now = any(self._item_equals(x, key) for x in new_items)
+            if was != now:
+                to_fire.append(sig)
+        return to_fire
+
+    @property
+    def count(self) -> int:
+        self._count_signal.record_read()
+        with self._col_lock:
+            return len(self._items)
+
+    def __len__(self) -> int:
+        return self.count
+
+    def at(self, index: int) -> T:
+        if index < 0:
+            raise IndexError("list index out of range")
+        with self._col_lock:
+            sig = self._get_index_signal(index)
+        sig.record_read()
+        with self._col_lock:
+            if index >= len(self._items):
+                raise IndexError("list index out of range")
+            return self._items[index]
+
+    def __getitem__(self, index: int) -> T:
+        return self.at(index)
+
+    def __setitem__(self, index: int, value: T) -> None:
+        self.set_at(index, value)
+
+    def set_at(self, index: int, value: T) -> bool:
+        if index < 0:
+            raise IndexError("list index out of range")
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            if index >= len(self._items):
+                raise IndexError("list index out of range")
+            if self._item_equals(self._items[index], value):
+                return False
+            old_items = list(self._items)
+            self._items[index] = value
+            self._value = ListVersion(tuple(self._items), self._item_equals)
+            if index in self._index_signals:
+                to_trigger.append(self._index_signals[index])
+            to_trigger.extend(self._presence_signals_to_fire(old_items, self._items))
+        for sig in to_trigger:
+            sig.trigger_reactions()
+        self.trigger_reactions()
+        return True
+
+    def contains(self, item: T) -> bool:
+        with self._col_lock:
+            sig = self._get_presence_signal(item)
+        sig.record_read()
+        with self._col_lock:
+            return any(self._item_equals(x, item) for x in self._items)
+
+    def __contains__(self, item: object) -> bool:
+        return self.contains(item)  # type: ignore[arg-type]
+
+    def index_of(self, item: T) -> int:
+        self.record_read()
+        with self._col_lock:
+            for i, x in enumerate(self._items):
+                if self._item_equals(x, item):
+                    return i
+            return -1
+
+    def __iter__(self) -> Iterator[T]:
+        return iter(self.value)
+
+    def append(self, item: T) -> None:
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            old_items = list(self._items)
+            idx = len(self._items)
+            self._items.append(item)
+            self._value = ListVersion(tuple(self._items), self._item_equals)
+            to_trigger.append(self._count_signal)
+            if idx in self._index_signals:
+                to_trigger.append(self._index_signals[idx])
+            to_trigger.extend(self._presence_signals_to_fire(old_items, self._items))
+        for sig in to_trigger:
+            sig.trigger_reactions()
+        self.trigger_reactions()
+
+    def add(self, item: T) -> None:
+        self.append(item)
+
+    def insert(self, index: int, item: T) -> None:
+        if index < 0:
+            raise IndexError("list index out of range")
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            if index > len(self._items):
+                raise IndexError("list index out of range")
+            old_items = list(self._items)
+            self._items.insert(index, item)
+            self._value = ListVersion(tuple(self._items), self._item_equals)
+            to_trigger.append(self._count_signal)
+            for idx, sig in self._index_signals.items():
+                if idx >= index:
+                    to_trigger.append(sig)
+            to_trigger.extend(self._presence_signals_to_fire(old_items, self._items))
+        for sig in to_trigger:
+            sig.trigger_reactions()
+        self.trigger_reactions()
+
+    def remove_at(self, index: int) -> T:
+        if index < 0:
+            raise IndexError("list index out of range")
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            if index >= len(self._items):
+                raise IndexError("list index out of range")
+            old_items = list(self._items)
+            removed = self._items.pop(index)
+            self._value = ListVersion(tuple(self._items), self._item_equals)
+            to_trigger.append(self._count_signal)
+            for idx, sig in self._index_signals.items():
+                if idx >= index:
+                    to_trigger.append(sig)
+            to_trigger.extend(self._presence_signals_to_fire(old_items, self._items))
+        for sig in to_trigger:
+            sig.trigger_reactions()
+        self.trigger_reactions()
+        return removed
+
+    def pop(self, index: int = -1) -> T:
+        with self._col_lock:
+            if not self._items:
+                raise IndexError("pop from empty list")
+            if index == -1:
+                index = len(self._items) - 1
+        return self.remove_at(index)
+
+    def remove(self, item: T) -> bool:
+        with self._col_lock:
+            for i, x in enumerate(self._items):
+                if self._item_equals(x, item):
+                    self.remove_at(i)
+                    return True
+            return False
+
+    def clear(self) -> None:
+        to_trigger: list[Signal] = []
+        with self._col_lock:
+            if not self._items:
+                return
+            old_items = list(self._items)
+            self._items.clear()
+            self._value = ListVersion((), self._item_equals)
+            to_trigger.append(self._count_signal)
+            for idx, sig in self._index_signals.items():
+                if idx < len(old_items):
+                    to_trigger.append(sig)
+            to_trigger.extend(self._presence_signals_to_fire(old_items, self._items))
+        for sig in to_trigger:
+            sig.trigger_reactions()
+        self.trigger_reactions()

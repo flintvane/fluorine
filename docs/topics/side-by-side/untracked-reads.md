@@ -16,6 +16,17 @@ reactor.add(() => {
 
 `Reaction.pause()` with no arguments returns a scope whose `dispose()` resumes recording ([Reactors, reactions and pausing](../../js/reactors-and-reactions.md)).
 
+**Fluorine for Python**
+
+```python
+def show():
+    av = a.value
+    bv = Reaction.pause(lambda: b.value)   # or: with Reaction.pause(): bv = b.value
+    print(f"a={av} b={bv}")
+
+reactor.add(show)
+```
+
 **Fluorine for C#**
 
 ```csharp

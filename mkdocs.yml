@@ -94,3 +94,10 @@ nav:
           - "Dispose": topics/side-by-side/dispose.md
           - "Async in a reaction": topics/side-by-side/async.md
   - Maintaining these docs: maintaining.md
+  - Fluorine for Python:
+      - Overview and first reaction: python/index.md
+      - Registers, signals and descriptors: python/registers.md
+      - Reactors, reactions and pausing: python/reactors-and-reactions.md
+      - Schedulers, timed runs and asyncio: python/schedulers-and-timing.md
+      - Collections: python/collections.md
+      - Errors and testing with FakeClock: python/errors-and-testing.md

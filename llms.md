@@ -502,3 +502,16 @@ Standard .NET exceptions:
 ## 10. Index
 
 Every public member also has an XML doc comment in the shipped `Fluorine*.xml`. The repository (github.com/flintvane/fluorine) has one topic page per subject in `docs/topics/`.
+
+## 10. Fluorine for Python (`python/`)
+
+Zero-dependency Python 3.12+ port in `python/src/fluorine/` with inline type hints (`Register[T]`).
+
+- **Package & install:** `pip install -e ./python`; import from `fluorine`.
+- **Schedulers:** `Scheduler(name=..., clock=None, max_batch_seconds=0.008, max_batch_items=64)` owns a dedicated daemon thread by default (blocking `scheduler.run(fn)`, inline if called on its own thread). Passing `FakeClock()` runs deterministically without a thread (`flush()`, `drain()`, `advance(seconds)`). `AsyncioScheduler(loop=None)` runs turns on an `asyncio` event loop (`run_async`, `wait_finished_async`). Ambient state (`Scheduler.current`, `Reaction.current`, `Reaction.is_recording`) uses `contextvars`.
+- **Time unit:** monotonic `float` seconds (also accepts `datetime.timedelta`).
+- **Registers & equality:** `Register[T](initial, name=..., equals=...)`. Default equality is `==` with `NaN == NaN` treated as equal.
+- **Reactors & reactions:** `Reactor(scheduler=None, keep_alive=True)` resolves `scheduler` → `Scheduler.current` → `Scheduler.default` (raises `ReactiveException` if none). Supports `add`, `computed(reg, fn, dispose_old=False)`, `when(cond, action)` (queued first check, disposes before action, action runs paused), `add_reactive_methods(obj)` for `@reactive`-decorated methods, `clear()`, `dispose()`, and context manager `with Reactor(...) as r:`. Weak reactors (`keep_alive=False`) are held weakly by the scheduler and its queue (collected on `gc.collect()` in CPython).
+- **Pause:** `with Reaction.pause():` (reentrant, bound to its run) and `Reaction.pause(fn)`.
+- **No-`.value`:** `reactive_field(initial)` descriptor, `ReactiveObject` base class, and `unwrap(obj)` proxy; only plain `Register` instances are unwrapped (collections remain intact).
+- **Collections:** all 10 ported (`ReactiveList`, `ReactiveArray`, `ReactiveQueue`, `ReactiveSet`, `ReactiveSortedSet`, `ReactiveHashedSet`, `ReactiveDictionary`, `ReactiveSortedDictionary`, `ReactiveHashedDictionary`, `ReactiveMultiDictionary`), with immutable `*Version` snapshots, `diff(previous)`, `ChangeKind`, persistent B+ tree (`block_tree.py`), and persistent 32-way HAMT (`hash_trie.py`).

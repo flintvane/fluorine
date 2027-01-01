@@ -16,6 +16,17 @@ reactor.add(async () => {
 
 The part up to the first `await` is the run. A write to `a` runs the reaction again; a write to `b` does not ([Errors and testing with FakeClock](../../js/errors-and-testing.md)).
 
+**Fluorine for Python**
+
+```python
+# A coroutine returned by a reaction is not awaited and is not part of the run;
+# reads after an await in an async task are not recorded.
+async def work():
+    av = a.value              # only recorded if read synchronously on the scheduler turn
+    await asyncio.sleep(0.02)
+    print(f"a={av} b={b.value}")  # not recorded
+```
+
 **Fluorine for C#**
 
 ```csharp

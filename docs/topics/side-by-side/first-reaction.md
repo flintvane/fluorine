@@ -19,6 +19,19 @@ first.value = "Augusta";   // equal: nothing happens
 
 The first run is queued on `scheduler` and runs on a microtask, after the current turn. The two writes happen in the same turn, so they queue one run, which prints *Augusta Byron*. The writer continues immediately ([Schedulers, timed runs and shutdown](../../js/schedulers-and-timing.md)).
 
+**Fluorine for Python**
+
+```python
+first = Register("Ada")
+last  = Register("Lovelace")
+reactor = Reactor(scheduler)
+reactor.add(lambda: print(f"{first.value} {last.value}"))
+
+last.value  = "Byron"
+first.value = "Augusta"
+first.value = "Augusta"   # equal: nothing happens
+```
+
 **Fluorine for C#**
 
 ```csharp

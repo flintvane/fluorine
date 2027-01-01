@@ -71,3 +71,12 @@ Read the Guide in order; each topic builds on the ones before it. Collections, W
 ## Comparison to other frameworks
 
 1. [Comparison with other frameworks](topics/comparison.md): How Meteor Tracker, Compose, MobX, Knockout, Vue, the signals libraries and the .NET options map onto registers, recorded dependencies and scheduled runs. Includes [Side by side](topics/side-by-side/index.md): eight scenarios, shown in Fluorine for JavaScript and Fluorine for C#, run in seven frameworks.
+
+## Fluorine for Python
+
+1. [Overview and first reaction](python/index.md) — installing from `python/`, thread-per-scheduler execution, and your first reaction.
+2. [Registers, signals, and no-.value access](python/registers.md) — `Signal`, `Register[T]`, `reactive_field` descriptors, `ReactiveObject`, and `unwrap`.
+3. [Reactors, reactions, pausing, and weak lifetimes](python/reactors-and-reactions.md) — `add`, `computed`, `when`, `Reaction.pause`, `@reactive`, and weak reactors (`keep_alive=False`).
+4. [Schedulers, timed runs, asyncio, and shutdown](python/schedulers-and-timing.md) — `Scheduler`, `AsyncioScheduler`, `run_after`/`run_not_before`, and `Reactive.shutdown()`.
+5. [Reactive collections](python/collections.md) — all ten collections, immutable `*Version` snapshots, and `diff()`.
+6. [Errors and testing with FakeClock](python/errors-and-testing.md) — `Reactive.unhandled_exception`, `ReactiveException`, and deterministic `FakeClock` tests.

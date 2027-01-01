@@ -16,6 +16,16 @@ reactor.dispose();  // all reactions of the reactor
 
 After disposal the function never runs again, also when a run was already queued. A run in progress completes. Disposing twice does nothing ([Reactors, reactions and pausing](../../js/reactors-and-reactions.md)).
 
+**Fluorine for Python**
+
+```python
+reactor = Reactor(scheduler)
+r = reactor.add(lambda: print(x.value))
+
+r.dispose()        # one reaction
+reactor.dispose()  # all reactions of the reactor (or use: with Reactor(scheduler) as reactor:)
+```
+
 **Fluorine for C#**
 
 ```csharp

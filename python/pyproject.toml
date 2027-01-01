@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fluorine"
+version = "0.1.0"
+description = "Reactive programming library for Python: registers, reactions, schedulers, and reactive collections."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Werner Van Belle" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+fluorine = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

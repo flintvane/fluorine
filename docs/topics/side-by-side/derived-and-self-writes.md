@@ -17,6 +17,18 @@ reactor.add(() => {
 
 A derived value is a reaction writing a register; it is up to date after its scheduler turn. A self-write triggers the reaction again through the queue, one step per run. `reactor.computed(full, () => first.value + " " + last.value)` writes the same derived value.
 
+**Fluorine for Python**
+
+```python
+reactor.computed(full, lambda: f"{first.value} {last.value}")
+
+def step():
+    if x.value < 5:
+        x.value = x.value + 1   # queues the next step
+
+reactor.add(step)
+```
+
 **Fluorine for C#**
 
 ```csharp

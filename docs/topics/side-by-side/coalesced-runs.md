@@ -11,6 +11,13 @@ reactor.add(() => console.log("x=" + x.value));
 x.value = 1; x.value = 2; x.value = 3;   // one run, sees x=3
 ```
 
+**Fluorine for Python**
+
+```python
+reactor.add(lambda: print(f"x={x.value}"))
+x.value = 1; x.value = 2; x.value = 3   # one run, sees x=3
+```
+
 **Fluorine for C#**
 
 ```csharp

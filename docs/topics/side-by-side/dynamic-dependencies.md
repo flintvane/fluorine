@@ -10,6 +10,12 @@ The scenario: a reaction reads `useA ? a : b`. The demo writes the unread regist
 reactor.add(() => console.log(useA.value ? "a=" + a.value : "b=" + b.value));
 ```
 
+**Fluorine for Python**
+
+```python
+reactor.add(lambda: print(f"a={a.value}" if use_a.value else f"b={b.value}"))
+```
+
 **Fluorine for C#**
 
 ```csharp
