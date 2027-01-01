@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net10.0;net9.0;net8.0;net48</TargetFrameworks>
+    <LangVersion>13</LangVersion>
+    <RootNamespace>Fluorine.Monitoring</RootNamespace>
+    <AssemblyName>Fluorine.Monitoring</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>false</IsPackable>
+    <Description>Protobuf monitoring for Fluorine: emits the fluorine.monitor event stream from a live application.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.37.1" />
+    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Protobuf Include="monitor.proto" ProtoRoot="." GrpcServices="None" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Fluorine\Fluorine.csproj" />
+  </ItemGroup>
+</Project>

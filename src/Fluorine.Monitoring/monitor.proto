@@ -1,0 +1,431 @@
+// Fluorine monitoring protocol, draft 0.1 (phase 1: design only, no hooks emit it yet).
+//
+// A monitored application writes a stream of length-delimited Envelope messages: each message is
+// preceded by its length as a base-128 varint, the framing used by Google.Protobuf's
+// WriteDelimitedTo / ParseDelimitedFrom (Java, Python and JavaScript protobuf libraries have the same delimited read and write methods).
+// The stream is append-only and language-neutral: the JavaScript, Python and Java ports can emit
+// the same stream later.
+//
+// Conventions
+// - Ids are 64-bit, assigned by the emitting process, unique within one session, never reused.
+//   0 means "none" / "unknown". Registers, reactions, reactors and schedulers each have their own
+//   id space in the sense that an id is only meaningful together with the kind of object; in
+//   practice one counter per kind is simplest, but readers must not assume ids are dense.
+// - time_ns is nanoseconds since the session start given in Hello. It is monotonic within one
+//   process as far as the platform clock is (C#: Stopwatch).
+// - sequence starts at 1 for the Hello and increases by 1 for every envelope the emitter accepts.
+//   A gap means envelopes were dropped (see EventsDropped) and lets a reader detect it.
+// - Names are optional labels (Register.Name, Reaction.Name, Reactor.Name, scheduler/thread name).
+//   They are informational only.
+// - Durations on the scheduler clock (delays, suspensions, due times) are milliseconds on the
+//   scheduler's own clock (C#: Scheduler.Now), because that is the clock the library schedules on.
+
+syntax = "proto3";
+
+package fluorine.monitor;
+
+option csharp_namespace = "Fluorine.Monitoring.Protocol";
+
+// One event in the stream.
+message Envelope {
+  uint64 sequence = 1;
+  int64 time_ns = 2;
+  // Managed thread id of the thread that caused the event (0 when unknown).
+  uint32 thread_id = 3;
+  // Scheduler that is current on that thread when the event happens, 0 when none.
+  uint64 scheduler_id = 4;
+
+  oneof event {
+    Hello hello = 10;
+    SnapshotBegin snapshot_begin = 11;
+    SnapshotEnd snapshot_end = 12;
+    EventsDropped events_dropped = 13;
+    SessionEnd session_end = 14;
+
+    SchedulerCreated scheduler_created = 20;
+    SchedulerTurnStarted scheduler_turn_started = 21;
+    SchedulerTurnFinished scheduler_turn_finished = 22;
+    SchedulerShutdown scheduler_shutdown = 23;
+
+    ReactorCreated reactor_created = 30;
+    ReactorDisposed reactor_disposed = 31;
+    ReactorCleared reactor_cleared = 32;
+    WeakReactorCollected weak_reactor_collected = 33;
+
+    ReactionCreated reaction_created = 40;
+    ReactionQueued reaction_queued = 41;
+    ReactionStarted reaction_started = 42;
+    ReactionFinished reaction_finished = 43;
+    ReactionDisposed reaction_disposed = 44;
+    ReactionException reaction_exception = 45;
+    ReactionExecuted reaction_executed = 46;
+
+    RegisterCreated register_created = 50;
+    RegisterWritten register_written = 51;
+    RegisterTriggered register_triggered = 52;
+    ReadRecorded read_recorded = 53;
+    DependencyAdded dependency_added = 54;
+    DependencyRemoved dependency_removed = 55;
+    RegisterNamed register_named = 56;
+
+    PauseChanged pause_changed = 60;
+
+    ActionQueued action_queued = 70;
+    ActionFinished action_finished = 71;
+    UnhandledException unhandled_exception = 72;
+  }
+}
+
+// Optional value snapshot. Only emitted when value capture is switched on, because calling
+// ToString() on user values costs time and may run user code.
+message ValueSnapshot {
+  string type_name = 1;
+  // ToString() of the value, cut to a configured maximum length. Empty for null.
+  string preview = 2;
+  bool is_null = 3;
+  bool truncated = 4;
+}
+
+// ---------------------------------------------------------------- session
+
+message Hello {
+  // Protocol version, independent of the library version. Starts at 1.
+  uint32 protocol_version = 1;
+  string library_version = 2;
+  // "csharp", "javascript", "python", "java".
+  string platform = 3;
+  string runtime_version = 4;
+  // Wall-clock time of session start, Unix epoch milliseconds, for display only.
+  int64 start_unix_ms = 5;
+  // Session id, random, to tell streams apart.
+  string session_id = 6;
+  // True when the stream begins with a snapshot of the objects that already exist.
+  bool snapshot_follows = 7;
+  // True when value snapshots are included.
+  bool values_included = 8;
+  // Event categories the emitter sends (bit mask of EventCategory), so a reader knows what is absent.
+  uint64 categories = 9;
+}
+
+enum EventCategory {
+  EVENT_CATEGORY_UNSPECIFIED = 0;
+  EVENT_CATEGORY_LIFECYCLE = 1;      // creation, disposal, shutdown
+  EVENT_CATEGORY_WRITES = 2;         // register writes and triggers
+  EVENT_CATEGORY_QUEUE = 4;          // queued, requeued, timed changes
+  EVENT_CATEGORY_RUNS = 8;           // started, finished, exceptions
+  EVENT_CATEGORY_DEPENDENCIES = 16;  // reads recorded, dependencies added and removed
+  EVENT_CATEGORY_READS = 32;         // every recorded read, including repeats
+  EVENT_CATEGORY_PAUSE = 64;
+  EVENT_CATEGORY_SCHEDULER = 128;    // turns
+  EVENT_CATEGORY_VALUES = 256;       // value snapshots
+}
+
+message SnapshotBegin {
+  uint64 scheduler_count = 1;
+  uint64 reactor_count = 2;
+  uint64 reaction_count = 3;
+  uint64 register_count = 4;
+}
+
+message SnapshotEnd {}
+
+message EventsDropped {
+  uint64 count = 1;
+  uint64 first_lost_sequence = 2;
+}
+
+message SessionEnd {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    REASON_MONITOR_DETACHED = 1;
+    REASON_SHUTDOWN = 2;
+  }
+  Reason reason = 1;
+}
+
+// ---------------------------------------------------------------- schedulers
+
+enum SchedulerKind {
+  SCHEDULER_KIND_UNSPECIFIED = 0;
+  SCHEDULER_KIND_THREAD = 1;
+  SCHEDULER_KIND_POOLED = 2;
+  SCHEDULER_KIND_DISPATCHER = 3;   // WPF
+  SCHEDULER_KIND_WINFORMS = 4;
+  SCHEDULER_KIND_BLAZOR = 5;
+  SCHEDULER_KIND_CUSTOM = 6;
+}
+
+message SchedulerCreated {
+  uint64 scheduler_id = 1;
+  SchedulerKind kind = 2;
+  string name = 3;
+  // Thread the scheduler is installed on, 0 for a pooled scheduler.
+  uint32 owner_thread_id = 4;
+  bool is_default = 5;
+  // True when replayed as part of a snapshot.
+  bool snapshot = 6;
+}
+
+// A scheduler starts running one queued item (a reaction or a queued action).
+enum ItemKind {
+  ITEM_KIND_UNSPECIFIED = 0;
+  ITEM_KIND_REACTION = 1;
+  ITEM_KIND_ACTION = 2;
+}
+
+message SchedulerTurnStarted {
+  ItemKind item_kind = 1;
+  // Reaction id when item_kind is REACTION.
+  uint64 reaction_id = 2;
+}
+
+message SchedulerTurnFinished {
+  ItemKind item_kind = 1;
+  uint64 reaction_id = 2;
+  int64 duration_ns = 3;
+}
+
+message SchedulerShutdown {
+  enum Phase {
+    PHASE_UNSPECIFIED = 0;
+    PHASE_REQUESTED = 1;  // Shutdown() called
+    PHASE_FINISHED = 2;   // FinishShutdown() done, reactors disposed
+  }
+  Phase phase = 1;
+}
+
+// ---------------------------------------------------------------- reactors
+
+message ReactorCreated {
+  uint64 reactor_id = 1;
+  uint64 scheduler_id = 2;
+  bool keep_alive = 3;
+  string name = 4;
+  // Runtime type, e.g. "Fluorine.Reactor", "Fluorine.AutoNotify", "Fluorine.FormsReactor".
+  string type_name = 5;
+  // True when the scheduler was already finishing and the reactor was born disposed.
+  bool disposed_at_birth = 6;
+  bool snapshot = 7;
+}
+
+message ReactorDisposed {
+  uint64 reactor_id = 1;
+  bool from_shutdown = 2;
+}
+
+message ReactorCleared {
+  uint64 reactor_id = 1;
+  uint32 reactions_disposed = 2;
+}
+
+// A reactor created with keepAlive: false was collected by the garbage collector.
+// Reported when the scheduler prunes dead weak handles, so it can lag the actual collection.
+message WeakReactorCollected {
+  uint64 reactor_id = 1;
+  uint64 scheduler_id = 2;
+}
+
+// ---------------------------------------------------------------- reactions
+
+enum ReactionKind {
+  REACTION_KIND_UNSPECIFIED = 0;
+  REACTION_KIND_PLAIN = 1;       // Reactor.Add
+  REACTION_KIND_COMPUTED = 2;    // Reactor.Computed
+  REACTION_KIND_WHEN = 3;        // Reactor.When
+  REACTION_KIND_METHOD = 4;      // [Reactive] method via AddReactiveMethods
+  REACTION_KIND_NOTIFY = 5;      // AutoNotify / FormsReactor generated reaction
+}
+
+message ReactionCreated {
+  uint64 reaction_id = 1;
+  uint64 reactor_id = 2;
+  uint64 scheduler_id = 3;
+  string name = 4;
+  ReactionKind kind = 5;
+  // Method name of the lambda or reactive method, when available (e.g. "<Main>b__3_0", "LogTitle").
+  string lambda_name = 6;
+  // For computed reactions: the register the reaction writes.
+  uint64 computed_register_id = 7;
+  bool snapshot = 8;
+}
+
+enum QueueCause {
+  QUEUE_CAUSE_UNSPECIFIED = 0;
+  QUEUE_CAUSE_INITIAL = 1;         // first run after Add
+  QUEUE_CAUSE_REGISTER = 2;        // a register it read triggered it
+  QUEUE_CAUSE_MANUAL = 3;          // Reaction.Trigger / RunAfter from outside
+  QUEUE_CAUSE_SELF_RUN_AFTER = 4;  // Reaction.RunAfter inside the reaction
+  QUEUE_CAUSE_DISPOSE = 5;         // the detaching run of Dispose
+  QUEUE_CAUSE_EXECUTE = 6;         // Reaction.Execute removed a waiting run
+}
+
+enum QueueChange {
+  QUEUE_CHANGE_UNSPECIFIED = 0;
+  QUEUE_CHANGE_QUEUED = 1;            // was not queued, is queued now
+  QUEUE_CHANGE_MOVED_EARLIER = 2;     // already queued, due time moved earlier
+  QUEUE_CHANGE_MOVED_LATER = 3;       // already queued, due time moved later (e.g. suspension)
+  QUEUE_CHANGE_UNCHANGED = 4;         // already queued, due time stayed the same
+  QUEUE_CHANGE_UNSCHEDULED = 5;       // removed from the queue without running
+  QUEUE_CHANGE_TIMING_ONLY = 6;       // not queued, only suspension/start time changed
+  QUEUE_CHANGE_IGNORED = 7;           // ignored: disposing reaction or finishing scheduler
+}
+
+message ReactionQueued {
+  uint64 reaction_id = 1;
+  uint64 scheduler_id = 2;
+  QueueCause cause = 3;
+  QueueChange change = 4;
+  // Register that caused it, when cause is QUEUE_CAUSE_REGISTER.
+  uint64 register_id = 5;
+  // Requested delay / suspension in milliseconds (0 when none).
+  int64 delay_ms = 6;
+  // Resulting timing, scheduler clock milliseconds. start_at = int64 max means not queued.
+  int64 start_at_ms = 7;
+  int64 suspend_until_ms = 8;
+  int64 due_ms = 9;
+}
+
+message ReactionStarted {
+  uint64 reaction_id = 1;
+  // Run number of this reaction (Reaction.ExecutionCount after increment).
+  uint32 run = 2;
+  // True for a nested run through Reaction.Execute.
+  bool nested = 3;
+  // True when the reaction is being disposed: this run only detaches it.
+  bool detaching = 4;
+}
+
+message ReactionFinished {
+  uint64 reaction_id = 1;
+  uint32 run = 2;
+  bool nested = 3;
+  int64 duration_ns = 4;
+  bool threw = 5;
+  // Dependencies after the run: kept (read again) and dropped (stale).
+  uint32 dependencies_kept = 6;
+  uint32 dependencies_dropped = 7;
+}
+
+message ReactionDisposed {
+  uint64 reaction_id = 1;
+  uint64 reactor_id = 2;
+}
+
+message ReactionException {
+  uint64 reaction_id = 1;
+  uint32 run = 2;
+  string exception_type = 3;
+  string message = 4;
+  string stack_trace = 5;
+}
+
+// Reaction.Execute was called (inline run).
+message ReactionExecuted {
+  uint64 reaction_id = 1;
+  bool merged_into_outer_run = 2;
+}
+
+// ---------------------------------------------------------------- registers and dependencies
+
+enum RegisterKind {
+  REGISTER_KIND_UNSPECIFIED = 0;
+  REGISTER_KIND_SIGNAL = 1;       // Register without a value
+  REGISTER_KIND_VALUE = 2;        // Register<T>
+  REGISTER_KIND_COLLECTION = 3;   // a reactive collection (itself a Register)
+  REGISTER_KIND_SHADOW = 4;       // internal per-key/per-index watch register of a collection
+  REGISTER_KIND_CUSTOM = 5;       // user subclass
+}
+
+message RegisterCreated {
+  uint64 register_id = 1;
+  RegisterKind kind = 2;
+  string name = 3;
+  // Value type for Register<T>, collection type for collections, element/key type for shadows.
+  string type_name = 4;
+  // For a shadow register: the collection it belongs to.
+  uint64 owner_register_id = 5;
+  // For a shadow register: the key, index or item it watches, as text.
+  string key = 6;
+  ValueSnapshot initial_value = 7;
+  bool snapshot = 8;
+}
+
+message RegisterNamed {
+  uint64 register_id = 1;
+  string name = 2;
+}
+
+message RegisterWritten {
+  uint64 register_id = 1;
+  // False when the new value was equal and nothing was stored or triggered.
+  bool changed = 2;
+  ValueSnapshot old_value = 3;
+  ValueSnapshot new_value = 4;
+  // Reaction running on this thread, if any (0 otherwise).
+  uint64 writer_reaction_id = 5;
+}
+
+// Register.TriggerReactions: the register notifies its listeners.
+message RegisterTriggered {
+  uint64 register_id = 1;
+  // Listeners at the time of the trigger.
+  repeated uint64 reaction_ids = 2;
+  uint32 listener_count = 3;
+}
+
+// A reaction read a register while recording. Emitted only when EVENT_CATEGORY_READS is on.
+message ReadRecorded {
+  uint64 register_id = 1;
+  uint64 reaction_id = 2;
+  // True when this read created a new dependency.
+  bool new_dependency = 3;
+}
+
+message DependencyAdded {
+  uint64 register_id = 1;
+  uint64 reaction_id = 2;
+}
+
+enum DependencyRemoval {
+  DEPENDENCY_REMOVAL_UNSPECIFIED = 0;
+  DEPENDENCY_REMOVAL_STALE = 1;      // not read again in the last run
+  DEPENDENCY_REMOVAL_DISPOSED = 2;   // reaction disposed
+  DEPENDENCY_REMOVAL_SHUTDOWN = 3;   // reactor disposed by scheduler shutdown
+  DEPENDENCY_REMOVAL_UNLISTENED = 4; // shadow register lost its last listener
+}
+
+message DependencyRemoved {
+  uint64 register_id = 1;
+  uint64 reaction_id = 2;
+  DependencyRemoval reason = 3;
+}
+
+// ---------------------------------------------------------------- pause
+
+message PauseChanged {
+  uint64 reaction_id = 1;
+  // True when recording stopped, false when it resumed.
+  bool paused = 2;
+}
+
+// ---------------------------------------------------------------- queued actions and errors
+
+message ActionQueued {
+  uint64 scheduler_id = 1;
+  int64 delay_ms = 2;
+  string action_name = 3;
+}
+
+message ActionFinished {
+  uint64 scheduler_id = 1;
+  int64 duration_ns = 2;
+  bool threw = 3;
+}
+
+// An exception reported through Reactive.UnhandledException (reaction or queued action).
+message UnhandledException {
+  uint64 reaction_id = 1;
+  string exception_type = 2;
+  string message = 3;
+  string stack_trace = 4;
+}
