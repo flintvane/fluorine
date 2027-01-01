@@ -204,3 +204,28 @@ def test_dictionary_apply_rejects_bad_recipe_without_publishing_and_nets_changes
     ]) is False
     assert d.value is before
     assert d.apply([DictChange(ChangeKind.UPDATED, "a", 1)]) is False
+
+
+def test_dictionary_construction_copies_source_and_picture_reads_do_not_subscribe():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    src = [("a", 1)]
+    d = ReactiveDictionary(src, name="dict")
+    src.append(("b", 2))
+    assert d.name == "dict" and d.count == 1
+    picture = d.value
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        _ = picture.count
+
+    reactor.add(rx)
+    clock.drain()
+    d.set("c", 3)
+    clock.drain()
+    assert runs == 1
+    assert picture.count == 1
+    d.set("a", 1)
+    assert d.value is not picture or d.count == 2

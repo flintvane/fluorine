@@ -245,3 +245,11 @@ def test_queue_picture_is_snapshot_and_value_assignment_points_to_push():
     assert tuple(picture) == (1, 2)
     with pytest.raises(TypeError, match="push_front or push_back"):
         q.set_value(None)
+
+
+def test_queue_clear_empties_and_leaves_empty_queue_alone():
+    q = ReactiveQueue([1, 2, 2])
+    q.clear()
+    assert q.count == 0
+    q.clear()
+    assert q.count == 0

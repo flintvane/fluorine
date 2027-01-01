@@ -126,3 +126,63 @@ def test_array_iteration_subscribes_to_whole_array():
     arr[1] = 3
     clock.drain()
     assert runs == 2
+
+
+def test_array_custom_equals_throwing_equals_and_whole_assignment():
+    arr = ReactiveArray(["a"], name="slots", equals=lambda x, y: x.lower() == y.lower())
+    assert arr.name == "slots"
+    assert arr.set_at(0, "A") is False
+    with pytest.raises(TypeError):
+        arr.set_value(["b"])
+
+    def bad(x, y):
+        raise ValueError("bad equals")
+
+    broken = ReactiveArray(["a"], equals=bad)
+    with pytest.raises(ValueError, match="bad equals"):
+        broken.set_at(0, "b")
+    assert list(broken.value) == ["a"]
+
+
+def test_array_picture_reuse_and_foreign_picture_diff():
+    arr = ReactiveArray([1, 2])
+    picture = arr.value
+    arr.set_at(0, 1)
+    assert arr.value is picture
+    other = ReactiveArray([1, 3])
+    assert [(c.kind, c.index) for c in other.value.diff(picture)] == [(ChangeKind.UPDATED, 1)]
+
+
+def test_array_iteration_walks_snapshot_and_negative_zero_is_slot_zero():
+    arr = ReactiveArray(["a", "b", "c"])
+    seen = []
+    for item in arr:
+        seen.append(item)
+        if item == "a":
+            arr.set_at(0, "z")
+    assert seen == ["a", "b", "c"]
+    assert list(arr) == ["z", "b", "c"]
+
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    zero = []
+    outside = 0
+
+    def read_zero():
+        zero.append(arr.at(-0))
+
+    def read_outside():
+        nonlocal outside
+        outside += 1
+        try:
+            arr.at(5)
+        except IndexError:
+            pass
+
+    reactor.add(read_zero)
+    reactor.add(read_outside)
+    clock.drain()
+    arr.set_at(1, "y")
+    clock.drain()
+    assert zero == ["z"]
+    assert outside == 1

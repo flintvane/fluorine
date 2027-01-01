@@ -409,3 +409,32 @@ def test_list_diff_orders_updates_added_and_removed():
     assert [c.kind for c in removed] == [ChangeKind.REMOVED, ChangeKind.REMOVED]
     assert before.diff(before) == []
     assert len(before.diff(None)) == 3
+
+
+def test_list_custom_equals_and_throwing_equals_and_whole_assignment():
+    lst = ReactiveList(["a"], name="names", equals=lambda x, y: x.lower() == y.lower())
+    assert lst.name == "names"
+    assert lst.contains("A")
+    assert lst.set_at(0, "A") is False
+    with pytest.raises(TypeError):
+        lst.set_value(["b"])
+
+    def bad(x, y):
+        raise ValueError("bad equals")
+
+    broken = ReactiveList(["a"], equals=bad)
+    with pytest.raises(ValueError, match="bad equals"):
+        broken.contains("a")
+    assert list(broken.value) == ["a"]
+
+
+def test_list_removes_only_first_equal_element_and_rejects_bad_indexes():
+    lst = ReactiveList(["a", "b", "a"])
+    assert lst.remove("a") is True
+    assert list(lst) == ["b", "a"]
+    picture = lst.value
+    with pytest.raises((IndexError, TypeError)):
+        lst.set_at(-1, "z")
+    with pytest.raises((IndexError, TypeError)):
+        lst.insert(1.5, "z")
+    assert lst.value is picture

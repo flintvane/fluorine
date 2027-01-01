@@ -398,3 +398,42 @@ def test_threaded_run_blocks_until_action_completes_and_returns_result():
     assert result == ["done"]
     sched.shutdown()
     assert sched.wait_finished(timeout=2.0)
+
+
+def test_due_reactions_and_twenty_actions_run_in_one_turn():
+    clock = FakeClock()
+    scheduler = Scheduler(clock=clock)
+    reactor = Reactor(scheduler)
+    order: list[str] = []
+    reactor.add(lambda: order.append("a"))
+    reactor.add(lambda: order.append("b"))
+    assert order == []
+    clock.flush()
+    assert order == ["a", "b"]
+    ran = 0
+
+    def hit():
+        nonlocal ran
+        ran += 1
+
+    for _ in range(20):
+        scheduler.queue(hit)
+    clock.flush()
+    assert ran == 20
+
+
+def test_run_refuses_while_another_scheduler_is_current():
+    clock = FakeClock()
+    first = Scheduler("first", clock=clock)
+    second = Scheduler("second", clock=clock)
+    caught: list[BaseException] = []
+
+    def probe():
+        try:
+            second.run(lambda: None)
+        except ReactiveException as e:
+            caught.append(e)
+
+    Reactor(first).add(probe)
+    clock.drain()
+    assert len(caught) == 1

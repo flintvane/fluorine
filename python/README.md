@@ -150,3 +150,5 @@ Note: a coroutine returned by a synchronous reaction function is not awaited and
 - **Coroutines:** unlike the JavaScript port, which logs a rejected promise returned by a reaction, Python closes a returned coroutine without reporting it.
 
 - **Multi-dictionary groups:** `get_values` returns a tuple, in value order when `value_compare` is given, rather than a set.
+- **No `undefined`:** Python has no `undefined`, so `None` is the only missing value. JavaScript cases that tell a stored `undefined` from `null` or from a missing key have no separate Python counterpart.
+- **Sorted option:** Python has no sorted option on `ReactiveDictionary` or `ReactiveSet`; sorted ordering is provided by `ReactiveSortedDictionary` and `ReactiveSortedSet`.

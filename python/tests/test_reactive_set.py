@@ -133,3 +133,43 @@ def test_set_refuses_whole_assignment_pointing_to_set():
     s = ReactiveSet()
     with pytest.raises(TypeError, match="set\\(items\\)"):
         s.set_value(None)
+
+
+def test_set_construction_keeps_first_instance_and_copies_source():
+    first = "a"
+    src = [first, "a", "b"]
+    s = ReactiveSet(src, name="letters")
+    src.append("c")
+    assert s.name == "letters"
+    assert list(s.value) == [first, "b"]
+    assert ReactiveSet().count == 0
+    with pytest.raises(TypeError):
+        ReactiveSet(None)
+
+
+def test_set_picture_reads_do_not_subscribe_and_empty_picture_is_reused():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    s = ReactiveSet([1])
+    runs = 0
+
+    def rx():
+        nonlocal runs
+        runs += 1
+        _ = len(s.value)
+
+    # reading the picture itself is not a subscription; reading s.value is
+    picture = s.value
+    reactor.add(lambda: (runs_holder.append(1 in picture), None))
+    clock.drain()
+    s.add(2)
+    clock.drain()
+    assert runs_holder == [True]
+    empty = ReactiveSet()
+    e = empty.value
+    empty.add(1)
+    empty.remove(1)
+    assert empty.value is e
+
+
+runs_holder: list[bool] = []

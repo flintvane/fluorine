@@ -71,3 +71,18 @@ def test_hashed_set_bulk_and_seeded_random_edits():
             s.remove(item)
             ref.discard(item)
         assert sorted(s.value) == sorted(ref)
+
+
+def test_hashed_set_shares_untouched_branches_and_diffs_net_changes():
+    s = ReactiveHashedSet(range(64))
+    v1 = s.value
+    assert s.add(5) is False
+    assert s.value is v1
+    s.add(100)
+    s.remove(3)
+    v2 = s.value
+    assert v1.count == 64 and 100 not in v1 and 3 in v1
+    shared = [a is b for a, b in zip(v1._root.children, v2._root.children)]
+    assert any(shared) and not all(shared)
+    changes = sorted((c.kind.value, c.item) for c in v2.diff(v1))
+    assert changes == [("added", 100), ("removed", 3)]

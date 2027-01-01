@@ -81,6 +81,14 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
     def _empty(self) -> Any:
         return EqSet() if self._item_equals is None else MatchSet((), self._item_equals)
 
+    def _publish(self) -> SetVersion:
+        if len(self._items) == 0 and getattr(self, "_empty_picture", None) is not None:
+            return self._empty_picture
+        picture = self._picture(SetVersion(self._items))
+        if len(self._items) == 0:
+            self._empty_picture = picture
+        return picture
+
     def _picture(self, picture: SetVersion) -> SetVersion:
         object.__setattr__(picture, "_owner", self)
         return picture
@@ -102,6 +110,7 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
         self._custom_signal_keys: list[Any] = []
         super().__init__(SetVersion(self._items), name=name)
         self._picture(self._value)
+        self._empty_picture = self._value if len(self._items) == 0 else None
 
     @property
     def value(self) -> SetVersion[T]:
@@ -158,7 +167,7 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             if item in self._items:
                 return False
             self._items.add(item)
-            self._value = self._picture(SetVersion(self._items))
+            self._value = self._publish()
             to_trigger.append(self._count_signal)
             if self._signal_key(item) in self._item_signals:
                 to_trigger.append(self._item_signals[self._signal_key(item)])
@@ -173,7 +182,7 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             if item not in self._items:
                 return False
             self._items.remove(item)
-            self._value = self._picture(SetVersion(self._items))
+            self._value = self._publish()
             to_trigger.append(self._count_signal)
             if self._signal_key(item) in self._item_signals:
                 to_trigger.append(self._item_signals[self._signal_key(item)])
@@ -189,7 +198,7 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
                 return
             old = list(self._items)
             self._items.clear()
-            self._value = self._picture(SetVersion(self._empty()))
+            self._value = self._publish()
             to_trigger.append(self._count_signal)
             for item in old:
                 if self._signal_key(item) in self._item_signals:
@@ -219,7 +228,7 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             for x in added:
                 nxt.add(x)
             self._items = nxt
-            self._value = self._picture(SetVersion(self._items))
+            self._value = self._publish()
             for x in removed + added:
                 if self._signal_key(x) in self._item_signals:
                     to_trigger.append(self._item_signals[self._signal_key(x)])
@@ -259,7 +268,7 @@ class ReactiveSet(Register[SetVersion[T]], Generic[T]):
             if not removed and not added and not updated:
                 return False
             self._items = nxt
-            self._value = self._picture(SetVersion(self._items))
+            self._value = self._publish()
             for x in removed + added:
                 if self._signal_key(x) in self._item_signals:
                     to_trigger.append(self._item_signals[self._signal_key(x)])
