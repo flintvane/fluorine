@@ -499,6 +499,14 @@ Standard .NET exceptions:
 | `ArgumentException` | `ConverterParameter` string naming no `DictionaryViewMode`; null or empty name in `CreateNew` | R-WPF-6, R-SCHED-3, R-SCHED-14 |
 | any exception of user code | reaction, `Computed` function, queued action: raised through `Reactive.UnhandledException`; the action of `Run` or `CreateNew(name, action)` is thrown again in the caller | R-EXC-1, R-EXC-3, R-SCHED-12 |
 
+## Java Port (`java/`, Java 21 LTS)
+
+Zero-dependency Maven project under `java/` (`mvn test`):
+
+- **Core (`org.fluorine`):** `Scheduler` (dedicated daemon thread per scheduler, blocking `run()`, 64-item / 8 ms batching, or `FakeClock` mode with no thread), `ExecutorScheduler` (caller-supplied single-threaded `Executor`), `Clock`, `RealClock`, `FakeClock` (`flush`, `drain`, `advance`), `Signal`, `Register<T>` (`Objects.equals` treats boxed `NaN == NaN` as equal and `-0.0 != 0.0`; optional `BiPredicate<T, T>`), `Reaction` (`pause()` try-with-resources `PauseScope`, `pause(Runnable)`, `pause(Supplier<T>)`, `trigger`, `runAfter`, `runNotBefore`, `suspend`, `dispose`), `Reactor` (`add`, `computed`, `when`, `clear`, `dispose`, weak `keepAlive=false`), `Reactive` (`setUnhandledException`, `report`, `shutdown`), `ReactiveException`.
+- **Collections (`org.fluorine.collections`):** `ReactiveList<T>`, `ReactiveArray<T>`, `ReactiveQueue<T>`, `ReactiveSet<T>`, `ReactiveDictionary<K, V>`, `ReactiveSortedSet<T>`, `ReactiveSortedDictionary<K, V>` (backed by persistent B+ tree `BlockTree`), `ReactiveHashedSet<T>`, `ReactiveHashedDictionary<K, V>` (backed by persistent 32-way HAMT `HashTrie`), `ReactiveMultiDictionary<K, V>`. Every collection extends `Register<Version>` with immutable snapshots and `diff(previous)` (`ChangeKind.ADDED/REMOVED/UPDATED`).
+- **Deliberate omissions:** no `PooledScheduler`, no source generator or field-proxy wrapper, no WPF/WinForms/Blazor UI schedulers (use `ExecutorScheduler` with `SwingUtilities::invokeLater` for Swing).
+
 ## 10. Index
 
 Every public member also has an XML doc comment in the shipped `Fluorine*.xml`. The repository (github.com/flintvane/fluorine) has one topic page per subject in `docs/topics/`.

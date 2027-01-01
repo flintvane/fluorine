@@ -51,3 +51,15 @@ new Effect(async ct => { var av = a.Value; await Task.Delay(20); Log($"{av} {b.V
 [← Dispose](dispose.md) · [Side by side](index.md)
 
 [^versions]: Demos run on 2026-10-19 (Node 20.19.2, .NET SDK 8.0.426): MobX 7.0.6, `@vue/reactivity` 3.5.44 (reactivity package only), Solid 1.9.17 (client build), Knockout 3.5.3, Meteor Tracker from `meteor-standalone-tracker` 1.0.97 (an unofficial 2022 republish of an older Tracker; the demos add a small `Var` on `Tracker.Dependency` with `===` equality), SignalsDotnet 3.4.1, System.Reactive 7.0.0. Sources and outputs: `research/side-by-side/` in the Fluorine workspace.
+
+## Fluorine (Java)
+
+```java
+// Reactions are synchronous Runnables. Work started on another thread or
+// CompletableFuture runs outside the reaction and does not record reads.
+reactor.add(() -> {
+    String query = searchTerm.value(); // recorded
+    CompletableFuture.supplyAsync(() -> fetch(query))
+        .thenAccept(result -> scheduler.queue(() -> results.setValue(result)));
+});
+```

@@ -1,5 +1,5 @@
 site_name: Fluorine
-site_description: Fluorine reactive programming library, C# and JavaScript user documentation
+site_description: Fluorine reactive programming library, C#, JavaScript, and Java user documentation
 repo_url: https://github.com/flintvane/fluorine
 theme:
   name: material
@@ -81,6 +81,13 @@ nav:
       - "Errors and testing with FakeClock": js/errors-and-testing.md
       - "Reactive collections": js/collections.md
       - "Browser demo: Three.js balls and arrows": js/demo.md
+  - Java:
+      - "Overview and first reaction": java/index.md
+      - "Registers and signals": java/registers.md
+      - "Reactors, reactions and pausing": java/reactors-and-reactions.md
+      - "Schedulers, timed runs and shutdown": java/schedulers-and-timing.md
+      - "Errors and testing with FakeClock": java/errors-and-testing.md
+      - "Reactive collections": java/collections.md
   - Comparison to other frameworks:
       - "Comparison with other frameworks": topics/comparison.md
       - Side by side:

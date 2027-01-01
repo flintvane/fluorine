@@ -1,0 +1,357 @@
+package org.fluorine.collections;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.BiPredicate;
+import java.util.function.ToIntFunction;
+import org.fluorine.Register;
+import org.fluorine.Signal;
+import org.fluorine.collections.CollectionChanges.EntryChange;
+import org.fluorine.collections.CollectionChanges.KeyValue;
+
+/**
+ * A reactive dictionary backed by a persistent 32-way {@link HashTrie} with structural sharing
+ * and subtree-skipping {@code diff(previous)}.
+ *
+ * @param <K> key type
+ * @param <V> value type
+ */
+public final class ReactiveHashedDictionary<K, V>
+        extends Register<ReactiveHashedDictionary.HashedDictionaryVersion<K, V>> {
+
+    /** Immutable snapshot of a {@link ReactiveHashedDictionary}. */
+    public static final class HashedDictionaryVersion<K, V> implements Iterable<KeyValue<K, V>> {
+        final HashTrie.Node<KeyValue<K, V>> root;
+        private final ToIntFunction<? super K> hashFn;
+        private final BiPredicate<? super K, ? super K> keyEquals;
+        private final BiPredicate<? super V, ? super V> valueEquals;
+
+        HashedDictionaryVersion(
+                HashTrie.Node<KeyValue<K, V>> root,
+                ToIntFunction<? super K> hashFn,
+                BiPredicate<? super K, ? super K> keyEquals,
+                BiPredicate<? super V, ? super V> valueEquals) {
+            this.root = root;
+            this.hashFn = hashFn;
+            this.keyEquals = keyEquals;
+            this.valueEquals = valueEquals;
+        }
+
+        public int size() {
+            return HashTrie.count(root);
+        }
+
+        public boolean isEmpty() {
+            return root == null;
+        }
+
+        public boolean containsKey(K key) {
+            return HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals).found();
+        }
+
+        public V get(K key) {
+            var res = HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals);
+            if (!res.found()) {
+                throw new NoSuchElementException("Key not found: " + key);
+            }
+            return res.entry().value();
+        }
+
+        public Optional<V> tryGet(K key) {
+            var res = HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals);
+            return res.found() ? Optional.ofNullable(res.entry().value()) : Optional.empty();
+        }
+
+        public List<KeyValue<K, V>> entries() {
+            List<KeyValue<K, V>> out = new ArrayList<>(size());
+            HashTrie.iterate(root).forEach(out::add);
+            return Collections.unmodifiableList(out);
+        }
+
+        public List<K> keys() {
+            List<K> out = new ArrayList<>(size());
+            for (KeyValue<K, V> kv : HashTrie.iterate(root)) {
+                out.add(kv.key());
+            }
+            return Collections.unmodifiableList(out);
+        }
+
+        @Override
+        public Iterator<KeyValue<K, V>> iterator() {
+            return HashTrie.iterate(root).iterator();
+        }
+
+        public List<EntryChange<K, V>> diff(HashedDictionaryVersion<K, V> previous) {
+            HashTrie.Node<KeyValue<K, V>> oldRoot = previous == null ? null : previous.root;
+            List<EntryChange<K, V>> out = new ArrayList<>();
+            HashTrie.diff(
+                    oldRoot,
+                    root,
+                    KeyValue::key,
+                    keyEquals,
+                    (a, b) -> SignalMap.same(a.value(), b.value(), valueEquals),
+                    d -> {
+                        switch (d.kind()) {
+                            case ADDED -> out.add(new EntryChange<>(
+                                    ChangeKind.ADDED, d.newEntry().key(), null, d.newEntry().value()));
+                            case REMOVED -> out.add(new EntryChange<>(
+                                    ChangeKind.REMOVED, d.oldEntry().key(), d.oldEntry().value(), null));
+                            case UPDATED -> out.add(new EntryChange<>(
+                                    ChangeKind.UPDATED, d.newEntry().key(), d.oldEntry().value(), d.newEntry().value()));
+                        }
+                    });
+            return out;
+        }
+    }
+
+    private final Object stateLock = new Object();
+    private HashTrie.Node<KeyValue<K, V>> root;
+    private final ToIntFunction<? super K> hashFn;
+    private final BiPredicate<? super K, ? super K> keyEquals;
+    private final BiPredicate<? super V, ? super V> valueEquals;
+    private final Signal countSignal = new Signal();
+    private final SignalMap<K> keySignals;
+
+    public ReactiveHashedDictionary() {
+        this(null, null, null, null, null);
+    }
+
+    public ReactiveHashedDictionary(Map<? extends K, ? extends V> initial) {
+        this(initial, null, null, null, null);
+    }
+
+    public ReactiveHashedDictionary(
+            Map<? extends K, ? extends V> initial,
+            ToIntFunction<? super K> hashFn,
+            BiPredicate<? super K, ? super K> keyEquals,
+            BiPredicate<? super V, ? super V> valueEquals) {
+        this(initial, null, hashFn, keyEquals, valueEquals);
+    }
+
+    public ReactiveHashedDictionary(
+            Map<? extends K, ? extends V> initial,
+            String name,
+            ToIntFunction<? super K> hashFn,
+            BiPredicate<? super K, ? super K> keyEquals,
+            BiPredicate<? super V, ? super V> valueEquals) {
+        super(buildInitial(initial, hashFn, keyEquals, valueEquals), name, (a, b) -> a == b);
+        this.hashFn = hashFn != null ? hashFn : HashTrie::defaultHash;
+        this.keyEquals = keyEquals != null ? keyEquals : Objects::equals;
+        this.valueEquals = valueEquals;
+        this.root = super.value().root;
+        this.keySignals = new SignalMap<>(keyEquals);
+    }
+
+    private static <K, V> HashedDictionaryVersion<K, V> buildInitial(
+            Map<? extends K, ? extends V> initial,
+            ToIntFunction<? super K> hashFn,
+            BiPredicate<? super K, ? super K> keyEquals,
+            BiPredicate<? super V, ? super V> valueEquals) {
+        ToIntFunction<? super K> hf = hashFn != null ? hashFn : HashTrie::defaultHash;
+        BiPredicate<? super K, ? super K> ke = keyEquals != null ? keyEquals : Objects::equals;
+        HashTrie.Node<KeyValue<K, V>> r = null;
+        if (initial != null) {
+            for (Map.Entry<? extends K, ? extends V> e : initial.entrySet()) {
+                r = HashTrie.add(r, new KeyValue<>(e.getKey(), e.getValue()), hf, KeyValue::key, ke, true, null).root();
+            }
+        }
+        return new HashedDictionaryVersion<>(r, hf, ke, valueEquals);
+    }
+
+    public int size() {
+        countSignal.recordRead();
+        synchronized (stateLock) {
+            return HashTrie.count(root);
+        }
+    }
+
+    public boolean isEmpty() {
+        return size() == 0;
+    }
+
+    public boolean containsKey(K key) {
+        keySignals.recordRead(key);
+        synchronized (stateLock) {
+            return HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals).found();
+        }
+    }
+
+    public V get(K key) {
+        keySignals.recordRead(key);
+        synchronized (stateLock) {
+            var res = HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals);
+            if (!res.found()) {
+                throw new NoSuchElementException("Key not found: " + key);
+            }
+            return res.entry().value();
+        }
+    }
+
+    public Optional<V> tryGet(K key) {
+        keySignals.recordRead(key);
+        synchronized (stateLock) {
+            var res = HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals);
+            return res.found() ? Optional.ofNullable(res.entry().value()) : Optional.empty();
+        }
+    }
+
+    public V getOrDefault(K key, V defaultValue) {
+        keySignals.recordRead(key);
+        synchronized (stateLock) {
+            var res = HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals);
+            return res.found() ? res.entry().value() : defaultValue;
+        }
+    }
+
+    public boolean set(K key, V value) {
+        boolean isNew;
+        HashedDictionaryVersion<K, V> next;
+        synchronized (stateLock) {
+            var res = HashTrie.add(
+                    root,
+                    new KeyValue<>(key, value),
+                    hashFn,
+                    KeyValue::key,
+                    keyEquals,
+                    true,
+                    (a, b) -> SignalMap.same(a.value(), b.value(), valueEquals));
+            if (!res.changed()) {
+                return false;
+            }
+            isNew = !res.replaced();
+            root = res.root();
+            next = new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals);
+        }
+        setValue(next);
+        if (isNew) {
+            countSignal.triggerReactions();
+        }
+        keySignals.trigger(key);
+        return true;
+    }
+
+    public boolean put(K key, V value) {
+        return set(key, value);
+    }
+
+    public boolean remove(K key) {
+        HashedDictionaryVersion<K, V> next;
+        synchronized (stateLock) {
+            var res = HashTrie.remove(root, key, hashFn, KeyValue::key, keyEquals);
+            if (!res.removed()) {
+                return false;
+            }
+            root = res.root();
+            next = new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals);
+        }
+        setValue(next);
+        countSignal.triggerReactions();
+        keySignals.trigger(key);
+        return true;
+    }
+
+    public void putAll(Map<? extends K, ? extends V> toAdd) {
+        Objects.requireNonNull(toAdd, "toAdd");
+        List<K> changed = new ArrayList<>();
+        boolean countChanged = false;
+        HashedDictionaryVersion<K, V> next;
+        synchronized (stateLock) {
+            HashTrie.Node<KeyValue<K, V>> cur = root;
+            for (Map.Entry<? extends K, ? extends V> e : toAdd.entrySet()) {
+                var res = HashTrie.add(
+                        cur,
+                        new KeyValue<>(e.getKey(), e.getValue()),
+                        hashFn,
+                        KeyValue::key,
+                        keyEquals,
+                        true,
+                        (a, b) -> SignalMap.same(a.value(), b.value(), valueEquals));
+                if (res.changed()) {
+                    cur = res.root();
+                    changed.add(e.getKey());
+                    if (!res.replaced()) {
+                        countChanged = true;
+                    }
+                }
+            }
+            if (changed.isEmpty()) {
+                return;
+            }
+            root = cur;
+            next = new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals);
+        }
+        setValue(next);
+        if (countChanged) {
+            countSignal.triggerReactions();
+        }
+        for (K k : changed) {
+            keySignals.trigger(k);
+        }
+    }
+
+    public void clear() {
+        List<K> removedKeys = new ArrayList<>();
+        HashedDictionaryVersion<K, V> next;
+        synchronized (stateLock) {
+            if (root == null) {
+                return;
+            }
+            for (KeyValue<K, V> kv : HashTrie.iterate(root)) {
+                removedKeys.add(kv.key());
+            }
+            root = null;
+            next = new HashedDictionaryVersion<>(null, hashFn, keyEquals, valueEquals);
+        }
+        setValue(next);
+        countSignal.triggerReactions();
+        for (K k : removedKeys) {
+            keySignals.trigger(k);
+        }
+    }
+
+    public void replaceAll(Map<? extends K, ? extends V> replacement) {
+        Objects.requireNonNull(replacement, "replacement");
+        List<K> changed = new ArrayList<>();
+        boolean countChanged;
+        HashedDictionaryVersion<K, V> next;
+        synchronized (stateLock) {
+            HashTrie.Node<KeyValue<K, V>> newRoot = null;
+            for (Map.Entry<? extends K, ? extends V> e : replacement.entrySet()) {
+                newRoot = HashTrie.add(
+                        newRoot,
+                        new KeyValue<>(e.getKey(), e.getValue()),
+                        hashFn,
+                        KeyValue::key,
+                        keyEquals,
+                        true,
+                        null).root();
+            }
+            HashTrie.diff(
+                    root,
+                    newRoot,
+                    KeyValue::key,
+                    keyEquals,
+                    (a, b) -> SignalMap.same(a.value(), b.value(), valueEquals),
+                    d -> changed.add(d.newEntry() != null ? d.newEntry().key() : d.oldEntry().key()));
+            if (changed.isEmpty()) {
+                return;
+            }
+            countChanged = HashTrie.count(root) != HashTrie.count(newRoot);
+            root = newRoot;
+            next = new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals);
+        }
+        setValue(next);
+        if (countChanged) {
+            countSignal.triggerReactions();
+        }
+        for (K k : changed) {
+            keySignals.trigger(k);
+        }
+    }
+}

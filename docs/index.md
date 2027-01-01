@@ -2,7 +2,7 @@
 
 # Fluorine: topics
 
-Fluorine has separate documentation for **C#** and **JavaScript**. Jump straight to [JavaScript](#javascript), [C#](#c) or the [comparison to other frameworks](#comparison-to-other-frameworks).
+Fluorine has separate documentation for **C#**, **JavaScript**, and **Java**. Jump straight to [JavaScript](#javascript), [Java](#java), [C#](#c) or the [comparison to other frameworks](#comparison-to-other-frameworks).
 
 Edit this list to add, remove or reorder topics; the pages in `topics/` and `js/` follow it (see [Maintaining these docs](maintaining.md)).
 
@@ -17,6 +17,17 @@ Zero-dependency ES module port in `js/` for Node, browsers, and WebView2.
 5. [Errors and testing with FakeClock](js/errors-and-testing.md): `ReactiveException`, `Reactive.unhandledException`, async reactions, and deterministic tests with `FakeClock`.
 6. [Reactive collections](js/collections.md): All ten reactive collections (`ReactiveArray`, `ReactiveList`, `ReactiveQueue`, sets, dictionaries, and `ReactiveMultiDictionary`), immutable pictures, `diff`, and `apply`.
 7. [Browser demo: Three.js balls and arrows](js/demo.md): Running `js/demo/server.mjs` and how the Three.js scene uses `ReactiveObject`, `ReactiveList`, and `Reaction.runAfter`.
+
+## Java
+
+Zero-dependency Java 21 LTS Maven port in `java/` (`org.fluorine` and `org.fluorine.collections`).
+
+1. [Overview and first reaction](java/index.md): Building with Maven, a first reaction, and the thread-per-scheduler model.
+2. [Registers and signals](java/registers.md): `Register<T>`, `Objects.equals` (`NaN` and `-0.0`), custom `BiPredicate`, `exchange`, and `Signal`.
+3. [Reactors, reactions and pausing](java/reactors-and-reactions.md): `Reactor`, `AutoCloseable` disposal, weak reactors (`keepAlive=false`), `Reaction.pause`, `computed`, and `when`.
+4. [Schedulers, timed runs and shutdown](java/schedulers-and-timing.md): `Scheduler`, 64-item / 8 ms batching, `ExecutorScheduler`, `runAfter`, `runNotBefore`, `suspend`, and `Reactive.shutdown()`.
+5. [Errors and testing with FakeClock](java/errors-and-testing.md): `ReactiveException`, `Reactive.setUnhandledException`, and deterministic testing with `FakeClock`.
+6. [Reactive collections](java/collections.md): All ten reactive collections, immutable snapshot versions with `diff`, and persistent `BlockTree` and `HashTrie`.
 
 ## C#
 
