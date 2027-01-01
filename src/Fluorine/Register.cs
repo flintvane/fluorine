@@ -28,12 +28,50 @@ namespace Fluorine;
 public class Register
 {
     internal readonly HashSet<Reaction> _listeners = [];
+    string _name;
+
+    /// <summary>
+    /// Creates a signal register without a value.
+    /// </summary>
+    public Register() : this(false)
+    {
+    }
+
+    /// <summary>
+    /// Base constructor for derived registers that emit their own creation event.
+    /// </summary>
+    protected Register(bool suppressMonitor)
+    {
+        if (suppressMonitor)
+            return;
+        var m = Reactive.Monitor;
+        if (m != null)
+        {
+            var type = GetType();
+            var kind = type == typeof(Register)
+                ? MonitorRegisterKind.Signal
+                : type.Assembly == typeof(Register).Assembly
+                    ? MonitorRegisterKind.Collection
+                    : MonitorRegisterKind.Custom;
+            MonitorHooks.RegisterCreated(m, this, kind, null, null);
+        }
+    }
 
     /// <summary>
     /// A name for logs and debugging. It has no effect on behavior.
     /// </summary>
     /// <remarks>The name is kept as set.</remarks>
-    public string Name { get; set; }
+    public string Name
+    {
+        get => _name;
+        set
+        {
+            _name = value;
+            var m = Reactive.Monitor;
+            if (m != null)
+                MonitorHooks.RegisterNamed(m, this, value);
+        }
+    }
 
     /// <summary>
     /// Subscribes the running reaction to this register, so that a later
@@ -72,10 +110,17 @@ public class Register
             if (_listeners.Count == 0)
                 return;
 
+            var m = Reactive.Monitor;
+            if (m != null)
+                MonitorHooks.RegisterTriggered(m, this, _listeners);
+
             // Trigger only requeues: it never runs a reaction, and every listener add or
             // remove takes this same lock, so the set cannot change during the loop.
-            foreach (var listener in _listeners)
-                listener.Trigger();
+            using (MonitorHooks.BeginQueueCause(MonitorQueueCause.Register, this))
+            {
+                foreach (var listener in _listeners)
+                    listener.Trigger();
+            }
         }
     }
 
@@ -138,10 +183,21 @@ public class Register
 /// name.Value = "Grace";   // equal value: nothing happens
 /// </code>
 /// </example>
-/// <param name="initial">The initial value. It is stored without triggering anything.</param>
-public class Register<T>(T initial) : Register
+public class Register<T> : Register
 {
-    T _value = initial;
+    T _value;
+
+    /// <summary>
+    /// Creates a register holding <paramref name="initial"/>.
+    /// </summary>
+    /// <param name="initial">The initial value. It is stored without triggering anything.</param>
+    public Register(T initial) : base(true)
+    {
+        _value = initial;
+        var m = Reactive.Monitor;
+        if (m != null)
+            MonitorHooks.RegisterCreated(m, this, initial);
+    }
 
     /// <summary>
     /// Creates a register holding <c>default(T)</c>.
@@ -166,8 +222,15 @@ public class Register<T>(T initial) : Register
         }
         set
         {
+            T oldValue;
             lock (this)
+            {
+                oldValue = _value;
                 _value = value;
+            }
+            var m = Reactive.Monitor;
+            if (m != null)
+                MonitorHooks.RegisterWritten(m, this, true, oldValue, value);
         }
     }
 
@@ -259,9 +322,17 @@ public class Register<T>(T initial) : Register
     private bool Write(T newValue, T snapshot)
     {
         if (ValuesEqual(newValue, snapshot))
+        {
+            var mEq = Reactive.Monitor;
+            if (mEq != null)
+                MonitorHooks.RegisterWritten(mEq, this, false, snapshot, newValue);
             return false;
+        }
         lock (this)
             _value = newValue;
+        var m = Reactive.Monitor;
+        if (m != null)
+            MonitorHooks.RegisterWritten(m, this, true, snapshot, newValue);
         TriggerReactions();
         return true;
     }

@@ -119,7 +119,12 @@ public class Reactor : IDisposable
             WeakHandle = new WeakReference<Reactor>(this);
         if (!_scheduler.TryAddReactor(this))
             _disposed = 1;
+        var m = Reactive.Monitor;
+        if (m != null)
+            MonitorHooks.ReactorCreated(m, this, _scheduler, keepAlive, _disposed != 0);
     }
+
+    internal Scheduler Scheduler => _scheduler;
 
     // Set when the scheduler holds this reactor weakly (keepAlive: false). It is the
     // entry in the scheduler's weak set, so RemoveReactor finds it without a scan.
@@ -191,6 +196,9 @@ public class Reactor : IDisposable
     /// <param name="lambda">The code of the reaction. A null lambda acts as an empty one.</param>
     /// <returns>The new reaction, or null when this reactor is disposed or its scheduler is shutting down.</returns>
     public Reaction Add(string name, Action lambda)
+        => AddCore(name, lambda, MonitorReactionKind.Plain, null);
+
+    internal Reaction AddCore(string name, Action lambda, MonitorReactionKind kind, Register computedRegister)
     {
         if (_disposed != 0)
             return null;
@@ -205,7 +213,12 @@ public class Reactor : IDisposable
             _reactions.Add(reaction);
         }
 
-        reaction.Trigger();
+        var m = Reactive.Monitor;
+        if (m != null)
+            MonitorHooks.ReactionCreated(m, reaction, kind, computedRegister);
+
+        using (MonitorHooks.BeginQueueCause(MonitorQueueCause.Initial))
+            reaction.Trigger();
         return reaction;
     }
 
@@ -235,7 +248,7 @@ public class Reactor : IDisposable
     /// </example>
     public Reaction Computed<T>(Register<T> register, Func<T> func, bool disposeOld = false)
     {
-        return Add(() =>
+        return AddCore(null, () =>
         {
             var result = func != null ? func() : default(T);
             if (!disposeOld)
@@ -246,7 +259,7 @@ public class Reactor : IDisposable
 
             if (register.SetValue(result, out var oldValue) && oldValue is IDisposable disposable)
                 disposable.Dispose();
-        });
+        }, MonitorReactionKind.Computed, register);
     }
 
     // Parameterless void instance methods marked [Reactive] become reactions.
@@ -298,7 +311,7 @@ public class Reactor : IDisposable
                     continue;
 
                 var call = CachedCall(callable);
-                Add(callable.Name, () => call(instance));
+                AddCore(callable.Name, () => call(instance), MonitorReactionKind.Method, null);
             }
         }
     }
@@ -395,11 +408,14 @@ public class Reactor : IDisposable
         foreach (var t in snapshot)
         {
             if (fromShutdown)
-                t.UnsubscribeStale(0); // stamps are run counts, never 0
+                t.UnsubscribeStale(0, MonitorDependencyRemoval.Shutdown); // stamps are run counts, never 0
             t.Dispose();
         }
 
         _scheduler?.RemoveReactor(this);
+        var m = Reactive.Monitor;
+        if (m != null)
+            MonitorHooks.ReactorDisposed(m, this, fromShutdown);
     }
 
     internal void Remove(Reaction reaction)
@@ -414,9 +430,16 @@ public class Reactor : IDisposable
     /// <remarks>Each reaction is disposed as by <see cref="Reaction.Dispose"/>.</remarks>
     public void Clear()
     {
+        List<Reaction> list;
         lock (this)
-            foreach (var a in _reactions.ToList())
+        {
+            list = _reactions.ToList();
+            foreach (var a in list)
                 a.Dispose();
+        }
+        var m = Reactive.Monitor;
+        if (m != null)
+            MonitorHooks.ReactorCleared(m, this, list.Count);
     }
 
     internal void Execute(Reaction reaction)
@@ -458,11 +481,11 @@ public class Reactor : IDisposable
     /// </example>
     public void When(Func<bool> func, Action a)
     {
-        Add(() =>
+        AddCore(null, () =>
         {
             if (!func()) return;
             Reaction.Current.Dispose();
             Reaction.Pause(a);
-        });
+        }, MonitorReactionKind.When, null);
     }
 }

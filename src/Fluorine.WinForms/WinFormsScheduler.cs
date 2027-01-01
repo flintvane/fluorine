@@ -39,6 +39,8 @@ namespace Fluorine;
 /// </example>
 public sealed class WinFormsScheduler : Scheduler
 {
+    /// <inheritdoc/>
+    protected override MonitorSchedulerKind SchedulerKind => MonitorSchedulerKind.WinForms;
     private SynchronizationContext syncContext;
 
     readonly WinFormsTimer _timer;

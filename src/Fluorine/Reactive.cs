@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 
 namespace Fluorine;
 
@@ -24,6 +25,22 @@ public static class Reactive
     /// </example>
     public static event Action<Exception> UnhandledException;
 
+    static volatile IReactiveMonitor _monitor;
+
+    /// <summary>
+    /// The active monitor, or null when monitoring is off.
+    /// </summary>
+    public static IReactiveMonitor Monitor
+    {
+        get => _monitor;
+        set => _monitor = value;
+    }
+
+    internal static void OnMonitorException(IReactiveMonitor monitor)
+    {
+        Interlocked.CompareExchange(ref _monitor, null, monitor);
+    }
+
     /// <summary>
     /// Shuts down every scheduler and waits until they have finished. Call it when the application exits.
     /// </summary>
@@ -46,6 +63,9 @@ public static class Reactive
     {
         if (exception == null)
             return;
+        var monitor = _monitor;
+        if (monitor != null)
+            MonitorHooks.UnhandledException(monitor, Reaction.Current, exception);
         try
         {
             var handler = UnhandledException;

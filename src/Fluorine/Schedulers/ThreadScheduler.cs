@@ -21,6 +21,8 @@ namespace Fluorine;
 /// </example>
 public sealed class ThreadScheduler : Scheduler
 {
+    /// <inheritdoc/>
+    protected override MonitorSchedulerKind SchedulerKind => MonitorSchedulerKind.Thread;
     /// <summary>
     /// Starts a new thread named <paramref name="name"/> with a running loop and a scheduler on it.
     /// </summary>

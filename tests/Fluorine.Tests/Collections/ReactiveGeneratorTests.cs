@@ -26,6 +26,7 @@ namespace Fluorine
     {
         public Register() {}
         public Register(T initial) {}
+        public string Name { get; set; }
         public T Value { get; set; }
     }
 }
@@ -57,7 +58,7 @@ namespace App
 {
     partial class Household
     {
-        global::Fluorine.Register<int> happyHousewife = new global::Fluorine.Register<int>();
+        global::Fluorine.Register<int> happyHousewife = new global::Fluorine.Register<int>() { Name = ""HappyHousewife"" };
 
         [global::Fluorine.AutoNotify]
         public partial int HappyHousewife
@@ -111,14 +112,14 @@ namespace App
         var generated = Generate(source).Single().Text;
         Assert.Contains("partial class Outer<T>", generated);
         Assert.Contains("partial class Inner", generated);
-        Assert.Contains("global::Fluorine.Register<T> _item = new global::Fluorine.Register<T>();", generated);
+        Assert.Contains("global::Fluorine.Register<T> _item = new global::Fluorine.Register<T>() { Name = \"Item\" };", generated);
         Assert.Contains("private set => _item.Value = value;", generated);
-        Assert.Contains("global::Fluorine.Register<int> @class = new global::Fluorine.Register<int>();", generated);
+        Assert.Contains("global::Fluorine.Register<int> @class = new global::Fluorine.Register<int>() { Name = \"Class\" };", generated);
         Assert.Contains("init => @class.Value = value;", generated);
-        Assert.Contains("global::Fluorine.Register<int[]> flags = new global::Fluorine.Register<int[]>();", generated);
-        Assert.Contains("global::Fluorine.Register<int?> maybe = new global::Fluorine.Register<int?>();", generated);
-        Assert.Contains("global::Fluorine.Register<global::System.Collections.Generic.List<string>> names = new global::Fluorine.Register<global::System.Collections.Generic.List<string>>();", generated);
-        Assert.Contains("global::Fluorine.Register<int> count = new global::Fluorine.Register<int>();", generated);
+        Assert.Contains("global::Fluorine.Register<int[]> flags = new global::Fluorine.Register<int[]>() { Name = \"Flags\" };", generated);
+        Assert.Contains("global::Fluorine.Register<int?> maybe = new global::Fluorine.Register<int?>() { Name = \"Maybe\" };", generated);
+        Assert.Contains("global::Fluorine.Register<global::System.Collections.Generic.List<string>> names = new global::Fluorine.Register<global::System.Collections.Generic.List<string>>() { Name = \"Names\" };", generated);
+        Assert.Contains("global::Fluorine.Register<int> count = new global::Fluorine.Register<int>() { Name = \"Count\" };", generated);
         var countAt = generated.IndexOf("partial int Count", StringComparison.Ordinal);
         Assert.True(countAt > 0);
         var window = generated.Substring(countAt - 40, 40);
@@ -174,7 +175,7 @@ namespace App
 }
 ";
         var generated = Generate(source).Single().Text;
-        Assert.Contains("global::Fluorine.Register<int> _happyHousewife = new global::Fluorine.Register<int>();", generated);
+        Assert.Contains("global::Fluorine.Register<int> _happyHousewife = new global::Fluorine.Register<int>() { Name = \"HappyHousewife\" };", generated);
         Assert.Contains("get => _happyHousewife.Value;", generated);
     }
 

@@ -242,7 +242,9 @@ sealed class ReactiveModel
         sb.Append(field);
         sb.Append(" = new global::Fluorine.Register<");
         sb.Append(property.PropertyType);
-        sb.Append(">();\n\n");
+        sb.Append(">() { Name = \"");
+        sb.Append(property.PropertyName);
+        sb.Append("\" };\n\n");
 
         if (property.EmitAutoNotify)
         {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 #if NET48
 using System.Runtime.InteropServices;
@@ -149,28 +150,40 @@ public abstract class Scheduler
     /// so it must not lock registers or reactors or run user code.</param>
     internal virtual void Requeue(Reaction reaction, TimingChange change)
     {
+        var m = Reactive.Monitor;
+        MonitorQueueChange qChange = MonitorQueueChange.Ignored;
+        Timing reportedTiming = default;
         lock (this)
         {
-            if (IsFinishing) return;
+            if (IsFinishing)
+            {
+                reportedTiming = reaction._timing;
+                goto Notify;
+            }
 
             // Once Dispose() clears _lambda, Disposing stays true forever. Merge changes come from
             // Trigger and Suspend: ignoring them here guarantees they can neither postpone a pending
             // detaching run nor re-queue a reaction that has already detached. Non-merge changes
             // (Immediate from Dispose itself, and Unschedule from Run/Execute) still have to go through.
             if (reaction.Disposing && change.Merge)
-                return;
+            {
+                reportedTiming = reaction._timing;
+                goto Notify;
+            }
 
             var oldTiming = reaction._timing;
             var newTiming = oldTiming % change;
             var wasQueued = oldTiming.Queued;
             var nowQueued = newTiming.Queued;
+            reportedTiming = newTiming;
 
             // A suspension of a reaction that is not queued changes nothing the scheduler can see.
             if (!wasQueued && !nowQueued)
             {
                 reaction._timing = newTiming;
                 reaction.Due = newTiming.EffectiveStart;
-                return;
+                qChange = MonitorQueueChange.TimingOnly;
+                goto Notify;
             }
 
             var weak = reaction._reactor.WeakHandle != null;
@@ -185,7 +198,8 @@ public abstract class Scheduler
                     {
                         reaction._timing = newTiming;
                         reaction.Due = newTiming.EffectiveStart;
-                        return;
+                        qChange = MonitorQueueChange.TimingOnly;
+                        goto Notify;
                     }
 
                     entry = new WeakReaction(reaction);
@@ -215,14 +229,16 @@ public abstract class Scheduler
                     OnQueueModified();
                 }
 
-                return;
+                qChange = MonitorQueueChange.Unscheduled;
+                goto Notify;
             }
 
             if (item.HeapIndex < 0)
             {
                 HeapPush(item);
                 OnQueueModified();
-                return;
+                qChange = MonitorQueueChange.Queued;
+                goto Notify;
             }
 
             // Already queued. Sequence stays, so only a new due time moves the node.
@@ -230,7 +246,27 @@ public abstract class Scheduler
             {
                 HeapFix(item.HeapIndex);
                 OnQueueModified();
+                qChange = item.Due < oldDue ? MonitorQueueChange.MovedEarlier : MonitorQueueChange.MovedLater;
             }
+            else
+            {
+                qChange = MonitorQueueChange.Unchanged;
+            }
+        }
+    Notify:
+        if (m != null)
+        {
+            MonitorHooks.ReactionQueued(
+                m,
+                reaction,
+                this,
+                MonitorHooks.QueueCause,
+                qChange,
+                MonitorHooks.QueueSourceRegister,
+                MonitorHooks.QueueDelayMs,
+                reportedTiming.StartAt,
+                reportedTiming.SuspendUntil,
+                reportedTiming.EffectiveStart);
         }
     }
 
@@ -396,11 +432,28 @@ public abstract class Scheduler
     /// and <see cref="Current"/> knows it.
     /// </remarks>
     /// <exception cref="ReactiveException">The calling thread already has a scheduler.</exception>
-    protected Scheduler()
+    readonly string _monitorName;
+
+    /// <summary>The scheduler kind reported to a monitor.</summary>
+    protected virtual MonitorSchedulerKind SchedulerKind => MonitorSchedulerKind.Custom;
+
+    internal string MonitorName => _monitorName ?? _thread?.Name;
+
+    /// <summary>Creates a scheduler and installs it on the current thread.</summary>
+    protected Scheduler() : this(null)
     {
+    }
+
+    /// <summary>Creates a scheduler with an optional monitor name.</summary>
+    protected Scheduler(string name)
+    {
+        _monitorName = name;
         lock (StaticLock)
             // ReSharper disable once VirtualMemberCallInConstructor
             Install();
+        var m = Reactive.Monitor;
+        if (m != null)
+            MonitorHooks.SchedulerCreated(m, this, SchedulerKind, MonitorName, _thread?.ManagedThreadId ?? 0, ReferenceEquals(Default, this));
     }
 
     // Sets the scheduler of the calling thread and returns the previous one. For schedulers whose
@@ -456,7 +509,28 @@ public abstract class Scheduler
     {
         if (obj == null) return;
         if (obj is Reaction r)
-            r.Run();
+        {
+            var mStart = Reactive.Monitor;
+            long startTicks = 0;
+            if (mStart != null)
+            {
+                startTicks = Stopwatch.GetTimestamp();
+                MonitorHooks.SchedulerTurnStarted(mStart, this, r);
+            }
+            try
+            {
+                r.Run();
+            }
+            finally
+            {
+                var mEnd = Reactive.Monitor;
+                if (mEnd != null)
+                {
+                    var elapsed = startTicks != 0 ? Stopwatch.GetTimestamp() - startTicks : 0;
+                    MonitorHooks.SchedulerTurnFinished(mEnd, this, r, elapsed);
+                }
+            }
+        }
         else
             Reactive.SafeInvoke((Action)obj);
     }
@@ -507,6 +581,9 @@ public abstract class Scheduler
             _finishing = true;
             InitiateShutdown();
         }
+        var m = Reactive.Monitor;
+        if (m != null)
+            MonitorHooks.SchedulerShutdown(m, this, false);
     }
 
     /// <summary>
@@ -553,13 +630,40 @@ public abstract class Scheduler
                 return true;
             }
 
+            List<WeakReference<Reactor>> dead = null;
             if (_weakReactors.Count >= _weakPruneAt)
             {
-                _weakReactors.RemoveWhere(w => !w.TryGetTarget(out _));
+                var m = Reactive.Monitor;
+                if (m != null)
+                {
+                    foreach (var w in _weakReactors)
+                    {
+                        if (!w.TryGetTarget(out _))
+                            (dead ??= []).Add(w);
+                    }
+                    if (dead != null)
+                    {
+                        foreach (var w in dead)
+                            _weakReactors.Remove(w);
+                    }
+                }
+                else
+                {
+                    _weakReactors.RemoveWhere(w => !w.TryGetTarget(out _));
+                }
                 _weakPruneAt = Math.Max(MinWeakPrune, _weakReactors.Count * 2);
             }
 
             _weakReactors.Add(handle);
+            if (dead != null)
+            {
+                var m = Reactive.Monitor;
+                if (m != null)
+                {
+                    foreach (var w in dead)
+                        MonitorHooks.WeakReactorCollected(m, w, this);
+                }
+            }
             return true;
         }
     }
@@ -613,6 +717,9 @@ public abstract class Scheduler
             lock (StaticLock)
                 Uninstall();
             _finished.Set();
+            var m = Reactive.Monitor;
+            if (m != null)
+                MonitorHooks.SchedulerShutdown(m, this, true);
         }
         catch (Exception e)
         {
@@ -822,8 +929,14 @@ public abstract class Scheduler
         try
         {
             var alreadyRunningInOuterScope = _outerReactions.Contains(reaction);
+            var m = Reactive.Monitor;
+            if (m != null)
+                MonitorHooks.ReactionExecuted(m, reaction, alreadyRunningInOuterScope);
             if (!alreadyRunningInOuterScope)
-                Requeue(reaction, TimingChange.Unschedule);
+            {
+                using (MonitorHooks.BeginQueueCause(MonitorQueueCause.Execute))
+                    Requeue(reaction, TimingChange.Unschedule);
+            }
 
             reaction.NestedRun(alreadyRunningInOuterScope);
         }

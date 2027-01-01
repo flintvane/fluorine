@@ -35,12 +35,15 @@ public class PooledScheduler : Scheduler
     bool _shutdownDone;
     bool _timerDisposed;
 
+    /// <inheritdoc/>
+    protected override MonitorSchedulerKind SchedulerKind => MonitorSchedulerKind.Pooled;
+
     /// <summary>
     /// Creates a pooled scheduler named <paramref name="name"/> for a derived class. It counts as the one
     /// pooled scheduler, so <see cref="CreateNew(string)"/> throws <see cref="ReactiveException"/> while it exists.
     /// </summary>
     /// <param name="name">The name of the scheduler.</param>
-    protected PooledScheduler(string name)
+    protected PooledScheduler(string name) : base(name)
     {
         Name = name;
         _timer = new Timer(Wakeup, this, Timeout.Infinite, Timeout.Infinite);

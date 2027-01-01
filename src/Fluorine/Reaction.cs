@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 #if NET48
 using System.Linq;
@@ -79,11 +80,14 @@ public sealed class Reaction : QueuedItem, IDisposable
     // _deps.Count again for the rest of the outermost run.
     int _seenCount;
 
+    internal readonly string _lambdaName;
+
     internal Reaction(Reactor reactor, string name, Action lambda)
     {
         Name = name;
         _reactor = reactor;
         _lambda = lambda ?? (() => { });
+        _lambdaName = lambda?.Method?.Name;
     }
 
     /// <summary>
@@ -142,7 +146,14 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// </example>
     public static PauseScope Pause()
     {
-        return new PauseScope(Scheduler.Current?.PauseRecording());
+        var s = Scheduler.Current?.PauseRecording();
+        if (s != null)
+        {
+            var m = Reactive.Monitor;
+            if (m != null)
+                MonitorHooks.PauseChanged(m, s.CurrentReaction, true);
+        }
+        return new PauseScope(s);
     }
 
     /// <summary>
@@ -155,13 +166,25 @@ public sealed class Reaction : QueuedItem, IDisposable
     public static void Pause(Action action)
     {
         var s = Scheduler.Current?.PauseRecording();
+        if (s != null)
+        {
+            var m = Reactive.Monitor;
+            if (m != null)
+                MonitorHooks.PauseChanged(m, s.CurrentReaction, true);
+        }
         try
         {
             action?.Invoke();
         }
         finally
         {
-            s?.ContinueRecording();
+            if (s != null)
+            {
+                s.ContinueRecording();
+                var m = Reactive.Monitor;
+                if (m != null)
+                    MonitorHooks.PauseChanged(m, s.CurrentReaction, false);
+            }
         }
     }
 
@@ -184,13 +207,25 @@ public sealed class Reaction : QueuedItem, IDisposable
     public static T Pause<T>(Func<T> func)
     {
         var s = Scheduler.Current?.PauseRecording();
+        if (s != null)
+        {
+            var m = Reactive.Monitor;
+            if (m != null)
+                MonitorHooks.PauseChanged(m, s.CurrentReaction, true);
+        }
         try
         {
             return func();
         }
         finally
         {
-            s?.ContinueRecording();
+            if (s != null)
+            {
+                s.ContinueRecording();
+                var m = Reactive.Monitor;
+                if (m != null)
+                    MonitorHooks.PauseChanged(m, s.CurrentReaction, false);
+            }
         }
     }
 
@@ -207,7 +242,13 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// <para>Every scheduler, built-in or written by the user, honors the delay.</para>
     /// </remarks>
     /// <param name="ts">How far in the future the next run may start. The default is no delay.</param>
-    public static void RunAfter(TimeSpan ts = default) => Current?.Trigger(ts);
+    public static void RunAfter(TimeSpan ts = default)
+    {
+        var current = Current;
+        if (current == null) return;
+        using (MonitorHooks.BeginQueueCause(MonitorQueueCause.SelfRunAfter, null, (long)ts.TotalMilliseconds))
+            current.Trigger(ts);
+    }
 
     /// <summary>
     /// Holds the running reaction back for <paramref name="ts"/>: until then, the scheduler does not run it.
@@ -222,7 +263,13 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// <para>Every scheduler, built-in or written by the user, honours the hold.</para>
     /// </remarks>
     /// <param name="ts">How long the reaction is held back.</param>
-    public static void RunNotBefore(TimeSpan ts) => Current?.Suspend(ts);
+    public static void RunNotBefore(TimeSpan ts)
+    {
+        var current = Current;
+        if (current == null) return;
+        using (MonitorHooks.BeginQueueCause(MonitorQueueCause.SelfRunAfter, null, (long)ts.TotalMilliseconds))
+            current.Suspend(ts);
+    }
 
     /// <summary>
     /// Queues a run of this reaction on its scheduler, as a register write would. Use it when the reaction
@@ -240,7 +287,8 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// <param name="ts">How far in the future the run may start, a positive time span. The default is no delay.</param>
     public void Trigger(TimeSpan ts = default)
     {
-        _reactor.ModifyQueuePos(this, TimingChange.StartIn(ts));
+        using (MonitorHooks.BeginQueueCauseIfUnset(MonitorQueueCause.Manual, (long)ts.TotalMilliseconds))
+            _reactor.ModifyQueuePos(this, TimingChange.StartIn(ts));
     }
 
     /// <summary>
@@ -257,7 +305,8 @@ public sealed class Reaction : QueuedItem, IDisposable
     /// <param name="duration">How long the suspension lasts, a positive time span.</param>
     public void Suspend(TimeSpan duration)
     {
-        _reactor.ModifyQueuePos(this, TimingChange.SuspendFor(duration));
+        using (MonitorHooks.BeginQueueCauseIfUnset(MonitorQueueCause.Manual, (long)duration.TotalMilliseconds))
+            _reactor.ModifyQueuePos(this, TimingChange.SuspendFor(duration));
     }
 
     internal bool Disposing => Volatile.Read(ref _lambda) == null;
@@ -275,10 +324,14 @@ public sealed class Reaction : QueuedItem, IDisposable
     {
         if (Interlocked.Exchange(ref _lambda, null) == null)
             return;
+        var m = Reactive.Monitor;
+        if (m != null)
+            MonitorHooks.ReactionDisposed(m, this, _reactor);
         _reactor.Remove(this);
         // Queue the detaching run directly, not through Trigger, which ignores a disposed reaction.
         // The suspension is cleared so that run is not held back (semantics.md 16.10).
-        _reactor.ModifyQueuePos(this, TimingChange.Immediate);
+        using (MonitorHooks.BeginQueueCause(MonitorQueueCause.Dispose))
+            _reactor.ModifyQueuePos(this, TimingChange.Immediate);
     }
 
     internal void Subscribe(Register register)
@@ -289,6 +342,9 @@ public sealed class Reaction : QueuedItem, IDisposable
         ref var stamp = ref CollectionsMarshal.GetValueRefOrAddDefault(_deps, register, out var exists);
         if (exists)
         {
+            var mEx = Reactive.Monitor;
+            if (mEx != null)
+                MonitorHooks.ReadRecorded(mEx, register, this, false);
             if (stamp == _executionCount) return;
             stamp = _executionCount;
             _seenCount++;
@@ -299,6 +355,9 @@ public sealed class Reaction : QueuedItem, IDisposable
 #else
         if (_deps.TryGetValue(register, out var prev))
         {
+            var mEx = Reactive.Monitor;
+            if (mEx != null)
+                MonitorHooks.ReadRecorded(mEx, register, this, false);
             if (prev == _executionCount)
                 return;
             _deps[register] = _executionCount;
@@ -310,6 +369,12 @@ public sealed class Reaction : QueuedItem, IDisposable
 #endif
         _seenCount++;
         register.AddListener(this);
+        var m = Reactive.Monitor;
+        if (m != null)
+        {
+            MonitorHooks.ReadRecorded(m, register, this, true);
+            MonitorHooks.DependencyAdded(m, register, this);
+        }
     }
 
     internal void Run()
@@ -318,26 +383,45 @@ public sealed class Reaction : QueuedItem, IDisposable
             throw new ReactiveException(
                 "A second reaction cannot start while another reaction is running on this thread.");
 
-        Interlocked.Increment(ref _executionCount);
+        var run = Interlocked.Increment(ref _executionCount);
         _seenCount = 0;
         var lambda = Volatile.Read(ref _lambda);
+        var detaching = lambda == null;
         // The scheduler that runs this reaction is Scheduler.Current here: reactions run on their
         // scheduler's own thread, through Scheduler.Run(Reaction).
         var scheduler = Scheduler.Current;
         scheduler.CurrentReaction = this;
         scheduler.Recording = this;
+        var mStart = Reactive.Monitor;
+        long startTicks = 0;
+        if (mStart != null)
+        {
+            startTicks = Stopwatch.GetTimestamp();
+            MonitorHooks.ReactionStarted(mStart, this, run, false, detaching);
+        }
+        var threw = false;
         try
         {
             lambda?.Invoke();
         }
         catch (Exception ex)
         {
+            threw = true;
+            var mEx = Reactive.Monitor;
+            if (mEx != null)
+                MonitorHooks.ReactionException(mEx, this, run, ex);
             Reactive.OnUnhandledException(ex);
         }
         finally
         {
             scheduler.Recording = null;
-            UnsubscribeStale(_executionCount);
+            var dropped = UnsubscribeStale(_executionCount, detaching ? MonitorDependencyRemoval.Disposed : MonitorDependencyRemoval.Stale);
+            var mEnd = Reactive.Monitor;
+            if (mEnd != null)
+            {
+                var elapsed = startTicks != 0 ? Stopwatch.GetTimestamp() - startTicks : 0;
+                MonitorHooks.ReactionFinished(mEnd, this, run, false, elapsed, threw, _deps.Count, dropped);
+            }
             scheduler.CurrentReaction = null;
         }
     }
@@ -355,51 +439,77 @@ public sealed class Reaction : QueuedItem, IDisposable
             _seenCount = 0;
         }
 
+        var run = _executionCount;
         var lambda = Volatile.Read(ref _lambda);
+        var detaching = lambda == null;
         var scheduler = Scheduler.Current;
         scheduler.CurrentReaction = this;
         scheduler.Recording = this;
+        var mStart = Reactive.Monitor;
+        long startTicks = 0;
+        if (mStart != null)
+        {
+            startTicks = Stopwatch.GetTimestamp();
+            MonitorHooks.ReactionStarted(mStart, this, run, true, detaching);
+        }
+        var threw = false;
         try
         {
             lambda?.Invoke();
         }
         catch (Exception ex)
         {
+            threw = true;
+            var mEx = Reactive.Monitor;
+            if (mEx != null)
+                MonitorHooks.ReactionException(mEx, this, run, ex);
             Reactive.OnUnhandledException(ex);
         }
         finally
         {
             scheduler.Recording = null;
-            UnsubscribeStale(_executionCount);
+            var dropped = UnsubscribeStale(_executionCount, detaching ? MonitorDependencyRemoval.Disposed : MonitorDependencyRemoval.Stale);
+            var mEnd = Reactive.Monitor;
+            if (mEnd != null)
+            {
+                var elapsed = startTicks != 0 ? Stopwatch.GetTimestamp() - startTicks : 0;
+                MonitorHooks.ReactionFinished(mEnd, this, run, true, elapsed, threw, _deps.Count, dropped);
+            }
             scheduler.CurrentReaction = null;
         }
     }
 
-    internal void UnsubscribeStale(int keep)
+    internal int UnsubscribeStale(int keep, MonitorDependencyRemoval reason = MonitorDependencyRemoval.Stale)
     {
         var count = _deps.Count;
-        if (count == 0) return;
+        if (count == 0) return 0;
         // _seenCount counts stamps of _executionCount, not of an arbitrary keep.
         // Shutdown passes 0, and every real stamp is a run count, so that call
         // must still walk the dictionary and detach everything.
-        if (keep == _executionCount && _seenCount == count) return;
+        if (keep == _executionCount && _seenCount == count) return 0;
 
 #if NET48
         var d = _deps.ToList();
 #else
         var d = _deps;
 #endif
+        var dropped = 0;
         foreach (var pair in d)
         {
             if (pair.Value == keep)
                 continue;
             _deps.Remove(pair.Key);
+            dropped++;
+            var m = Reactive.Monitor;
+            if (m != null)
+                MonitorHooks.DependencyRemoved(m, pair.Key, this, reason);
             pair.Key.RemoveListener(this);
         }
 
         // Whatever remains is stamped keep. That matches _executionCount only
         // when keep is this run, and then every remaining entry was seen.
         _seenCount = keep == _executionCount ? _deps.Count : 0;
+        return dropped;
     }
 
     /// <summary>
@@ -424,8 +534,13 @@ public sealed class Reaction : QueuedItem, IDisposable
         /// </remarks>
         public void Dispose()
         {
-            RestoringScheduler?.ContinueRecording();
+            var s = RestoringScheduler;
+            if (s == null) return;
             RestoringScheduler = null;
+            s.ContinueRecording();
+            var m = Reactive.Monitor;
+            if (m != null)
+                MonitorHooks.PauseChanged(m, s.CurrentReaction, false);
         }
     }
 }

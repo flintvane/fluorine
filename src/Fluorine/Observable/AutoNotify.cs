@@ -162,7 +162,7 @@ public class AutoNotify : Reactor, INotifyPropertyChanged
     void Arm(string name, Func<object, object> read)
     {
         var previous =  read(this);
-        Add(name, () =>
+        AddCore(name, () =>
         {
             var value = read(this);
             if (Equals(previous, value)) return;
@@ -172,7 +172,7 @@ public class AutoNotify : Reactor, INotifyPropertyChanged
                 handler = _propertyChanged;
             using(Reaction.Pause())
                 handler?.Invoke(this, new PropertyChangedEventArgs(name));
-        });
+        }, MonitorReactionKind.Notify, null);
     }
 
     static Func<object, object> CachedGetter(MethodInfo method)

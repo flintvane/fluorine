@@ -14,7 +14,9 @@
     <InternalsVisibleTo Include="Fluorine.WinForms" />
     <InternalsVisibleTo Include="Fluorine.Tests" />
     <InternalsVisibleTo Include="Fluorine.Benchmarks" />
-        <InternalsVisibleTo Include="Fluorine.Blazor"/>
+    <InternalsVisibleTo Include="Fluorine.Blazor" />
+    <InternalsVisibleTo Include="Fluorine.Monitoring" />
+    <InternalsVisibleTo Include="Fluorine.Monitoring.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- The [Reactive] source generator ships inside this package as an analyzer, not as a reference. -->
