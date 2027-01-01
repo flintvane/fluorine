@@ -53,11 +53,35 @@ x.Skip(1).ObserveOn(eventLoop).Subscribe(v => Log(v));               // Rx.NET
 ## Fluorine (Java)
 
 ```java
-Register<Integer> a = new Register<>(1);
-Register<Integer> b = new Register<>(2);
-reactor.add(() -> System.out.println(a.value() + b.value()));
+import org.fluorine.*;
 
-// Both writes happen before the queued reaction runs -> it runs once seeing (10, 20).
-a.setValue(10);
-b.setValue(20);
+public class CoalescedRunsDemo {
+    public static void main(String[] args) {
+        Scheduler scheduler = new Scheduler("demo");
+        Register<Integer> x = new Register<>(0);
+
+        try (Reactor reactor = new Reactor(scheduler)) {
+            reactor.add(() -> System.out.println("x=" + x.value()));
+            scheduler.run(() -> {});
+
+            // Writes made together on the scheduler thread coalesce into one run.
+            scheduler.run(() -> {
+                x.setValue(1);
+                x.setValue(2);
+                x.setValue(3);
+            });
+            scheduler.run(() -> {});
+        } finally {
+            scheduler.shutdown();
+            scheduler.waitFinished();
+        }
+    }
+}
+```
+
+Output:
+
+```text
+x=0
+x=3
 ```

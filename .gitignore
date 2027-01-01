@@ -6,3 +6,5 @@ site/
 TestResults/
 spec/ideas.md
 spec/platform-notes.md
+java/target/
+*.class

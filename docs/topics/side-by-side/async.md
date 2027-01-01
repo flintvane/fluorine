@@ -55,11 +55,45 @@ new Effect(async ct => { var av = a.Value; await Task.Delay(20); Log($"{av} {b.V
 ## Fluorine (Java)
 
 ```java
-// Reactions are synchronous Runnables. Work started on another thread or
-// CompletableFuture runs outside the reaction and does not record reads.
-reactor.add(() -> {
-    String query = searchTerm.value(); // recorded
-    CompletableFuture.supplyAsync(() -> fetch(query))
-        .thenAccept(result -> scheduler.queue(() -> results.setValue(result)));
-});
+import java.util.concurrent.*;
+import org.fluorine.*;
+
+public class AsyncSideBySideDemo {
+    public static void main(String[] args) throws InterruptedException {
+        Scheduler scheduler = new Scheduler("demo");
+        Register<Integer> a = new Register<>(1);
+        Register<Integer> b = new Register<>(10);
+        CountDownLatch twoRuns = new CountDownLatch(2);
+
+        try (Reactor reactor = new Reactor(scheduler)) {
+            reactor.add(() -> {
+                int av = a.value(); // recorded
+                CompletableFuture.runAsync(() -> {
+                    // Runs on another thread after the reaction returned: not recorded.
+                    System.out.println("a=" + av + " b=" + b.value());
+                    twoRuns.countDown();
+                });
+            });
+            scheduler.run(() -> {});
+            Thread.sleep(50);
+
+            b.setValue(20); // not recorded: no new run
+            scheduler.run(() -> {});
+            Thread.sleep(50);
+
+            a.setValue(2);  // recorded: triggers second run
+            twoRuns.await(2, TimeUnit.SECONDS);
+        } finally {
+            scheduler.shutdown();
+            scheduler.waitFinished();
+        }
+    }
+}
+```
+
+Output:
+
+```text
+a=1 b=10
+a=2 b=20
 ```

@@ -52,12 +52,37 @@ In every framework, the write to `b` caused no run, and the following write to `
 ## Fluorine (Java)
 
 ```java
-Register<Integer> tracked = new Register<>(1);
-Register<Integer> untracked = new Register<>(100);
+import org.fluorine.*;
 
-reactor.add(() -> {
-    int t = tracked.value();
-    int u = Reaction.pause(untracked::value);
-    System.out.println(t + u);
-});
+public class UntrackedReadsDemo {
+    public static void main(String[] args) {
+        Scheduler scheduler = new Scheduler("demo");
+        Register<Integer> a = new Register<>(1);
+        Register<Integer> b = new Register<>(10);
+
+        try (Reactor reactor = new Reactor(scheduler)) {
+            reactor.add(() -> {
+                int av = a.value();
+                int bv = Reaction.pause(b::value);
+                System.out.println("a=" + av + " b=" + bv);
+            });
+            scheduler.run(() -> {});
+
+            b.setValue(20); // untracked: no run
+            scheduler.run(() -> {});
+            a.setValue(2);  // tracked: runs and sees b=20
+            scheduler.run(() -> {});
+        } finally {
+            scheduler.shutdown();
+            scheduler.waitFinished();
+        }
+    }
+}
+```
+
+Output:
+
+```text
+a=1 b=10
+a=2 b=20
 ```

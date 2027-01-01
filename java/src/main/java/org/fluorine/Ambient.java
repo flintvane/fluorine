@@ -6,8 +6,8 @@ package org.fluorine;
  * <p>The recording slot holds a {@link RunToken} for one activation of a reaction run.
  * The token is deactivated when that activation ends, and a read only records while the
  * token is active and the read happens on the thread that started the activation.
- * Asynchronous work started inside a reaction therefore never records
- * ({@code spec/semantics.md} 10.2), even if it runs later on the same thread.
+ * Asynchronous work started inside a reaction therefore never records,
+ * even if it runs later on the same thread.
  */
 final class Ambient {
     static final ThreadLocal<Scheduler> CURRENT_SCHEDULER = new ThreadLocal<>();

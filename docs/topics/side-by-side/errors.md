@@ -65,8 +65,42 @@ Two further observations: in Tracker, a throw in the *first* run reached the cal
 ## Fluorine (Java)
 
 ```java
-Reactive.setUnhandledException(err -> System.err.println("Reaction failed: " + err));
+import org.fluorine.*;
 
-reactor.add(() -> { throw new RuntimeException("boom"); });
-reactor.add(() -> System.out.println("Still runs"));
+public class ErrorsSideBySideDemo {
+    public static void main(String[] args) {
+        Reactive.setUnhandledException(err ->
+            System.out.println("Unhandled: " + err.getMessage()));
+
+        Scheduler scheduler = new Scheduler("demo");
+        Register<Integer> x = new Register<>(1);
+        Register<Integer> y = new Register<>(10);
+
+        try (Reactor reactor = new Reactor(scheduler)) {
+            reactor.add(() -> {
+                if (x.value() == 1) {
+                    throw new IllegalStateException("boom");
+                }
+                System.out.println("y=" + y.value());
+            });
+            scheduler.run(() -> {});
+
+            y.setValue(20); // not read before the throw: no run
+            scheduler.run(() -> {});
+            x.setValue(2);  // x was read before the throw: runs again
+            scheduler.run(() -> {});
+        } finally {
+            scheduler.shutdown();
+            scheduler.waitFinished();
+            Reactive.setUnhandledException(null);
+        }
+    }
+}
+```
+
+Output:
+
+```text
+Unhandled: boom
+y=20
 ```

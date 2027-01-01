@@ -43,13 +43,37 @@ MobX, Vue, Solid, Knockout, Tracker and SignalsDotnet produced the same sequence
 ## Fluorine (Java)
 
 ```java
-Register<Boolean> showLast = new Register<>(true);
-Register<String> first = new Register<>("Ada");
-Register<String> last = new Register<>("Lovelace");
+import org.fluorine.*;
 
-reactor.add(() -> {
-    String name = showLast.value() ? first.value() + " " + last.value() : first.value();
-    System.out.println(name);
-});
-// When showLast becomes false, changing last no longer triggers the reaction.
+public class DynamicDependenciesDemo {
+    public static void main(String[] args) {
+        Scheduler scheduler = new Scheduler("demo");
+        Register<Boolean> useA = new Register<>(true);
+        Register<Integer> a = new Register<>(1);
+        Register<Integer> b = new Register<>(10);
+
+        try (Reactor reactor = new Reactor(scheduler)) {
+            reactor.add(() ->
+                System.out.println(useA.value() ? "a=" + a.value() : "b=" + b.value()));
+            scheduler.run(() -> {});
+
+            b.setValue(20);       // unread: no run
+            scheduler.run(() -> {});
+            useA.setValue(false); // switches to b
+            scheduler.run(() -> {});
+            a.setValue(2);        // no longer read: no run
+            scheduler.run(() -> {});
+        } finally {
+            scheduler.shutdown();
+            scheduler.waitFinished();
+        }
+    }
+}
+```
+
+Output:
+
+```text
+a=1
+b=20
 ```

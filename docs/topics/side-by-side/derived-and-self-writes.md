@@ -74,9 +74,39 @@ var full = Signal.Computed(() => first.Value + " " + last.Value);     // Signals
 ## Fluorine (Java)
 
 ```java
-Register<Integer> x = new Register<>(2);
-Register<Integer> doubled = new Register<>(0);
-reactor.computed(doubled, () -> x.value() * 2);
+import org.fluorine.*;
 
-// Self-write is seen immediately; any self-trigger goes to the end of the queue.
+public class DerivedAndSelfWritesDemo {
+    public static void main(String[] args) {
+        Scheduler scheduler = new Scheduler("demo");
+        Register<String> first = new Register<>("Ada");
+        Register<String> last = new Register<>("Lovelace");
+        Register<String> full = new Register<>("");
+        Register<Integer> x = new Register<>(1);
+
+        try (Reactor reactor = new Reactor(scheduler)) {
+            reactor.computed(full, () -> first.value() + " " + last.value());
+            reactor.add(() -> {
+                if (x.value() < 5) {
+                    x.setValue(x.value() + 1); // queues the next step
+                }
+            });
+
+            // Wait for the derived write and all self-write steps to finish.
+            for (int i = 0; i < 6; i++) {
+                scheduler.run(() -> {});
+            }
+            System.out.println("full=" + full.value() + " x=" + x.value());
+        } finally {
+            scheduler.shutdown();
+            scheduler.waitFinished();
+        }
+    }
+}
+```
+
+Output:
+
+```text
+full=Ada Lovelace x=5
 ```

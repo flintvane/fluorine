@@ -16,97 +16,133 @@ mvn test
 
 ## Quick Start
 
+Interactive `jshell` session (`jshell --class-path java/target/classes`, omitting `$1 ==>` value echoes):
+
 ```java
-import org.fluorine.*;
-
-public class QuickStart {
-    public static void main(String[] args) {
-        Scheduler scheduler = new Scheduler("main");
-        Register<String> first = new Register<>("Ada");
-        Register<String> last = new Register<>("Lovelace");
-
-        try (Reactor reactor = new Reactor(scheduler)) {
-            reactor.add("greet", () ->
-                System.out.println("Hello, " + first.value() + " " + last.value() + "!")
-            );
-
-            scheduler.run(() -> {}); // wait for initial run
-            last.setValue("Byron");
-            scheduler.run(() -> {});
-        } finally {
-            scheduler.shutdown();
-            scheduler.waitFinished();
-        }
-    }
-}
+jshell> import org.fluorine.*;
+jshell> var scheduler = new Scheduler("main");
+jshell> var first = new Register<>("Ada");
+jshell> var last = new Register<>("Lovelace");
+jshell> var reactor = new Reactor(scheduler);
+jshell> var r = reactor.add("greet", () ->
+   ...>     System.out.println("Hello, " + first.value() + " " + last.value() + "!")
+   ...> );
+Hello, Ada Lovelace!
+jshell> last.setValue("Byron");
+Hello, Ada Byron!
+jshell> scheduler.shutdown();
 ```
 
 ## Pausing, Delays, and Disposal
 
 ```java
-// Reentrant try-with-resources pause: reads inside do not subscribe
-try (PauseScope ignored = Reaction.pause()) {
-    int snapshot = otherRegister.value();
-}
-
-// Or functional pause overloads:
-int snapshot = Reaction.pause(otherRegister::value);
-Reaction.pause(() -> log.add(otherRegister.value()));
-
-// Timed runs (milliseconds or java.time.Duration):
-Reaction r = reactor.add(() -> refresh());
-Reaction.runAfter(Duration.ofMillis(200)); // inside the running reaction
-Reaction.runNotBefore(Duration.ofMillis(50)); // throttle, inside the running reaction
-r.suspend(100);                        // hold + trigger at t+100ms
-
-// Disposal drops subscriptions immediately and cancels any queued run:
-r.dispose();
+jshell> import java.time.Duration;
+jshell> import org.fluorine.*;
+jshell> var scheduler = new Scheduler("main");
+jshell> var reactor = new Reactor(scheduler);
+jshell> var primary = new Register<>(10);
+jshell> var secondary = new Register<>(5);
+jshell> var r = reactor.add(() -> {
+   ...>     int a = primary.value();
+   ...>     int b;
+   ...>     try (PauseScope ignored = Reaction.pause()) {
+   ...>         b = secondary.value(); // untracked read
+   ...>     }
+   ...>     System.out.println("a+b=" + (a + b));
+   ...> });
+a+b=15
+jshell> secondary.setValue(20);
+jshell> primary.setValue(30);
+a+b=50
+jshell> r.dispose();
+jshell> primary.setValue(40);
+jshell> scheduler.shutdown();
 ```
+
+Inside a running reaction, call `Reaction.runAfter(Duration.ofMillis(200))` to schedule another run after a delay or `Reaction.runNotBefore(Duration.ofMillis(50))` to throttle re-runs. Outside a reaction, `r.trigger(delay)` schedules a delayed run and `r.suspend(delay)` holds `r` until `delay` from now without queueing a run by itself.
 
 ## Derived Values and `when`
 
 ```java
-Register<Integer> width = new Register<>(10);
-Register<Integer> height = new Register<>(5);
-Register<Integer> area = new Register<>(0);
-
-reactor.computed(area, () -> width.value() * height.value());
-
-// Wait once for a condition (first check is queued; disposes before running action paused):
-reactor.when(() -> area.value() >= 100, () -> System.out.println("Large area!"));
+jshell> import org.fluorine.*;
+jshell> var scheduler = new Scheduler("main");
+jshell> var reactor = new Reactor(scheduler);
+jshell> var width = new Register<>(10);
+jshell> var height = new Register<>(5);
+jshell> var area = new Register<>(0);
+jshell> var c = reactor.computed(area, () -> width.value() * height.value());
+jshell> reactor.when(() -> area.value() >= 100, () -> System.out.println("Large area: " + area.value()));
+jshell> width.setValue(25);
+Large area: 125
+jshell> width.setValue(30);
+jshell> scheduler.shutdown();
 ```
 
 ## Reactive Collections
 
-All ten reactive collections live in `org.fluorine.collections` and extend `Register<Version>`:
+All ten reactive collections live in `org.fluorine.collections` and extend `ReactiveCollection<V>` (`Register<V>`):
 
 - `ReactiveList<T>` (fine-grained index, count, element presence)
 - `ReactiveArray<T>` (fixed-length per-index)
-- `ReactiveQueue<T>` (FIFO head, count, presence)
+- `ReactiveQueue<T>` (double-ended queue with head, tail, count, and presence)
 - `ReactiveSet<T>` (per-element, count)
-- `ReactiveDictionary<K, V>` (per-key, count)
+- `ReactiveDictionary<K, V>` (per-key, presence-only `containsKey`, count)
 - `ReactiveSortedSet<T>` & `ReactiveSortedDictionary<K, V>` (persistent B+ tree `BlockTree`)
 - `ReactiveHashedSet<T>` & `ReactiveHashedDictionary<K, V>` (persistent 32-way HAMT `HashTrie`)
 - `ReactiveMultiDictionary<K, V>` (key -> distinct value set; empty groups auto-removed)
 
-Every collection exposes an immutable snapshot through `.value()` with `.diff(previous)` returning `ChangeKind` (`ADDED`, `REMOVED`, `UPDATED`). Reading a snapshot records no dependencies.
+Every collection exposes an immutable snapshot through `.value()` (which subscribes the active reaction to any change in the collection; reading from the returned snapshot object records no dependencies) with `.diff(previous)` returning `ChangeKind` (`ADDED`, `REMOVED`, `UPDATED`).
+
+```java
+jshell> import java.util.List;
+jshell> import org.fluorine.*;
+jshell> import org.fluorine.collections.*;
+jshell> var scheduler = new Scheduler("main");
+jshell> var reactor = new Reactor(scheduler);
+jshell> var tasks = new ReactiveList<>(List.of("build", "test"));
+jshell> var r = reactor.add(() -> System.out.println("Has deploy? " + tasks.contains("deploy")));
+Has deploy? false
+jshell> var before = tasks.value();
+jshell> tasks.add("deploy");
+Has deploy? true
+jshell> System.out.println(tasks.value().diff(before));
+[IndexChange[kind=ADDED, index=2, oldValue=null, newValue=deploy]]
+jshell> scheduler.shutdown();
+```
 
 ## Errors and Deterministic Testing with `FakeClock`
 
 User exceptions inside reactions and queued actions are routed to `Reactive.setUnhandledException(...)` (or logged via `java.util.logging`) rather than crashing the scheduler. Misuse of Fluorine itself throws `ReactiveException` directly to the caller.
 
 ```java
-FakeClock clock = new FakeClock();
-Scheduler scheduler = new Scheduler("test", clock);
-Reactor reactor = new Reactor(scheduler);
-Register<Integer> count = new Register<>(0);
-List<Integer> seen = new ArrayList<>();
+import java.util.*;
+import org.fluorine.*;
 
-reactor.add(() -> seen.add(count.value()));
-clock.drain();          // runs initial reaction deterministically (no thread)
-count.setValue(42);
-clock.drain();          // runs update immediately
-clock.advance(100);     // advances virtual time by 100 ms
+public class FakeClockQuickStart {
+    public static void main(String[] args) {
+        FakeClock clock = new FakeClock();
+        Scheduler scheduler = new Scheduler("test", clock);
+        Register<Integer> count = new Register<>(0);
+        List<Integer> seen = new ArrayList<>();
+
+        try (Reactor reactor = new Reactor(scheduler)) {
+            reactor.add(() -> seen.add(count.value()));
+            clock.drain();          // runs initial reaction deterministically (no thread)
+            count.setValue(42);
+            clock.drain();          // runs update immediately
+            clock.advance(100);     // advances virtual time by 100 ms
+        } finally {
+            scheduler.shutdown();
+        }
+        System.out.println(seen);
+    }
+}
+```
+
+Output:
+
+```text
+[0, 42]
 ```
 
 ## Exported API
@@ -117,13 +153,14 @@ clock.advance(100);     // advances virtual time by 100 ms
 | `org.fluorine` | `ExecutorScheduler` | Runs turns on a caller-supplied single-threaded `Executor` (e.g. Swing EDT) |
 | `org.fluorine` | `Clock`, `RealClock`, `FakeClock` | Monotonic millisecond clocks for production and deterministic tests |
 | `org.fluorine` | `Signal` | Reactive signal with no stored value (`recordRead`, `triggerReactions`) |
-| `org.fluorine` | `Register<T>` | Reactive cell with `value()`, `setValue(T)`, `exchange(T)`, custom `BiPredicate` |
+| `org.fluorine` | `Register<T>` | Reactive cell with `value()`, `getValue()`, `setValue(T)`, `exchange(T)`, custom `BiPredicate` |
 | `org.fluorine` | `Reaction` | Unit of reactive work; `pause`, `trigger`, `runAfter`, `runNotBefore`, `suspend`, `dispose` |
 | `org.fluorine` | `PauseScope` | Reentrant `AutoCloseable` handle returned by `Reaction.pause()` |
 | `org.fluorine` | `Reactor` | Lifetime scope owning reactions; `add`, `computed`, `when`, `clear`, `dispose`, weak `keepAlive=false` |
 | `org.fluorine` | `Reactive` | Global `setUnhandledException`, `report`, `shutdown` |
 | `org.fluorine` | `ReactiveException` | Unchecked exception for Fluorine API misuse |
-| `org.fluorine.collections` | `ReactiveList<T>`, `ReactiveArray<T>`, `ReactiveQueue<T>` | Indexed and FIFO reactive collections with immutable versions & `diff` |
+| `org.fluorine.collections` | `ReactiveCollection<V>` | Base class of all ten reactive collections (read-only `setValue` / `exchange`) |
+| `org.fluorine.collections` | `ReactiveList<T>`, `ReactiveArray<T>`, `ReactiveQueue<T>` | Indexed and double-ended reactive collections with immutable versions & `diff` |
 | `org.fluorine.collections` | `ReactiveSet<T>`, `ReactiveDictionary<K, V>` | Unordered reactive set and dictionary |
 | `org.fluorine.collections` | `ReactiveSortedSet<T>`, `ReactiveSortedDictionary<K, V>` | Persistent `BlockTree` (B+ tree) sorted collections |
 | `org.fluorine.collections` | `ReactiveHashedSet<T>`, `ReactiveHashedDictionary<K, V>` | Persistent `HashTrie` (32-way HAMT) hashed collections |
@@ -140,8 +177,8 @@ clock.advance(100);     // advances virtual time by 100 ms
 - **No `.value` wrapper / source generator:** Java does not support dynamic field proxies or C#-style partial property source generation without annotation processors, so reactive state is read explicitly via `register.value()`.
 - **No `undefined` / async promises:** Java has no `undefined` (only `null`), and reactions take `Runnable` (`void`) rather than returning a Promise/Task. Any work launched on another thread or `CompletableFuture` after a reaction returns is outside the recording scope.
 - **Disposal & pause:** disposing a reaction drops its subscriptions immediately and skips any already-queued run. A `PauseScope` belongs strictly to the reaction run that created it; closing it twice or after its run ends is a no-op.
-- **Pictures & collections:** all ten collections expose immutable snapshot versions via `.value()` with `.diff(previous)`, including `ReactiveQueue.QueueVersion`. Sorted ordering is provided by `ReactiveSortedSet` and `ReactiveSortedDictionary` (backed by `BlockTree`), and hashed structural sharing by `ReactiveHashedSet` and `ReactiveHashedDictionary` (backed by `HashTrie`).
+- **Pictures & collections:** all ten collections expose immutable snapshot versions via `.value()` with `.diff(previous)`, including `ReactiveQueue.QueueVersion`. Calling `.value()` subscribes to the whole collection, while reading from the returned snapshot records nothing. Sorted ordering is provided by `ReactiveSortedSet` and `ReactiveSortedDictionary` (backed by `BlockTree`), and hashed structural sharing by `ReactiveHashedSet` and `ReactiveHashedDictionary` (backed by `HashTrie`).
 - **Timed runs:** `Reaction.runAfter` and `Reaction.runNotBefore` are static and act on the currently running reaction. Outside a reaction they do nothing. `reaction.suspend(delay)` holds a reaction without queueing a run by itself. A negative or non-finite delay throws `ReactiveException`.
 - **Recording scope:** a read records only while the run that started it is still active and only on the thread that started that run. A read on another thread, in a `CompletableFuture` started inside a reaction, or after the run has ended does not subscribe.
-- **Collections:** `setValue` and `exchange` are refused on every reactive collection. `containsKey` on the dictionaries and the multi-dictionary subscribes to presence only. `size()` / `count` subscribes to the whole collection. After an insert or removal, a shifted list index is notified only when the value at that index changed. `computed` rejects a reactive collection up front.
+- **Collections:** `setValue` and `exchange` are refused on every reactive collection. `containsKey` on the dictionaries and the multi-dictionary subscribes to presence only. `size()` / `keyCount()` / `totalCount()` subscribes to the whole collection on lists, sets, dictionaries, and multi-dictionaries, while `ReactiveQueue.size()` subscribes to count changes. After an insert or removal, a shifted list index is notified only when the value at that index changed. `computed` rejects a reactive collection up front.
 - **Parity:** see [`JS-PARITY.md`](JS-PARITY.md) for the full 332-case mapping against the JavaScript test suite.

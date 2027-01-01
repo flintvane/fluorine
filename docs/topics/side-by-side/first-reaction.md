@@ -76,15 +76,35 @@ Every framework ignored the equal write; in the Rx demo that comes from `Distinc
 ## Fluorine (Java)
 
 ```java
-Scheduler scheduler = new Scheduler("demo");
-Register<String> first = new Register<>("Ada");
-Register<String> last = new Register<>("Lovelace");
-try (Reactor reactor = new Reactor(scheduler)) {
-    reactor.add(() -> System.out.println(first.value() + " " + last.value()));
-    scheduler.run(() -> {});
-    last.setValue("Byron");
-    scheduler.run(() -> {});
+import org.fluorine.*;
+
+public class FirstReactionDemo {
+    public static void main(String[] args) {
+        Scheduler scheduler = new Scheduler("demo");
+        Register<String> first = new Register<>("Ada");
+        Register<String> last = new Register<>("Lovelace");
+
+        try (Reactor reactor = new Reactor(scheduler)) {
+            reactor.add(() -> System.out.println(first.value() + " " + last.value()));
+            scheduler.run(() -> {});
+
+            scheduler.run(() -> {
+                last.setValue("Byron");
+                first.setValue("Augusta");
+                first.setValue("Augusta"); // equal: nothing happens
+            });
+            scheduler.run(() -> {});
+        } finally {
+            scheduler.shutdown();
+            scheduler.waitFinished();
+        }
+    }
 }
-scheduler.shutdown();
-scheduler.waitFinished();
+```
+
+Output:
+
+```text
+Ada Lovelace
+Augusta Byron
 ```

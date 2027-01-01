@@ -56,7 +56,31 @@ var group = new CompositeDisposable(); group.Dispose();     // Rx.NET group
 ## Fluorine (Java)
 
 ```java
-Reaction r = reactor.add(() -> System.out.println(counter.value()));
-r.dispose();          // drops subscriptions immediately and skips any queued run
-// Or dispose the whole group with try (Reactor rx = new Reactor(scheduler)) { ... }
+import org.fluorine.*;
+
+public class DisposeSideBySideDemo {
+    public static void main(String[] args) {
+        Scheduler scheduler = new Scheduler("demo");
+        Register<Integer> x = new Register<>(1);
+
+        try (Reactor reactor = new Reactor(scheduler)) {
+            Reaction r = reactor.add(() -> System.out.println("x=" + x.value()));
+            scheduler.run(() -> {});
+
+            // Dispose drops subscriptions immediately and skips any queued run.
+            r.dispose();
+            x.setValue(2);
+            scheduler.run(() -> {});
+        } finally {
+            scheduler.shutdown();
+            scheduler.waitFinished();
+        }
+    }
+}
+```
+
+Output:
+
+```text
+x=1
 ```
