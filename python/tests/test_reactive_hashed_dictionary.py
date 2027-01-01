@@ -88,3 +88,52 @@ def test_hashed_dictionary_shares_untouched_branches_across_edits():
     shared = [a is b for a, b in zip(v1._root.children, v2._root.children)]
     assert any(shared) and not all(shared)
     assert len(v2.diff(v1)) == 2
+
+
+def test_ReactiveHashedDictionary_contains_key_subscribes_to_presence_only():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    d = ReactiveHashedDictionary({"a": 1})
+    presence = []
+    values = []
+    missing = []
+    reactor.add(lambda: presence.append(d.contains_key("a")))
+    reactor.add(lambda: values.append(d.get("a")))
+    reactor.add(lambda: missing.append("b" in d))
+    clock.drain()
+    assert presence == [True]
+    assert missing == [False]
+
+    d["a"] = 2                      # value replaced: presence unchanged
+    clock.drain()
+    assert presence == [True]
+    assert values == [1, 2]
+
+    d["b"] = 5                      # missing key appears
+    clock.drain()
+    assert missing == [False, True]
+    assert presence == [True]
+
+    del d["a"]
+    clock.drain()
+    assert presence == [True, False]
+
+    d["a"] = 3
+    clock.drain()
+    assert presence == [True, False, True]
+
+    d.clear()
+    clock.drain()
+    assert presence == [True, False, True, False]
+    assert missing == [False, True, False]
+
+    d.apply([DictChange(ChangeKind.ADDED, "a", 7)])
+    clock.drain()
+    assert presence[-1] is True
+    n = len(presence)
+    d.apply([DictChange(ChangeKind.UPDATED, "a", 8)])
+    clock.drain()
+    assert len(presence) == n, "apply that only updates a value must not wake presence readers"
+    d.apply([DictChange(ChangeKind.REMOVED, "a")])
+    clock.drain()
+    assert presence[-1] is False

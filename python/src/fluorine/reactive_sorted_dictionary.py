@@ -148,6 +148,7 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
         self._col_lock = threading.RLock()
         self._count_signal = Signal()
         self._key_signals: list[tuple[K, Signal]] = []
+        self._presence_signals: list[tuple[K, Signal]] = []
         super().__init__(
             SortedDictionaryVersion(self._root, kcmp, self._entry_compare, veq),
             name=name,
@@ -178,6 +179,21 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
                 return sig
         return None
 
+    def _get_presence_signal(self, key: K) -> Signal:
+        """Signal for readers of whether key is present."""
+        for k, sig in self._presence_signals:
+            if self._key_compare(k, key) == 0:
+                return sig
+        sig = Signal()
+        self._presence_signals.append((key, sig))
+        return sig
+
+    def _find_presence_signal(self, key: K) -> Signal | None:
+        for k, sig in self._presence_signals:
+            if self._key_compare(k, key) == 0:
+                return sig
+        return None
+
     @property
     def count(self) -> int:
         self.record_read()
@@ -189,7 +205,7 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
 
     def contains_key(self, key: K) -> bool:
         with self._col_lock:
-            sig = self._get_key_signal(key)
+            sig = self._get_presence_signal(key)
         sig.record_read()
         with self._col_lock:
             return bt.find(self._root, (key, None), self._entry_compare).found
@@ -243,6 +259,9 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
             ))
             if res.inserted:
                 to_trigger.append(self._count_signal)
+                psig = self._find_presence_signal(key)
+                if psig is not None:
+                    to_trigger.append(psig)
             sig = self._find_key_signal(key)
             if sig is not None:
                 to_trigger.append(sig)
@@ -262,6 +281,9 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
                 self._root, self._key_compare, self._entry_compare, self._value_equals
             ))
             to_trigger.append(self._count_signal)
+            psig = self._find_presence_signal(key)
+            if psig is not None:
+                to_trigger.append(psig)
             sig = self._find_key_signal(key)
             if sig is not None:
                 to_trigger.append(sig)
@@ -285,6 +307,9 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
                 None, self._key_compare, self._entry_compare, self._value_equals
             ))
             to_trigger.append(self._count_signal)
+            for k, sig in self._presence_signals:
+                if bt.find(old_root, (k, None), self._entry_compare).found:
+                    to_trigger.append(sig)
             for k, sig in self._key_signals:
                 if bt.find(old_root, (k, None), self._entry_compare).found:
                     to_trigger.append(sig)
@@ -353,6 +378,16 @@ class ReactiveSortedDictionary(Register[SortedDictionaryVersion[K, V]], Generic[
                 return False
             self._root = root
             self._value = self._picture(SortedDictionaryVersion(root, self._key_compare, self._entry_compare, self._value_equals))
+            for k in old_keys:
+                if not bt.find(root, (k, None), self._entry_compare).found:
+                    psig = self._find_presence_signal(k)
+                    if psig is not None:
+                        to_trigger.append(psig)
+            for k in new_keys:
+                if not bt.find(old_root, (k, None), self._entry_compare).found:
+                    psig = self._find_presence_signal(k)
+                    if psig is not None:
+                        to_trigger.append(psig)
             for k in touched:
                 sig = self._find_key_signal(k)
                 if sig is not None:

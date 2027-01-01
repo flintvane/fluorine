@@ -39,7 +39,7 @@ ReactiveException: delay must be a non-negative finite number of seconds
 | --- | --- |
 | `equals` is not callable | `Register(initial, equals=...)`, collections |
 | No scheduler available | `Reactor()` |
-| Non-`Register` passed as target | `reactor.computed(register, fn)` |
+| Non-`Register`, or a reactive collection, passed as target | `reactor.computed(register, fn)` |
 | Empty or whitespace-only name, or invalid batch limits | `Scheduler(...)` |
 | Negative, `NaN`, or infinite delay | `queue`, `trigger`, `suspend`, `run_after`, `run_not_before` |
 | `run` after shutdown has begun | `scheduler.run` |
@@ -101,10 +101,13 @@ When a reaction or queued action returns a coroutine,
 Fluorine closes it without awaiting it, and the coroutine body does not run.
 Call `asyncio.ensure_future` or `asyncio.create_task` inside the reaction
 to start asynchronous work.
+Do this on an `AsyncioScheduler`, whose reactions run on the event loop thread.
+The worker thread of a threaded `Scheduler` has no event loop,
+so those calls raise `RuntimeError` there, which is reported as an unhandled exception.
 
-A task started from inside a reaction inherits the reaction's context.
-On the `asyncio` thread, reads that such a task makes after an `await`
-can still be recorded for that reaction.
+Asynchronous work started inside a reaction is ordinary work.
+It neither extends the run nor adds subscriptions,
+so its reads, including reads after an `await`, are not recorded for that reaction.
 
 ## Deterministic testing with `FakeClock`
 

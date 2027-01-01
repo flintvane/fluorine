@@ -108,7 +108,7 @@ added 2 Margaret None
 - **Whole-list reads:** `names.value`, `len(names)`, `names.count`, `names.index_of(item)`, and `for` loops subscribe to the whole list.
 - **Per-index reads:** `names[index]` and `names.at(index)` subscribe to that index. An insert or removal notifies a watched index only when the value at that index changes.
 - **Presence reads:** `names.contains(item)` and `item in names` subscribe to whether `item` occurs.
-- **Writes:** `append(item)` (also `add(item)`), `insert(index, item)`, `names[index] = value`, `set_at(index, value)`, `remove(item)`, `remove_at(index)`, `pop(index=-1)`, and `clear()`.
+- **Writes:** `append(item)` (also `add(item)`), `insert(index, item)`, `names[index] = value`, `set_at(index, value)`, `remove(item)`, `remove_at(index)`, `pop(index=-1)`, and `clear()`. Like Python's `list.pop`, `pop` counts negative indexes from the end (`-1` is the last item) and raises `IndexError` for an index outside the list.
 - **Diff:** each `ListChange` has `kind`, `index`, `value`, and `old_value`. The diff compares positions, so an insert shows up as updates at the shifted positions plus an addition at the end.
 
 A negative index raises `IndexError` and records nothing.
@@ -389,7 +389,7 @@ found: True Grace
 - **Construction:** a `dict` or an iterable of `(key, value)` pairs.
 - **Whole-dictionary reads:** `value`, `count`, `keys()`, `values()`, `items()`, and `for` loops subscribe to the whole dictionary.
 - **Per-key reads:** `prices[key]`, `get(key, default=None)`, and `try_get_value(key)` subscribe to that key's value. `prices[key]` raises `KeyError` for a missing key, after subscribing. `try_get_value` returns `(found, value)`.
-- **Presence reads:** on `ReactiveDictionary`, `contains_key(key)` and `key in prices` subscribe to presence only, so replacing the value of that key does not wake them. On `ReactiveSortedDictionary` and `ReactiveHashedDictionary`, `contains_key(key)` also wakes when the value of that key is replaced.
+- **Presence reads:** `contains_key(key)` and `key in prices` subscribe to presence only, on `ReactiveDictionary`, `ReactiveSortedDictionary`, and `ReactiveHashedDictionary`, so replacing the value of that key does not wake them.
 - **Writes:** `prices[key] = value`, `set(key, value)`, `remove(key)`, `del prices[key]`, `clear()`, and `apply(changes)`. `set` returns `True` when the dictionary changed.
 - **Diff:** each `DictChange` has `kind`, `key`, `value`, and `old_value`.
 

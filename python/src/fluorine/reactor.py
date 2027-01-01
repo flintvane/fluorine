@@ -142,6 +142,10 @@ class Reactor:
         """
         if not isinstance(register, Register):
             raise ReactiveException("computed requires a Register")
+        if _is_collection(register):
+            raise ReactiveException(
+                "computed requires a plain Register; a reactive collection has a read-only value"
+            )
 
         def _compute() -> None:
             result: Any = fn() if callable(fn) else None
@@ -242,3 +246,33 @@ class Reactor:
         exc_tb: TracebackType | None,
     ) -> None:
         self.dispose()
+
+
+def _is_collection(register: Any) -> bool:
+    """True for the reactive collections, which subclass Register but have a read-only value."""
+    from .reactive_array import ReactiveArray
+    from .reactive_dictionary import ReactiveDictionary
+    from .reactive_hashed_dictionary import ReactiveHashedDictionary
+    from .reactive_hashed_set import ReactiveHashedSet
+    from .reactive_list import ReactiveList
+    from .reactive_multi_dictionary import ReactiveMultiDictionary
+    from .reactive_queue import ReactiveQueue
+    from .reactive_set import ReactiveSet
+    from .reactive_sorted_dictionary import ReactiveSortedDictionary
+    from .reactive_sorted_set import ReactiveSortedSet
+
+    return isinstance(
+        register,
+        (
+            ReactiveArray,
+            ReactiveDictionary,
+            ReactiveHashedDictionary,
+            ReactiveHashedSet,
+            ReactiveList,
+            ReactiveMultiDictionary,
+            ReactiveQueue,
+            ReactiveSet,
+            ReactiveSortedDictionary,
+            ReactiveSortedSet,
+        ),
+    )

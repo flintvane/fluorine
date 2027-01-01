@@ -99,7 +99,7 @@ class DictionaryVersion(Generic[K, V]):
         return changes
 
     def __repr__(self) -> str:
-        return f"DictionaryVersion({self._entries!r})"
+        return f"DictionaryVersion({self._entries.plain()!r})"
 
 
 

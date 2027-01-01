@@ -158,7 +158,7 @@ All ten reactive collections are ported, each exposing an immutable `*Version` s
 - `ReactiveHashedDictionary` (`HashedDictionaryVersion`, persistent 32-way HAMT)
 - `ReactiveMultiDictionary` (`MultiDictVersion`, `MultiDictChange`)
 
-Index edge cases on `ReactiveList` and `ReactiveArray`: a negative index raises `IndexError` and records nothing; an index `>= len` records that index first and then raises `IndexError`. On a `ReactiveList`, a later append or insert that fills that slot wakes the reaction.
+Index edge cases on `ReactiveList` and `ReactiveArray`: a negative index raises `IndexError` and records nothing; an index `>= len` records that index first and then raises `IndexError`. On a `ReactiveList`, a later append or insert that fills that slot wakes the reaction. `ReactiveList.pop(index=-1)` is the exception for negative indexes: like Python's `list.pop`, it counts negative indexes from the end.
 
 ## Asyncio scheduler
 
@@ -187,7 +187,7 @@ Ada
 Grace
 ```
 
-Note: a coroutine returned by a reaction function is not awaited and is closed without running; start asynchronous work explicitly, for example with `asyncio.create_task`. A task started from inside a reaction inherits the reaction's context, so on the `asyncio` thread its reads after an `await` can still be recorded for that reaction.
+Note: a coroutine returned by a synchronous reaction function is not awaited and is closed without running; start asynchronous work explicitly, for example with `asyncio.create_task`. Asynchronous work started inside a reaction is ordinary work: its reads, including reads after an `await`, are not recorded for that reaction. Use `AsyncioScheduler` for asynchronous work, because the worker thread of a threaded `Scheduler` has no event loop, so `asyncio.create_task` or `asyncio.ensure_future` called there raises `RuntimeError`.
 
 ## Errors and testing with `FakeClock`
 
@@ -213,7 +213,7 @@ Note: a coroutine returned by a reaction function is not awaited and is closed w
 - **Schedulers:** `Scheduler` uses one daemon thread per scheduler by default (matching C# `ThreadScheduler`, with blocking `run()` and batched turns of up to 64 items / 8 ms). Passing a `FakeClock` runs synchronously on that clock without spawning a thread. `AsyncioScheduler` runs on an `asyncio` event loop. There are no WPF, WinForms, Avalonia, or pooled schedulers.
 - **Weak reactors (`keep_alive=False`):** implemented with `weakref`. Under CPython, unreachable reactor/reaction cycles are collected deterministically by `gc.collect()`; PyPy uses a tracing GC and collects on a different schedule.
 - **No `.value` and `@reactive`:** uses Python descriptors (`reactive_field`), `ReactiveObject`, `unwrap`, and `@reactive` + `reactor.add_reactive_methods(obj)` instead of a C# Roslyn source generator.
-- **Async functions:** a coroutine returned by a reaction function is not awaited and is closed without running, rather than becoming part of the reaction run. A task started from inside a reaction inherits the reaction's context, so on the `asyncio` thread its reads after an `await` can still be recorded for that reaction.
+- **Async functions:** a coroutine returned by a reaction function is not awaited and is closed without running, rather than becoming part of the reaction run; reads after `await` in an async task are not recorded.
 - **Disposal & pause:** disposing a reaction drops its subscriptions immediately and skips any already-queued run. A pause scope belongs strictly to the reaction run that created it.
 - **UI bindings:** no UI framework bindings (WPF/WinForms/Blazor/AutoNotify).
 - **Pictures and collection API:** collections expose their snapshot as `.value` (a `ListVersion`, `DictionaryVersion`, `SetVersion`, ...). There are no separate `.entries` / `.values` picture properties as in the JavaScript port, and a `ReactiveQueue` does expose a tuple snapshot through `.value`. Snapshots are tuples or mappings rather than frozen JavaScript objects. `ReactiveDictionary` and `ReactiveSet` accept `None` as a key or element.

@@ -437,3 +437,108 @@ def test_run_refuses_while_another_scheduler_is_current():
     Reactor(first).add(probe)
     clock.drain()
     assert len(caught) == 1
+
+
+def _async_reads_scenario(sched, settle):
+    """A task started inside a reaction must not subscribe that reaction (spec 10.2)."""
+    reactor = Reactor(sched)
+    a = Register(0)
+    b = Register(0)
+    c = Register(0)
+    runs: list[int] = []
+    task_reads: list[tuple[int, int]] = []
+
+    async def work():
+        before = c.value          # read before the first await, still not the run
+        await asyncio.sleep(0.01)
+        task_reads.append((before, b.value))   # read after the await
+
+    def rx():
+        runs.append(a.value)
+        asyncio.create_task(work())
+
+    reactor.add(rx)
+    return reactor, a, b, c, runs, task_reads
+
+
+def test_asyncio_task_started_in_reaction_does_not_record_on_asyncio_scheduler():
+    async def main():
+        sched = AsyncioScheduler()
+
+        async def settle():
+            for _ in range(5):
+                await asyncio.sleep(0.01)
+
+        reactor, a, b, c, runs, task_reads = _async_reads_scenario(sched, settle)
+        await settle()
+        assert runs == [0]
+        assert len(task_reads) == 1
+
+        b.value = 1
+        await settle()
+        c.value = 1
+        await settle()
+        assert runs == [0], "reads made by the async task subscribed the reaction"
+
+        a.value = 1
+        await settle()
+        assert runs == [0, 1], "the reaction's own synchronous read must still subscribe"
+
+        sched.shutdown()
+        await sched.wait_finished_async()
+
+    asyncio.run(main())
+
+
+def test_asyncio_task_started_in_reaction_does_not_record_on_fake_clock():
+    async def main():
+        clock = FakeClock()
+        sched = Scheduler(clock=clock)
+        reactor, a, b, c, runs, task_reads = _async_reads_scenario(sched, None)
+        clock.drain()
+        for _ in range(5):
+            await asyncio.sleep(0.01)
+        assert runs == [0]
+        assert len(task_reads) == 1
+
+        b.value = 1
+        c.value = 1
+        clock.drain()
+        for _ in range(5):
+            await asyncio.sleep(0.01)
+        assert runs == [0], "reads made by the async task subscribed the reaction"
+
+        a.value = 1
+        clock.drain()
+        assert runs == [0, 1]
+        sched.shutdown()
+
+    asyncio.run(main())
+
+
+def test_thread_started_in_reaction_with_copied_context_does_not_record():
+    import contextvars
+
+    clock = FakeClock()
+    sched = Scheduler(clock=clock)
+    reactor = Reactor(sched)
+    a = Register(0)
+    b = Register(0)
+    runs: list[int] = []
+
+    def rx():
+        runs.append(a.value)
+        ctx = contextvars.copy_context()
+        t = threading.Thread(target=ctx.run, args=(lambda: b.value,))
+        t.start()
+        t.join()
+
+    reactor.add(rx)
+    clock.drain()
+    assert runs == [0]
+    b.value = 1
+    clock.drain()
+    assert runs == [0]
+    a.value = 1
+    clock.drain()
+    assert runs == [0, 1]

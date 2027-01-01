@@ -39,7 +39,7 @@ class Signal:
 
     def record_read(self) -> None:
         """Subscribe the currently recording reaction, if any."""
-        rec = ambient.recording_reaction.get()
+        rec = ambient.recording_reaction()
         if rec is not None:
             rec._subscribe(self)
 

@@ -438,3 +438,37 @@ def test_list_removes_only_first_equal_element_and_rejects_bad_indexes():
     with pytest.raises((IndexError, TypeError)):
         lst.insert(1.5, "z")
     assert lst.value is picture
+
+
+def test_list_pop_supports_negative_indexes_like_python_list():
+    lst = ReactiveList(["a", "b", "c", "d"])
+    assert lst.pop(-2) == "c"
+    assert lst.pop(-1) == "d"
+    assert lst.pop(-2) == "a"
+    assert lst.pop() == "b"
+    assert list(lst.value) == []
+    lst = ReactiveList(["a", "b"])
+    for bad in (-3, 2):
+        with pytest.raises(IndexError, match="pop index out of range"):
+            lst.pop(bad)
+    with pytest.raises(TypeError):
+        lst.pop("0")
+    with pytest.raises(IndexError, match="pop from empty list"):
+        ReactiveList().pop(-1)
+    assert list(lst.value) == ["a", "b"]
+    # at() still rejects negative indexes before recording (JavaScript parity).
+    with pytest.raises(IndexError):
+        lst.at(-1)
+
+
+def test_list_pop_negative_index_notifies_shifted_readers():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    lst = ReactiveList(["a", "b", "c"])
+    seen = []
+    reactor.add(lambda: seen.append(lst.at(1)))
+    clock.drain()
+    assert seen == ["b"]
+    assert lst.pop(-2) == "b"
+    clock.drain()
+    assert seen == ["b", "c"]

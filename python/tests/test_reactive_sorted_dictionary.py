@@ -80,3 +80,52 @@ def test_sorted_dictionary_shares_blocks_and_diffs_in_key_order():
     assert v1._root.children[0] is v2._root.children[0]
     kinds = [(c.kind, c.key) for c in v2.diff(v1)]
     assert kinds == [(ChangeKind.ADDED, 101)]
+
+
+def test_ReactiveSortedDictionary_contains_key_subscribes_to_presence_only():
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    d = ReactiveSortedDictionary({"a": 1})
+    presence = []
+    values = []
+    missing = []
+    reactor.add(lambda: presence.append(d.contains_key("a")))
+    reactor.add(lambda: values.append(d.get("a")))
+    reactor.add(lambda: missing.append("b" in d))
+    clock.drain()
+    assert presence == [True]
+    assert missing == [False]
+
+    d["a"] = 2                      # value replaced: presence unchanged
+    clock.drain()
+    assert presence == [True]
+    assert values == [1, 2]
+
+    d["b"] = 5                      # missing key appears
+    clock.drain()
+    assert missing == [False, True]
+    assert presence == [True]
+
+    del d["a"]
+    clock.drain()
+    assert presence == [True, False]
+
+    d["a"] = 3
+    clock.drain()
+    assert presence == [True, False, True]
+
+    d.clear()
+    clock.drain()
+    assert presence == [True, False, True, False]
+    assert missing == [False, True, False]
+
+    d.apply([DictChange(ChangeKind.ADDED, "a", 7)])
+    clock.drain()
+    assert presence[-1] is True
+    n = len(presence)
+    d.apply([DictChange(ChangeKind.UPDATED, "a", 8)])
+    clock.drain()
+    assert len(presence) == n, "apply that only updates a value must not wake presence readers"
+    d.apply([DictChange(ChangeKind.REMOVED, "a")])
+    clock.drain()
+    assert presence[-1] is False

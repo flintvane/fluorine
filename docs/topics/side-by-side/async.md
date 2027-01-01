@@ -25,9 +25,9 @@ def work_reaction():
     asyncio.create_task(work())
 
 async def work():
-    av = a.value
+    av = a.value              # only recorded if read synchronously on the scheduler turn
     await asyncio.sleep(0.02)
-    print(f"a={av} b={b.value}")
+    print(f"a={av} b={b.value}")  # not recorded
 ```
 
 **Fluorine for C#**

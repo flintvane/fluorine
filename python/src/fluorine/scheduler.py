@@ -287,7 +287,7 @@ class Scheduler(metaclass=_SchedulerMeta):
         current = ambient.current_scheduler.get()
         if current is not None and current is not self:
             raise ReactiveException("execute can only be performed on the reaction's scheduler")
-        if ambient.recording_reaction.get() is not None:
+        if ambient.recording_reaction() is not None:
             raise ReactiveException("Cannot execute a reaction while another one is recording")
 
         tok_sched = ambient.current_scheduler.set(self)

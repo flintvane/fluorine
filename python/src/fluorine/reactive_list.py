@@ -306,11 +306,23 @@ class ReactiveList(Register[ListVersion[T]], Generic[T]):
         return removed
 
     def pop(self, index: int = -1) -> T:
+        """Remove and return the item at index (default the last item).
+
+        Like Python's list.pop, negative indexes count from the end, so -1 is the
+        last item and -len(self) the first. An index outside the list raises
+        IndexError. This differs from at() and indexing, which reject negative
+        indexes to match the JavaScript port.
+        """
+        if isinstance(index, bool) or not isinstance(index, int):
+            raise TypeError("index must be an integer")
         with self._col_lock:
-            if not self._items:
+            n = len(self._items)
+            if n == 0:
                 raise IndexError("pop from empty list")
-            if index == -1:
-                index = len(self._items) - 1
+            if index < 0:
+                index += n
+            if index < 0 or index >= n:
+                raise IndexError("pop index out of range")
         return self.remove_at(index)
 
     def remove(self, item: T) -> bool:

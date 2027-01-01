@@ -114,7 +114,7 @@ full name: Ada Byron
 - Readers of `full` run only when `fn()` returns a value that differs from the stored value under `full`'s equality function.
 - When `dispose_old=True`, a replaced value that has a `dispose()` method is disposed after the new value is stored.
 - Passing something other than a `Register` raises `ReactiveException`.
-- A reactive collection is a `Register`, but its `.value` is read-only, so `computed` needs a plain `Register`.
+- A reactive collection is a `Register`, but its `.value` is read-only, so `computed` needs a plain `Register`. Passing a collection raises `ReactiveException` straight away.
 
 ## Waiting for a condition
 

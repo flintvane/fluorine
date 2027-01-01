@@ -4,7 +4,7 @@ import gc
 import weakref
 import pytest
 
-from fluorine import FakeClock, Reactive, Reactor, Register, Reaction, Scheduler
+from fluorine import FakeClock, Reactive, ReactiveException, Reactor, Register, Reaction, Scheduler
 
 
 def test_dynamic_dependency_maintenance():
@@ -480,3 +480,38 @@ def test_clear_and_reactor_dispose_dispose_every_reaction():
     reg.value = 2
     clock.drain()
     assert second == 1
+
+
+def test_computed_rejects_reactive_collections_up_front():
+    from fluorine import (
+        ReactiveArray,
+        ReactiveDictionary,
+        ReactiveHashedDictionary,
+        ReactiveHashedSet,
+        ReactiveList,
+        ReactiveMultiDictionary,
+        ReactiveQueue,
+        ReactiveSet,
+        ReactiveSortedDictionary,
+        ReactiveSortedSet,
+    )
+
+    clock = FakeClock()
+    reactor = Reactor(Scheduler(clock=clock))
+    collections = [
+        ReactiveList(), ReactiveArray(2), ReactiveQueue(), ReactiveSet(),
+        ReactiveSortedSet(), ReactiveHashedSet(), ReactiveDictionary(),
+        ReactiveSortedDictionary(), ReactiveHashedDictionary(), ReactiveMultiDictionary(),
+    ]
+    for col in collections:
+        with pytest.raises(ReactiveException, match="plain Register"):
+            reactor.computed(col, lambda: None)
+    clock.drain()
+
+
+def test_dictionary_version_repr_is_readable():
+    from fluorine import ReactiveDictionary
+
+    text = repr(ReactiveDictionary({"a": 1}).value)
+    assert text == "DictionaryVersion({'a': 1})"
+    assert "EqMap" not in text

@@ -69,13 +69,13 @@ class MultiDictVersion(Generic[K, V]):
         vs = self._map.get(key)
         return vs is not None and value in vs
 
-    def get_values(self, key: K) -> frozenset[V]:
+    def get_values(self, key: K) -> tuple[V, ...]:
         vs = self._map.get(key)
         if vs is None:
             return ()
         return tuple(vs.ordered()) if isinstance(vs, MatchSet2) else tuple(vs)
 
-    def __getitem__(self, key: K) -> frozenset[V]:
+    def __getitem__(self, key: K) -> tuple[V, ...]:
         return self.get_values(key)
 
     def __iter__(self) -> Iterator[tuple[K, V]]:
@@ -260,7 +260,7 @@ class ReactiveMultiDictionary(Register[MultiDictVersion[K, V]], Generic[K, V]):
             vs = self._map.get(key)
             return vs is not None and value in vs
 
-    def get_values(self, key: K) -> frozenset[V]:
+    def get_values(self, key: K) -> tuple[V, ...]:
         with self._col_lock:
             sig = self._get_key_signal(key)
         sig.record_read()
@@ -268,7 +268,7 @@ class ReactiveMultiDictionary(Register[MultiDictVersion[K, V]], Generic[K, V]):
             vs = self._map.get(key)
             return tuple(vs.ordered()) if vs is not None else ()
 
-    def __getitem__(self, key: K) -> frozenset[V]:
+    def __getitem__(self, key: K) -> tuple[V, ...]:
         return self.get_values(key)
 
     def add(self, key: K, value: V) -> bool:

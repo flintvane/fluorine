@@ -59,7 +59,7 @@ class _ReactionMeta(type):
     @property
     def is_recording(cls) -> bool:
         """True while a reaction is running and recording reads."""
-        return ambient.recording_reaction.get() is not None
+        return ambient.recording_reaction() is not None
 
     @property
     def current(cls) -> Reaction | None:
@@ -213,11 +213,13 @@ class Reaction(metaclass=_ReactionMeta):
         self._generation += 1
         gen = self._generation
         tok_cur = ambient.current_reaction.set(self)
-        tok_rec = ambient.recording_reaction.set(self)
+        token = ambient.RunToken(self)
+        tok_rec = ambient.recording_run.set(token)
         try:
             safe_invoke(self._action)
         finally:
-            ambient.recording_reaction.reset(tok_rec)
+            token.active = False
+            ambient.recording_run.reset(tok_rec)
             ambient.current_reaction.reset(tok_cur)
             if self._disposed:
                 self._unsubscribe_all()
@@ -234,20 +236,23 @@ class Reaction(metaclass=_ReactionMeta):
             self._run()
             return
         tok_cur = ambient.current_reaction.set(self)
-        tok_rec = ambient.recording_reaction.set(self)
+        token = ambient.RunToken(self)
+        tok_rec = ambient.recording_run.set(token)
         try:
             safe_invoke(self._action)
         finally:
-            ambient.recording_reaction.reset(tok_rec)
+            token.active = False
+            ambient.recording_run.reset(tok_rec)
             ambient.current_reaction.reset(tok_cur)
 
 
 def _pause_recording() -> PauseScope:
-    rec = ambient.recording_reaction.get()
-    if rec is None:
+    token = ambient.recording_run.get()
+    if token is None or not token.is_current():
         return _NOOP_SCOPE
+    rec = token.reaction
     gen = rec._generation
-    ambient.recording_reaction.set(None)
+    ambient.recording_run.set(None)
 
     def _resume() -> None:
         # Only resume if we are still in the exact same reaction run.
@@ -256,6 +261,6 @@ def _pause_recording() -> PauseScope:
             and rec._generation == gen
             and not rec._disposed
         ):
-            ambient.recording_reaction.set(rec)
+            ambient.recording_run.set(token)
 
     return PauseScope(_resume)
