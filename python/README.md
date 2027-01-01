@@ -28,8 +28,19 @@ with Reactor() as reactor:
     last.value = "Byron"
     scheduler.run(lambda: None)
 
-Reactive.shutdown()
+scheduler.shutdown()
+scheduler.wait_finished()
 ```
+
+Output:
+
+```
+Ada Lovelace
+Augusta Byron
+```
+
+`scheduler.run(lambda: None)` waits until the reactions queued before it
+have run on the scheduler's worker thread.
 
 ## Pause, timed runs, and disposal
 
@@ -43,8 +54,27 @@ Reactive.shutdown()
 ## Derived values
 
 ```python
+from fluorine import FakeClock, Reactor, Register, Scheduler
+
+clock = FakeClock()
+reactor = Reactor(Scheduler(clock=clock))
+first = Register("Ada")
+last = Register("Lovelace")
 full: Register[str] = Register("")
+
 reactor.computed(full, lambda: f"{first.value} {last.value}")
+reactor.add(lambda: print(full.value))
+clock.drain()
+
+last.value = "Byron"
+clock.drain()
+```
+
+Output:
+
+```
+Ada Lovelace
+Ada Byron
 ```
 
 Pass `dispose_old=True` to call `old_value.dispose()` whenever a replaced value has a `dispose` method.
@@ -52,7 +82,25 @@ Pass `dispose_old=True` to call `old_value.dispose()` whenever a replaced value 
 ## Waiting for a condition (`when`)
 
 ```python
+from fluorine import FakeClock, Reactor, Register, Scheduler
+
+clock = FakeClock()
+reactor = Reactor(Scheduler(clock=clock))
+ready = Register(False)
+
 reactor.when(lambda: ready.value, lambda: print("ready!"))
+clock.drain()
+ready.value = True
+clock.drain()
+ready.value = False
+ready.value = True     # the wait is already over
+clock.drain()
+```
+
+Output:
+
+```
+ready!
 ```
 
 The first check is always queued (never inline). Once the condition is truthy, the waiting reaction is disposed before the action runs, and the action runs with recording paused.
@@ -63,7 +111,7 @@ Three options, all leaving reactive collections (which subclass `Register`) inta
 
 1. **Descriptors (`reactive_field`):** works on any Python class without inheritance.
    ```python
-   from fluorine import ReactiveField, reactive, reactive_field
+   from fluorine import FakeClock, ReactiveField, Reactor, Scheduler, reactive, reactive_field
 
    class Counter:
        count: ReactiveField[int] = reactive_field(0)
@@ -74,10 +122,24 @@ Three options, all leaving reactive collections (which subclass `Register`) inta
        @reactive
        def sync(self) -> None:
            self.doubled = self.count * 2
+           print("doubled =", self.doubled)
 
+   clock = FakeClock()
+   reactor = Reactor(Scheduler(clock=clock))
    c = Counter()
    reactor.add_reactive_methods(c)   # wire after __init__
+   clock.drain()
+   c.count = 21
+   clock.drain()
    ```
+
+   Output:
+
+   ```
+   doubled = 0
+   doubled = 42
+   ```
+
 2. **Base class (`ReactiveObject`):** any plain `Register` attribute assigned on `self` reads and writes without `.value`.
 3. **Proxy (`unwrap(obj)`):** wraps an existing object whose plain `Register` attributes should read and write without `.value`.
 
@@ -96,7 +158,7 @@ All ten reactive collections are ported, each exposing an immutable `*Version` s
 - `ReactiveHashedDictionary` (`HashedDictionaryVersion`, persistent 32-way HAMT)
 - `ReactiveMultiDictionary` (`MultiDictVersion`, `MultiDictChange`)
 
-Index edge cases on `ReactiveList` and `ReactiveArray`: a negative index raises `IndexError` and records nothing; an index `>= len` records that index first and then raises `IndexError`, so a later append/insert filling that slot wakes the reaction.
+Index edge cases on `ReactiveList` and `ReactiveArray`: a negative index raises `IndexError` and records nothing; an index `>= len` records that index first and then raises `IndexError`. On a `ReactiveList`, a later append or insert that fills that slot wakes the reaction.
 
 ## Asyncio scheduler
 
@@ -110,13 +172,22 @@ async def main() -> None:
     name = Register("Ada")
     reactor.add(lambda: print(name.value))
     await asyncio.sleep(0.01)
+    name.value = "Grace"
+    await asyncio.sleep(0.01)
     scheduler.shutdown()
     await scheduler.wait_finished_async()
 
 asyncio.run(main())
 ```
 
-Note: a coroutine returned by a synchronous reaction function is not awaited and is not part of the reaction run; reads after an `await` in an async task are not recorded.
+Output:
+
+```
+Ada
+Grace
+```
+
+Note: a coroutine returned by a reaction function is not awaited and is closed without running; start asynchronous work explicitly, for example with `asyncio.create_task`. A task started from inside a reaction inherits the reaction's context, so on the `asyncio` thread its reads after an `await` can still be recorded for that reaction.
 
 ## Errors and testing with `FakeClock`
 
@@ -142,7 +213,7 @@ Note: a coroutine returned by a synchronous reaction function is not awaited and
 - **Schedulers:** `Scheduler` uses one daemon thread per scheduler by default (matching C# `ThreadScheduler`, with blocking `run()` and batched turns of up to 64 items / 8 ms). Passing a `FakeClock` runs synchronously on that clock without spawning a thread. `AsyncioScheduler` runs on an `asyncio` event loop. There are no WPF, WinForms, Avalonia, or pooled schedulers.
 - **Weak reactors (`keep_alive=False`):** implemented with `weakref`. Under CPython, unreachable reactor/reaction cycles are collected deterministically by `gc.collect()`; PyPy uses a tracing GC and collects on a different schedule.
 - **No `.value` and `@reactive`:** uses Python descriptors (`reactive_field`), `ReactiveObject`, `unwrap`, and `@reactive` + `reactor.add_reactive_methods(obj)` instead of a C# Roslyn source generator.
-- **Async functions:** a coroutine returned by a reaction function is not awaited and is closed rather than becoming part of the reaction run; reads after `await` in an async coroutine are not recorded.
+- **Async functions:** a coroutine returned by a reaction function is not awaited and is closed without running, rather than becoming part of the reaction run. A task started from inside a reaction inherits the reaction's context, so on the `asyncio` thread its reads after an `await` can still be recorded for that reaction.
 - **Disposal & pause:** disposing a reaction drops its subscriptions immediately and skips any already-queued run. A pause scope belongs strictly to the reaction run that created it.
 - **UI bindings:** no UI framework bindings (WPF/WinForms/Blazor/AutoNotify).
 - **Pictures and collection API:** collections expose their snapshot as `.value` (a `ListVersion`, `DictionaryVersion`, `SetVersion`, ...). There are no separate `.entries` / `.values` picture properties as in the JavaScript port, and a `ReactiveQueue` does expose a tuple snapshot through `.value`. Snapshots are tuples or mappings rather than frozen JavaScript objects. `ReactiveDictionary` and `ReactiveSet` accept `None` as a key or element.

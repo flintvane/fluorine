@@ -19,12 +19,15 @@ The part up to the first `await` is the run. A write to `a` runs the reaction ag
 **Fluorine for Python**
 
 ```python
-# A coroutine returned by a reaction is not awaited and is not part of the run;
-# reads after an await in an async task are not recorded.
+# A coroutine returned by a reaction is closed without running.
+# Start the task explicitly from a synchronous reaction:
+def work_reaction():
+    asyncio.create_task(work())
+
 async def work():
-    av = a.value              # only recorded if read synchronously on the scheduler turn
+    av = a.value
     await asyncio.sleep(0.02)
-    print(f"a={av} b={b.value}")  # not recorded
+    print(f"a={av} b={b.value}")
 ```
 
 **Fluorine for C#**
