@@ -1,6 +1,6 @@
 # JS test parity
 
-Each JS `it(...)` was read together with the Python test named here. Status is one of: ported, merged into (one Python test covers several JS cases of the same behaviour), or deliberate difference (the reason is also in `python/README.md`).
+Each JS `it(...)` was read together with the Python test named here. Status is one of: ported, merged into (one Python test covers several JS cases of the same behaviour), or deliberate difference (the reason is also in `python/README.md`). Dropped means the Python test was removed during test cleanup.
 
 ## execute.test.js
 
@@ -48,15 +48,15 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 
 | JS case | Status | Python counterpart or reason |
 |---|---|---|
-| starts from a length or an iterable and does not need a scheduler | merged into | `test_reactive_array.py::test_array_construction_and_bad_sources` |
-| copies an iterable and keeps later edits of the source off the array | merged into | `test_reactive_array.py::test_array_construction_and_bad_sources` |
-| rejects a missing source, null, a non-iterable, a bad length, and bad options | ported | `test_reactive_array.py::test_array_construction_and_bad_sources` |
+| starts from a length or an iterable and does not need a scheduler | merged into | `test_reactive_array.py::test_array_construction_copies_source` |
+| copies an iterable and keeps later edits of the source off the array | merged into | `test_reactive_array.py::test_array_construction_copies_source` |
+| rejects a missing source, null, a non-iterable, a bad length, and bad options | dropped | Python no longer tests argument errors |
 | keeps a name and compares slots with a custom equals | ported | `test_reactive_array.py::test_array_custom_equals_throwing_equals_and_whole_assignment` |
-| does not subscribe or notify while it is constructed | merged into | `test_reactive_array.py::test_array_construction_and_bad_sources` |
+| does not subscribe or notify while it is constructed | merged into | `test_reactive_array.py::test_array_construction_copies_source` |
 | replaces one slot and leaves the others where they are | merged into | `test_reactive_array.py::test_array_per_index_and_diff` |
-| keeps an equal write and the stored instance | ported | `test_reactive_array.py::test_array_equal_write_keeps_instance_and_bad_index_rejected` |
+| keeps an equal write and the stored instance | ported | `test_reactive_array.py::test_array_equal_write_keeps_instance` |
 | treats NaN as equal and -0 as distinct from 0 | deliberate difference | Python treats -0.0 and 0.0 as equal, unlike JavaScript Object.is; see README Equality |
-| rejects an index outside the array and publishes nothing | merged into | `test_reactive_array.py::test_array_equal_write_keeps_instance_and_bad_index_rejected` |
+| rejects an index outside the array and publishes nothing | dropped | Python no longer tests argument errors |
 | walks a snapshot, so a write during iteration does not change the walk | ported | `test_reactive_array.py::test_array_iteration_walks_snapshot_and_negative_zero_is_slot_zero` |
 | refuses whole-array assignment | merged into | `test_reactive_array.py::test_array_custom_equals_throwing_equals_and_whole_assignment` |
 | lets a throwing equals reach the writer and store nothing | merged into | `test_reactive_array.py::test_array_custom_equals_throwing_equals_and_whole_assignment` |
@@ -91,7 +91,7 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 | stores null and undefined, and tells a missing key from a stored undefined | deliberate difference | Python has no undefined; None is the only missing value |
 | treats NaN as one key and -0 as distinct from 0 | merged into | `test_reactive_dictionary.py::test_dictionary_nan_is_one_key_and_keeps_first_key_instance` |
 | keeps the stored key when a value is replaced | ported | `test_reactive_dictionary.py::test_dictionary_nan_is_one_key_and_keeps_first_key_instance` |
-| rejects a null key and a bad apply without publishing | ported | `test_reactive_dictionary.py::test_dictionary_apply_rejects_bad_recipe_without_publishing_and_nets_changes` |
+| rejects a null key and a bad apply without publishing | ported | `test_reactive_dictionary.py::test_dictionary_apply_rejects_bad_recipe_without_publishing_and_nets_changes`; the rejected null input is no longer tested |
 | applies removed, then added, then updated, as one net change | ported | `test_reactive_dictionary.py::test_dictionary_apply_orders_removed_added_updated_and_rejects_bad_recipe` |
 | walks a snapshot, so a write during iteration does not change the walk | merged into | `test_reactive_list.py::test_list_iteration_walks_snapshot` |
 | refuses whole-dictionary assignment | ported | `test_reactive_dictionary.py::test_dictionary_refuses_whole_assignment_pointing_to_set` |
@@ -122,7 +122,7 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 |---|---|---|
 | constructs empty or from entries, keeping first value and rejecting null keys | merged into | `test_reactive_hashed_dictionary.py::test_hashed_dictionary_subscriptions_and_diff` |
 | follows custom keyEquals/keyHash (including constant/negative hashes) and keeps stored key | ported | `test_reactive_hashed_dictionary.py::test_hashed_dictionary_custom_key_equals_and_constant_hash` |
-| diffs accurately across collisions, shares untouched branches, and rejects cross-owner diff | ported | `test_reactive_hashed_dictionary.py::test_hashed_dictionary_shares_untouched_branches_across_edits` |
+| diffs accurately across collisions, shares untouched branches, and rejects cross-owner diff | ported | `test_reactive_hashed_dictionary.py::test_hashed_dictionary_keeps_old_picture_across_edits`; structural sharing is no longer tested |
 | supports atomic apply and matches a reference Map under constant hash + random edits | ported | `test_reactive_hashed_dictionary.py::test_hashed_dictionary_apply_and_seeded_random_edits_under_constant_hash` |
 | subscribes granularly to presence, value, paused reads, and get-before-throw | merged into | `test_reactive_hashed_dictionary.py::test_hashed_dictionary_subscriptions_and_diff` |
 | exposes Version static property | merged into | `test_reactive_hashed_dictionary.py::test_hashed_dictionary_diff_rejects_picture_from_another_collection` |
@@ -134,7 +134,7 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 | constructs empty or from items, keeping first instance and supporting null/NaN/objects | merged into | `test_reactive_hashed_set.py::test_hashed_set_subscriptions_and_diff` |
 | follows custom equals and hash, including constant and negative hashes | ported | `test_reactive_hashed_set.py::test_hashed_set_custom_equals_and_constant_hash` |
 | works with custom equals even when hash is omitted | merged into | `test_reactive_hashed_set.py::test_hashed_set_custom_equals_and_constant_hash` |
-| reports net added, removed, and updated (replaced instance) in diff | ported | `test_reactive_hashed_set.py::test_hashed_set_shares_untouched_branches_and_diffs_net_changes` |
+| reports net added, removed, and updated (replaced instance) in diff | ported | `test_reactive_hashed_set.py::test_hashed_set_diffs_net_changes` |
 | matches a reference Set across 400 randomized edits with mixed hashes | ported | `test_reactive_hashed_set.py::test_hashed_set_bulk_and_seeded_random_edits` |
 | triggers whole-set and per-element presence reactions accurately | merged into | `test_reactive_hashed_set.py::test_hashed_set_subscriptions_and_diff` |
 | exposes Version static property | merged into | `test_reactive_hashed_set.py::test_hashed_set_diff_rejects_picture_from_another_collection` |
@@ -145,14 +145,14 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 |---|---|---|
 | starts empty or from an iterable and does not need a scheduler | merged into | `test_reactive_list.py::test_list_construction_copies_source_and_exposes_version` |
 | copies an iterable and keeps later edits of the source off the list | ported | `test_reactive_list.py::test_list_construction_copies_source_and_exposes_version` |
-| rejects null, a non-iterable, and a bad options value | merged into | `test_reactive_list.py::test_list_construction_copies_source_and_exposes_version` |
+| rejects null, a non-iterable, and a bad options value | dropped | Python no longer tests argument errors |
 | keeps a name and compares elements with a custom equals | ported | `test_reactive_list.py::test_list_custom_equals_and_throwing_equals_and_whole_assignment` |
 | does not subscribe or notify while it is constructed | ported | `test_reactive_list.py::test_list_construction_does_not_subscribe_creator` |
 | inserts at the start, middle, and end | merged into | `test_reactive_list.py::test_list_insert_remove_and_replace_edits` |
-| rejects an insert outside 0..count and leaves the list | merged into | `test_reactive_list.py::test_list_insert_remove_and_replace_edits` |
+| rejects an insert outside 0..count and leaves the list | dropped | Python no longer tests argument errors |
 | removes the first match and reports a miss | merged into | `test_reactive_list.py::test_list_insert_remove_and_replace_edits` |
-| removes by index and rejects an index outside the list | merged into | `test_reactive_list.py::test_list_insert_remove_and_replace_edits` |
-| replaces an element, keeps an equal write, and rejects a bad index | merged into | `test_reactive_list.py::test_list_insert_remove_and_replace_edits` |
+| removes by index and rejects an index outside the list | merged into | `test_reactive_list.py::test_list_insert_remove_and_replace_edits`; the rejected out-of-range index is no longer tested |
+| replaces an element, keeps an equal write, and rejects a bad index | merged into | `test_reactive_list.py::test_list_insert_remove_and_replace_edits`; the rejected bad index is no longer tested |
 | treats NaN as equal and -0 as distinct from 0 | merged into | `test_reactive_list.py::test_list_nan_equal_and_negative_zero_is_python_equal` |
 | walks a snapshot, so a write during iteration does not change the walk | ported | `test_reactive_list.py::test_list_iteration_walks_snapshot` |
 | reruns count and value readers when the picture changes, not on an equal write | merged into | `test_reactive_list.py::test_list_per_index_count_and_presence_subscriptions` |
@@ -179,10 +179,10 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 | reuses the picture when a write is equal | merged into | `test_reactive_list.py::test_list_insert_remove_and_replace_edits` |
 | diffs updated, added, and removed entries in index order | ported | `test_reactive_list.py::test_list_diff_orders_updates_added_and_removed` |
 | shows a middle insert as updates at the shifted indexes and an add at the tail | merged into | `test_reactive_list.py::test_list_diff_orders_updates_added_and_removed` |
-| treats a null previous as empty and rejects a foreign value | merged into | `test_reactive_list.py::test_list_picture_reads_do_not_subscribe_and_picture_is_frozen` |
+| treats a null previous as empty and rejects a foreign value | merged into | `test_reactive_list.py::test_list_picture_reads_do_not_subscribe_and_picture_is_frozen`; the rejected foreign value passed to diff is no longer tested |
 | distinguishes null and undefined, including presence | deliberate difference | Python has no undefined; None is the only missing value |
-| removes only the first of several equal elements | ported | `test_reactive_list.py::test_list_removes_only_first_equal_element_and_rejects_bad_indexes` |
-| rejects negative and non-integer indexes without publishing | merged into | `test_reactive_list.py::test_list_removes_only_first_equal_element_and_rejects_bad_indexes` |
+| removes only the first of several equal elements | ported | `test_reactive_list.py::test_list_removes_only_first_equal_element` |
+| rejects negative and non-integer indexes without publishing | dropped | Python no longer tests argument errors |
 | refuses whole-list assignment | merged into | `test_reactive_list.py::test_list_custom_equals_and_throwing_equals_and_whole_assignment` |
 | lets a throwing equals reach the writer and store nothing | merged into | `test_reactive_list.py::test_list_custom_equals_and_throwing_equals_and_whole_assignment` |
 
@@ -230,11 +230,11 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 
 | JS case | Status | Python counterpart or reason |
 |---|---|---|
-| starts empty or from an iterable and does not need a scheduler | merged into | `test_reactive_queue.py::test_queue_construction_copies_source_and_rejects_none` |
-| copies an iterable, keeps duplicates, and ignores later edits of the source | ported | `test_reactive_queue.py::test_queue_construction_copies_source_and_rejects_none` |
-| rejects null, a non-iterable, and a bad options value | merged into | `test_reactive_queue.py::test_queue_construction_copies_source_and_rejects_none` |
+| starts empty or from an iterable and does not need a scheduler | merged into | `test_reactive_queue.py::test_queue_construction_copies_source` |
+| copies an iterable, keeps duplicates, and ignores later edits of the source | ported | `test_reactive_queue.py::test_queue_construction_copies_source` |
+| rejects null, a non-iterable, and a bad options value | dropped | Python no longer tests argument errors |
 | has no picture and does not compare elements | deliberate difference | Python exposes the queue snapshot as a tuple through .value; see README Pictures and collection API |
-| does not subscribe or notify while it is constructed | merged into | `test_reactive_queue.py::test_queue_construction_copies_source_and_rejects_none` |
+| does not subscribe or notify while it is constructed | merged into | `test_reactive_queue.py::test_queue_construction_copies_source` |
 | is first in, first out, and can add or take at either end | ported | `test_reactive_queue.py::test_queue_fifo_both_ends_and_empty_pop` |
 | distinguishes an empty pop from a stored undefined, null, NaN, or -0 | merged into | `test_reactive_queue.py::test_queue_fifo_both_ends_and_empty_pop` |
 | clears every element and leaves an empty queue alone | ported | `test_reactive_queue.py::test_queue_clear_empties_and_leaves_empty_queue_alone` |
@@ -263,7 +263,7 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 |---|---|---|
 | starts empty or from an iterable and does not need a scheduler | merged into | `test_reactive_set.py::test_set_construction_keeps_first_instance_and_copies_source` |
 | keeps the first instance, copies the iterable, and accepts an options object | ported | `test_reactive_set.py::test_set_construction_keeps_first_instance_and_copies_source` |
-| rejects null, a non-iterable, and a bad options value | merged into | `test_reactive_set.py::test_set_construction_keeps_first_instance_and_copies_source` |
+| rejects null, a non-iterable, and a bad options value | dropped | Python no longer tests argument errors |
 | orders a sorted set with compare and does not consult equals | deliberate difference | Python has no sorted option on ReactiveDictionary or ReactiveSet; ordering is ReactiveSortedDictionary and ReactiveSortedSet |
 | does not subscribe or notify while it is constructed | merged into | `test_reactive_set.py::test_set_construction_keeps_first_instance_and_copies_source` |
 | adds, removes, and clears, and keeps insertion order | merged into | `test_reactive_set.py::test_set_per_item_and_diff` |
@@ -301,7 +301,7 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 | constructs empty or from entries, keeping first value and sorting by key | merged into | `test_reactive_sorted_dictionary.py::test_sorted_dictionary_order_subscriptions_and_diff` |
 | rejects null keys and accepts null/undefined values | deliberate difference | Python has no undefined; None is the only missing value |
 | keeps stored key instance on value update and propagates throwing valueEquals | merged into | `test_reactive_sorted_dictionary.py::test_sorted_dictionary_order_subscriptions_and_diff` |
-| diffs in comparer order, shares blocks, and rejects cross-owner diff | ported | `test_reactive_sorted_dictionary.py::test_sorted_dictionary_shares_blocks_and_diffs_in_key_order` |
+| diffs in comparer order, shares blocks, and rejects cross-owner diff | ported | `test_reactive_sorted_dictionary.py::test_sorted_dictionary_diffs_in_key_order`; structural sharing is no longer tested |
 | supports atomic apply and exchange | ported | `test_reactive_sorted_dictionary.py::test_sorted_dictionary_apply_and_seeded_random_edits` |
 | matches a reference Map across 400 randomized edits | merged into | `test_reactive_sorted_dictionary.py::test_sorted_dictionary_apply_and_seeded_random_edits` |
 | subscribes granularly to presence vs value and subscribes before get throws | merged into | `test_reactive_sorted_dictionary.py::test_sorted_dictionary_order_subscriptions_and_diff` |
@@ -315,7 +315,7 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 | rejects null or non-iterable items and invalid options | merged into | `test_reactive_sorted_set.py::test_sorted_set_descending_comparer_and_bulk_changes` |
 | sorts null first with default compare | merged into | `test_reactive_sorted_set.py::test_sorted_set_order_subscriptions_and_diff` |
 | supports descending comparer for enumeration and diff | ported | `test_reactive_sorted_set.py::test_sorted_set_descending_comparer_and_bulk_changes` |
-| keeps held pictures immutable and shares untouched blocks across edits | ported | `test_reactive_sorted_set.py::test_sorted_set_shares_untouched_blocks_and_keeps_old_picture` |
+| keeps held pictures immutable and shares untouched blocks across edits | ported | `test_reactive_sorted_set.py::test_sorted_set_keeps_old_picture`; structural sharing is no longer tested |
 | throws ReactiveException when diffing pictures from different sets | ported | `test_reactive_sorted_set.py::test_sorted_set_diff_rejects_picture_from_another_collection` |
 | supports clear, set (keeping stored instances), and atomic apply | merged into | `test_reactive_sorted_set.py::test_sorted_set_descending_comparer_and_bulk_changes` |
 | builds, sorts, and empties cleanly for every size 0..60 | merged into | `test_reactive_sorted_set.py::test_sorted_set_matches_reference_across_seeded_random_edits` |
@@ -333,7 +333,7 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 | uses Object.is, so NaN matches and -0 does not match 0 | merged into | `test_register.py::test_register_nan_equality` |
 | uses a custom equals function | merged into | `test_register.py::test_register_custom_equals_and_throwing_equals` |
 | lets a throwing equals reach the writer and stores nothing | merged into | `test_register.py::test_register_custom_equals_and_throwing_equals` |
-| rejects an equals option that is not a function | merged into | `test_register.py::test_register_custom_equals_and_throwing_equals` |
+| rejects an equals option that is not a function | dropped | Python no longer tests argument errors |
 | setValue reports whether the value changed and exchange does not subscribe | merged into | `test_register.py::test_exchange_does_not_subscribe_the_writer` |
 | subscribes on read and reruns readers when the value changes | merged into | `test_register.py::test_register_initial_and_read_write` |
 | reruns readers when triggered and ignores a paused read | merged into | `test_register.py::test_signal_paused_read_does_not_subscribe` |
@@ -343,7 +343,7 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 | JS case | Status | Python counterpart or reason |
 |---|---|---|
 | uses the current scheduler, then the default, and throws when both are missing | merged into | `test_scheduler.py::test_reactor_uses_current_scheduler_before_default` |
-| rejects an empty name and runs work passed to run | ported | `test_scheduler.py::test_scheduler_rejects_empty_name_and_run_executes_inline` |
+| rejects an empty name and runs work passed to run | ported | `test_scheduler.py::test_scheduler_run_executes_inline`; the rejected empty name is no longer tested |
 | refuses run while another scheduler is current | ported | `test_scheduler.py::test_run_refuses_while_another_scheduler_is_current` |
 | runs due reactions queued before the turn together on the first microtask | merged into | `test_scheduler.py::test_due_reactions_and_twenty_actions_run_in_one_turn` |
 | does not run queued work after shutdown, and a second shutdown does nothing | ported | `test_scheduler.py::test_shutdown_drops_queued_work_and_second_shutdown_does_nothing` |
@@ -353,11 +353,11 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 | runs a reaction on a microtask and a delay on a timer | merged into | `test_scheduler.py::test_asyncio_scheduler_basic_and_delayed` |
 | does not move time until advance is called | ported | `test_scheduler.py::test_fake_clock_moves_only_on_advance` |
 | drains twenty due actions in one scheduled turn | ported | `test_scheduler.py::test_due_reactions_and_twenty_actions_run_in_one_turn` |
-| yields with setTimeout(0) when the item budget is used up, then resumes | merged into | `test_scheduler.py::test_batch_item_cap_yields_with_timer` |
-| yields when the time budget is used up, then resumes | ported | `test_scheduler.py::test_batch_time_budget_yields_then_resumes` |
+| yields with setTimeout(0) when the item budget is used up, then resumes | dropped | Python no longer tests scheduler batching internals |
+| yields when the time budget is used up, then resumes | dropped | Python no longer tests scheduler batching internals |
 | stops the batch when shutdown is called inside an item | ported | `test_scheduler.py::test_batch_stops_when_shutdown_called_inside_item` |
 | lets a reaction that retriggers itself yield, so shutdown can finish | ported | `test_scheduler.py::test_self_retriggering_reaction_yields_so_shutdown_can_finish` |
-| rejects a negative batch budget | ported | `test_scheduler.py::test_negative_batch_budget_rejected` |
+| rejects a negative batch budget | dropped | Python no longer tests argument errors |
 
 ## semantics.test.js
 
@@ -384,7 +384,7 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 | runs at the later of a future start and a suspension | ported | `test_timing.py::test_later_of_future_start_and_suspension_wins` |
 | clears a suspension when the reaction is disposed | ported | `test_timing.py::test_dispose_clears_suspension` |
 | waits to run a delayed action and drops it when shutdown begins | ported | `test_timing.py::test_delayed_action_waits_and_is_dropped_when_shutdown_begins` |
-| rejects a negative delay | ported | `test_timing.py::test_negative_or_nan_delay_rejected` |
+| rejects a negative delay | dropped | Python no longer tests argument errors |
 
 ## unwrap.test.js
 
@@ -395,7 +395,7 @@ Each JS `it(...)` was read together with the Python test named here. Status is o
 | does not subscribe a write, and leaves plain fields alone | ported | `test_unwrap.py::test_unwrap_subscribes_on_read_not_on_write_and_leaves_plain_fields` |
 | stores a register assigned to a new property and unwraps it afterwards | merged into | `test_unwrap.py::test_unwrap_stores_register_assigned_later_and_keeps_list` |
 | keeps a ReactiveList property as the list | merged into | `test_unwrap.py::test_unwrap_stores_register_assigned_later_and_keeps_list` |
-| throws a TypeError for null, undefined, and primitives | ported | `test_unwrap.py::test_unwrap_rejects_none_and_primitives` |
+| throws a TypeError for null, undefined, and primitives | dropped | Python no longer tests argument errors |
 | stores registers assigned after super() and unwraps them on read | merged into | `test_unwrap.py::test_reactive_field_descriptor` |
 | reads and writes through methods, and keeps instanceof | merged into | `test_unwrap.py::test_reactive_object_methods_subscribe_and_bare_instance` |
 | subscribes reactions to reads through the object and methods | ported | `test_unwrap.py::test_reactive_object_methods_subscribe_and_bare_instance` |

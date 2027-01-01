@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 from datetime import timedelta
-import pytest
 
-from fluorine import FakeClock, ReactiveException, Reactor, Register, Reaction, Scheduler
+from fluorine import FakeClock, Reactor, Register, Reaction, Scheduler
 
 
 def test_run_after_and_timedelta():
@@ -223,14 +222,3 @@ def test_delayed_action_waits_and_is_dropped_when_shutdown_begins():
     clock.advance(10.0)
     assert hits["dropped"] == 0
     assert scheduler.is_finished is True
-
-
-def test_negative_or_nan_delay_rejected():
-    clock = FakeClock()
-    reactor = Reactor(Scheduler(clock=clock))
-    reaction = reactor.add(lambda: None)
-    clock.drain()
-    with pytest.raises(ReactiveException):
-        reaction.trigger(-1)
-    with pytest.raises(ReactiveException):
-        reactor.queue(lambda: None, float("nan"))

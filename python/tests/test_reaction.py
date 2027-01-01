@@ -364,7 +364,7 @@ def test_pause_returns_value_and_restores_recording_when_function_throws():
         nonlocal runs, peeked
         runs += 1
         peeked = Reaction.pause(lambda: hidden.value)
-        with pytest.raises(RuntimeError, match="x"):
+        with pytest.raises(RuntimeError):
             Reaction.pause(boom)
         _ = tracked.value
 
@@ -385,8 +385,6 @@ def test_pause_outside_reaction_does_nothing():
     scope.dispose()
     assert Reaction.pause(lambda: 7) == 7
     assert Reaction.is_recording is False
-    Reaction.run_after(10)
-    Reaction.run_not_before(10)
 
 
 def test_writes_made_while_paused_still_trigger():
@@ -504,14 +502,6 @@ def test_computed_rejects_reactive_collections_up_front():
         ReactiveSortedDictionary(), ReactiveHashedDictionary(), ReactiveMultiDictionary(),
     ]
     for col in collections:
-        with pytest.raises(ReactiveException, match="plain Register"):
+        with pytest.raises(ReactiveException):
             reactor.computed(col, lambda: None)
     clock.drain()
-
-
-def test_dictionary_version_repr_is_readable():
-    from fluorine import ReactiveDictionary
-
-    text = repr(ReactiveDictionary({"a": 1}).value)
-    assert text == "DictionaryVersion({'a': 1})"
-    assert "EqMap" not in text

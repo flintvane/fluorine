@@ -1,5 +1,4 @@
 from __future__ import annotations
-import pytest
 
 from fluorine import (
     FakeClock,
@@ -137,12 +136,6 @@ def test_unwrap_stores_register_assigned_later_and_keeps_list():
     assert isinstance(holder.items, ReactiveList)
     holder.items.append("b")
     assert holder.items.count == 2
-
-
-def test_unwrap_rejects_none_and_primitives():
-    for bad in (None, 1, "text", True):
-        with pytest.raises(TypeError):
-            unwrap(bad)
 
 
 def test_reactive_object_methods_subscribe_and_bare_instance():

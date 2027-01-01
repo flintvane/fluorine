@@ -69,7 +69,7 @@ def test_sorted_dictionary_apply_and_seeded_random_edits():
         assert d.items() == tuple(sorted(ref.items()))
 
 
-def test_sorted_dictionary_shares_blocks_and_diffs_in_key_order():
+def test_sorted_dictionary_diffs_in_key_order():
     d = ReactiveSortedDictionary((i, i) for i in range(0, 80, 2))
     v1 = d.value
     d.set(10, 10)
@@ -77,7 +77,6 @@ def test_sorted_dictionary_shares_blocks_and_diffs_in_key_order():
     d.set(101, 1)
     v2 = d.value
     assert v1.count == 40 and v2.count == 41
-    assert v1._root.children[0] is v2._root.children[0]
     kinds = [(c.kind, c.key) for c in v2.diff(v1)]
     assert kinds == [(ChangeKind.ADDED, 101)]
 

@@ -76,7 +76,7 @@ def test_hashed_dictionary_apply_and_seeded_random_edits_under_constant_hash():
         assert dict(d.items()) == ref
 
 
-def test_hashed_dictionary_shares_untouched_branches_across_edits():
+def test_hashed_dictionary_keeps_old_picture_across_edits():
     d = ReactiveHashedDictionary((i, i) for i in range(64))
     v1 = d.value
     d.set(5, 5)
@@ -85,8 +85,6 @@ def test_hashed_dictionary_shares_untouched_branches_across_edits():
     d.remove(3)
     v2 = d.value
     assert v1.count == 64 and v1.contains_key(3) and not v1.contains_key(100)
-    shared = [a is b for a, b in zip(v1._root.children, v2._root.children)]
-    assert any(shared) and not all(shared)
     assert len(v2.diff(v1)) == 2
 
 

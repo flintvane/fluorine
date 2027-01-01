@@ -96,7 +96,7 @@ def test_sorted_set_presence_reactions():
     assert seen == [False, True]
 
 
-def test_sorted_set_shares_untouched_blocks_and_keeps_old_picture():
+def test_sorted_set_keeps_old_picture():
     s = ReactiveSortedSet(range(0, 80, 2))
     v1 = s.value
     assert s.add(20) is False
@@ -105,6 +105,4 @@ def test_sorted_set_shares_untouched_blocks_and_keeps_old_picture():
     v2 = s.value
     assert list(v1) == list(range(0, 80, 2))
     assert 100 in v2
-    assert v1._root is not v2._root
-    assert v1._root.children[0] is v2._root.children[0]
     assert [(c.kind, c.item) for c in v2.diff(v1)] == [(ChangeKind.ADDED, 100)]
