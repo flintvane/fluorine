@@ -1,24 +1,21 @@
-// Fluorine monitoring protocol, draft 0.1 (phase 1: design only, no hooks emit it yet).
+// Fluorine monitoring protocol, version 1.
 //
 // A monitored application writes a stream of length-delimited Envelope messages: each message is
 // preceded by its length as a base-128 varint, the framing used by Google.Protobuf's
-// WriteDelimitedTo / ParseDelimitedFrom (Java, Python and JavaScript protobuf libraries have the same delimited read and write methods).
-// The stream is append-only and language-neutral: the JavaScript, Python and Java ports can emit
-// the same stream later.
+// WriteDelimitedTo / ParseDelimitedFrom.
+//
+// Over TCP, a viewer may also send length-delimited Command messages on the same connection;
+// the application replies with a CommandResult envelope.
 //
 // Conventions
 // - Ids are 64-bit, assigned by the emitting process, unique within one session, never reused.
-//   0 means "none" / "unknown". Registers, reactions, reactors and schedulers each have their own
-//   id space in the sense that an id is only meaningful together with the kind of object; in
-//   practice one counter per kind is simplest, but readers must not assume ids are dense.
-// - time_ns is nanoseconds since the session start given in Hello. It is monotonic within one
-//   process as far as the platform clock is (C#: Stopwatch).
-// - sequence starts at 1 for the Hello and increases by 1 for every envelope the emitter accepts.
-//   A gap means envelopes were dropped (see EventsDropped) and lets a reader detect it.
+//   0 means "none" / "unknown".
+// - time_ns is nanoseconds since the session start given in Hello (monotonic Stopwatch clock).
+// - sequence starts at 1 for the first event envelope and increases by 1 for every event accepted.
+//   A gap means envelopes were dropped (see EventsDropped) or evicted from the replay ring buffer.
 // - Names are optional labels (Register.Name, Reaction.Name, Reactor.Name, scheduler/thread name).
-//   They are informational only.
-// - Durations on the scheduler clock (delays, suspensions, due times) are milliseconds on the
-//   scheduler's own clock (C#: Scheduler.Now), because that is the clock the library schedules on.
+// - Durations on the scheduler clock (delays, suspensions, due times) are milliseconds on
+//   Scheduler.Now.
 
 syntax = "proto3";
 
@@ -35,12 +32,15 @@ message Envelope {
   // Scheduler that is current on that thread when the event happens, 0 when none.
   uint64 scheduler_id = 4;
 
+  reserved 11, 12, 70, 71;
+  reserved "snapshot_begin", "snapshot_end", "action_queued", "action_finished";
+
   oneof event {
     Hello hello = 10;
-    SnapshotBegin snapshot_begin = 11;
-    SnapshotEnd snapshot_end = 12;
     EventsDropped events_dropped = 13;
     SessionEnd session_end = 14;
+    ReplayBegin replay_begin = 15;
+    ReplayEnd replay_end = 16;
 
     SchedulerCreated scheduler_created = 20;
     SchedulerTurnStarted scheduler_turn_started = 21;
@@ -70,9 +70,8 @@ message Envelope {
 
     PauseChanged pause_changed = 60;
 
-    ActionQueued action_queued = 70;
-    ActionFinished action_finished = 71;
     UnhandledException unhandled_exception = 72;
+    CommandResult command_result = 73;
   }
 }
 
@@ -86,21 +85,22 @@ message ValueSnapshot {
   bool truncated = 4;
 }
 
-// ---------------------------------------------------------------- session
+// ---------------------------------------------------------------- session & replay
 
 message Hello {
+  reserved 7;
+  reserved "snapshot_follows";
+
   // Protocol version, independent of the library version. Starts at 1.
   uint32 protocol_version = 1;
   string library_version = 2;
-  // "csharp", "javascript", "python", "java".
+  // "csharp".
   string platform = 3;
   string runtime_version = 4;
   // Wall-clock time of session start, Unix epoch milliseconds, for display only.
   int64 start_unix_ms = 5;
   // Session id, random, to tell streams apart.
   string session_id = 6;
-  // True when the stream begins with a snapshot of the objects that already exist.
-  bool snapshot_follows = 7;
   // True when value snapshots are included.
   bool values_included = 8;
   // Event categories the emitter sends (bit mask of EventCategory), so a reader knows what is absent.
@@ -109,25 +109,26 @@ message Hello {
 
 enum EventCategory {
   EVENT_CATEGORY_UNSPECIFIED = 0;
-  EVENT_CATEGORY_LIFECYCLE = 1;      // creation, disposal, shutdown
-  EVENT_CATEGORY_WRITES = 2;         // register writes and triggers
+  EVENT_CATEGORY_LIFECYCLE = 1;      // creation, naming, disposal, shutdown
+  EVENT_CATEGORY_WRITES = 2;         // changed register writes and triggers
   EVENT_CATEGORY_QUEUE = 4;          // queued, requeued, timed changes
-  EVENT_CATEGORY_RUNS = 8;           // started, finished, exceptions
-  EVENT_CATEGORY_DEPENDENCIES = 16;  // reads recorded, dependencies added and removed
-  EVENT_CATEGORY_READS = 32;         // every recorded read, including repeats
+  EVENT_CATEGORY_RUNS = 8;           // started, finished, execute, exceptions
+  EVENT_CATEGORY_DEPENDENCIES = 16;  // dependencies added and removed
+  EVENT_CATEGORY_READS = 32;         // every recorded read, including repeats (off by default)
   EVENT_CATEGORY_PAUSE = 64;
-  EVENT_CATEGORY_SCHEDULER = 128;    // turns
-  EVENT_CATEGORY_VALUES = 256;       // value snapshots
+  EVENT_CATEGORY_SCHEDULER = 128;    // reaction turns
+  EVENT_CATEGORY_VALUES = 256;       // value snapshots (opt-in)
+  EVENT_CATEGORY_EQUAL_WRITES = 512; // equal/no-op register writes (off by default)
 }
 
-message SnapshotBegin {
-  uint64 scheduler_count = 1;
-  uint64 reactor_count = 2;
-  uint64 reaction_count = 3;
-  uint64 register_count = 4;
+// Marks the start of buffered events replayed to a newly connected TCP viewer.
+// Buffered envelopes keep their original sequence numbers and timestamps.
+message ReplayBegin {
+  uint64 count = 1;
+  uint64 oldest_sequence = 2;
 }
 
-message SnapshotEnd {}
+message ReplayEnd {}
 
 message EventsDropped {
   uint64 count = 1;
@@ -156,31 +157,28 @@ enum SchedulerKind {
 }
 
 message SchedulerCreated {
+  reserved 6;
+  reserved "snapshot";
+
   uint64 scheduler_id = 1;
   SchedulerKind kind = 2;
   string name = 3;
   // Thread the scheduler is installed on, 0 for a pooled scheduler.
   uint32 owner_thread_id = 4;
   bool is_default = 5;
-  // True when replayed as part of a snapshot.
-  bool snapshot = 6;
-}
-
-// A scheduler starts running one queued item (a reaction or a queued action).
-enum ItemKind {
-  ITEM_KIND_UNSPECIFIED = 0;
-  ITEM_KIND_REACTION = 1;
-  ITEM_KIND_ACTION = 2;
 }
 
 message SchedulerTurnStarted {
-  ItemKind item_kind = 1;
-  // Reaction id when item_kind is REACTION.
+  reserved 1;
+  reserved "item_kind";
+
   uint64 reaction_id = 2;
 }
 
 message SchedulerTurnFinished {
-  ItemKind item_kind = 1;
+  reserved 1;
+  reserved "item_kind";
+
   uint64 reaction_id = 2;
   int64 duration_ns = 3;
 }
@@ -197,6 +195,9 @@ message SchedulerShutdown {
 // ---------------------------------------------------------------- reactors
 
 message ReactorCreated {
+  reserved 7;
+  reserved "snapshot";
+
   uint64 reactor_id = 1;
   uint64 scheduler_id = 2;
   bool keep_alive = 3;
@@ -205,7 +206,6 @@ message ReactorCreated {
   string type_name = 5;
   // True when the scheduler was already finishing and the reactor was born disposed.
   bool disposed_at_birth = 6;
-  bool snapshot = 7;
 }
 
 message ReactorDisposed {
@@ -237,6 +237,9 @@ enum ReactionKind {
 }
 
 message ReactionCreated {
+  reserved 8;
+  reserved "snapshot";
+
   uint64 reaction_id = 1;
   uint64 reactor_id = 2;
   uint64 scheduler_id = 3;
@@ -246,15 +249,14 @@ message ReactionCreated {
   string lambda_name = 6;
   // For computed reactions: the register the reaction writes.
   uint64 computed_register_id = 7;
-  bool snapshot = 8;
 }
 
 enum QueueCause {
   QUEUE_CAUSE_UNSPECIFIED = 0;
   QUEUE_CAUSE_INITIAL = 1;         // first run after Add
   QUEUE_CAUSE_REGISTER = 2;        // a register it read triggered it
-  QUEUE_CAUSE_MANUAL = 3;          // Reaction.Trigger / RunAfter from outside
-  QUEUE_CAUSE_SELF_RUN_AFTER = 4;  // Reaction.RunAfter inside the reaction
+  QUEUE_CAUSE_MANUAL = 3;          // Reaction.Trigger / Suspend from outside
+  QUEUE_CAUSE_SELF_RUN_AFTER = 4;  // Reaction.RunAfter / RunNotBefore inside the reaction
   QUEUE_CAUSE_DISPOSE = 5;         // the detaching run of Dispose
   QUEUE_CAUSE_EXECUTE = 6;         // Reaction.Execute removed a waiting run
 }
@@ -332,11 +334,14 @@ enum RegisterKind {
   REGISTER_KIND_SIGNAL = 1;       // Register without a value
   REGISTER_KIND_VALUE = 2;        // Register<T>
   REGISTER_KIND_COLLECTION = 3;   // a reactive collection (itself a Register)
-  REGISTER_KIND_SHADOW = 4;       // internal per-key/per-index watch register of a collection
+  REGISTER_KIND_SHADOW = 4;       // internal per-key/per-index/per-end watch register of a collection
   REGISTER_KIND_CUSTOM = 5;       // user subclass
 }
 
 message RegisterCreated {
+  reserved 8;
+  reserved "snapshot";
+
   uint64 register_id = 1;
   RegisterKind kind = 2;
   string name = 3;
@@ -344,10 +349,9 @@ message RegisterCreated {
   string type_name = 4;
   // For a shadow register: the collection it belongs to.
   uint64 owner_register_id = 5;
-  // For a shadow register: the key, index or item it watches, as text.
+  // For a shadow register: the key, index or end it watches, as text.
   string key = 6;
   ValueSnapshot initial_value = 7;
-  bool snapshot = 8;
 }
 
 message RegisterNamed {
@@ -408,19 +412,7 @@ message PauseChanged {
   bool paused = 2;
 }
 
-// ---------------------------------------------------------------- queued actions and errors
-
-message ActionQueued {
-  uint64 scheduler_id = 1;
-  int64 delay_ms = 2;
-  string action_name = 3;
-}
-
-message ActionFinished {
-  uint64 scheduler_id = 1;
-  int64 duration_ns = 2;
-  bool threw = 3;
-}
+// ---------------------------------------------------------------- errors & commands
 
 // An exception reported through Reactive.UnhandledException (reaction or queued action).
 message UnhandledException {
@@ -428,4 +420,30 @@ message UnhandledException {
   string exception_type = 2;
   string message = 3;
   string stack_trace = 4;
+}
+
+// Command sent from a viewer to the monitored application over the same TCP connection,
+// length-delimited just like Envelope.
+message Command {
+  // Optional viewer-assigned request id echoed back in CommandResult.
+  uint64 request_id = 1;
+  oneof command {
+    TriggerReactionCommand trigger_reaction = 10;
+    TriggerRegisterCommand trigger_register = 11;
+  }
+}
+
+message TriggerReactionCommand {
+  uint64 reaction_id = 1;
+}
+
+message TriggerRegisterCommand {
+  uint64 register_id = 1;
+}
+
+// Acknowledgement or error emitted in response to a Command.
+message CommandResult {
+  uint64 request_id = 1;
+  bool ok = 2;
+  string error = 3;
 }

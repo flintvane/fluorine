@@ -4,9 +4,10 @@
     <LangVersion>13</LangVersion>
     <RootNamespace>Fluorine.Monitoring</RootNamespace>
     <AssemblyName>Fluorine.Monitoring</AssemblyName>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <IsPackable>false</IsPackable>
-    <Description>Protobuf monitoring for Fluorine: emits the fluorine.monitor event stream from a live application.</Description>
+    <Description>Protobuf monitoring for Fluorine: emits the fluorine.monitor event stream over TCP or to a file, with a ring buffer for late-attaching viewers and manual trigger commands.</Description>
+    <PackageTags>reactive;reactivity;monitoring;protobuf</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Google.Protobuf" Version="3.37.1" />
@@ -16,6 +17,7 @@
     <Protobuf Include="monitor.proto" ProtoRoot="." GrpcServices="None" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Fluorine\Fluorine.csproj" />
+    <!-- PrivateAssets=none: let the [Reactive] generator in Fluorine flow to consumers. -->
+    <ProjectReference Include="..\Fluorine\Fluorine.csproj" PrivateAssets="none" />
   </ItemGroup>
 </Project>
