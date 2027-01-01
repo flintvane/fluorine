@@ -65,6 +65,19 @@ final class SignalMap<K> {
         return out;
     }
 
+    /** Returns the keys that currently have a signal (watched keys). */
+    synchronized List<K> keys() {
+        List<K> out = new ArrayList<>();
+        if (useHashMap) {
+            out.addAll(hashMap.keySet());
+        } else {
+            for (Entry<K> e : linear) {
+                out.add(e.key());
+            }
+        }
+        return out;
+    }
+
     void recordRead(K key) {
         getOrCreate(key).recordRead();
     }

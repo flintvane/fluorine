@@ -54,9 +54,9 @@ class TimingTest {
         clock.drain();
         assertEquals(List.of(0.0), times);
 
-        r.runAfter(100);
-        r.runAfter(40);
-        r.runAfter(80); // later than 40 -> ignored
+        r.trigger(100);
+        r.trigger(40);
+        r.trigger(80); // later than 40 -> ignored
 
         clock.advance(39);
         assertEquals(1, times.size());
@@ -80,7 +80,7 @@ class TimingTest {
         clock.drain();
         assertEquals(List.of("0.0:0"), log);
 
-        r.runNotBefore(50);
+        r.suspend(50); // hold, and queue a run at the end of the hold
         clock.advance(20);
         assertEquals(1, log.size()); // not triggered yet
 
@@ -118,9 +118,9 @@ class TimingTest {
     void negativeOrNonFiniteDelayThrows() {
         FakeClock clock = new FakeClock();
         Scheduler s = new Scheduler(clock);
-        assertThrows(IllegalArgumentException.class, () -> s.queue(() -> {}, -1));
-        assertThrows(IllegalArgumentException.class, () -> s.queue(() -> {}, Double.NaN));
-        assertThrows(IllegalArgumentException.class, () -> s.queue(() -> {}, Duration.ofMillis(-5)));
+        assertThrows(ReactiveException.class, () -> s.queue(() -> {}, -1));
+        assertThrows(ReactiveException.class, () -> s.queue(() -> {}, Double.NaN));
+        assertThrows(ReactiveException.class, () -> s.queue(() -> {}, Duration.ofMillis(-5)));
         assertThrows(IllegalArgumentException.class, () -> clock.advance(-1));
         s.shutdown();
         clock.drain();

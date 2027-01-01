@@ -35,7 +35,7 @@ public class Signal {
 
     /** Subscribes the currently recording reaction (if any) to this signal. */
     public void recordRead() {
-        Reaction rec = Ambient.RECORDING_REACTION.get();
+        Reaction rec = Ambient.recordingReaction();
         if (rec != null) {
             rec.subscribe(this);
         }

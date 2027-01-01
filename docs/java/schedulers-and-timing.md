@@ -56,8 +56,8 @@ Reactor rx = new Reactor(s);
 Reaction r = rx.add(() -> System.out.println("At " + clock.now() + " ms"));
 clock.drain();
 
-r.runAfter(Duration.ofMillis(100)); // run at t = 100 ms
-r.runNotBefore(50);                 // hold triggers until t >= 50 ms
+Reaction.runAfter(Duration.ofMillis(100)); // inside the running reaction, run at t = 100 ms
+Reaction.runNotBefore(50);                 // inside the running reaction, hold triggers until t >= 50 ms
 clock.advance(100);
 ```
 

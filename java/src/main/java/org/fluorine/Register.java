@@ -96,6 +96,14 @@ public class Register<T> extends Signal {
         return write(newValue);
     }
 
+    /**
+     * Stores {@code newValue} as an internal publication (used by reactive collections to
+     * publish a new snapshot). Not part of the public API.
+     */
+    protected final boolean publishValue(T newValue) {
+        return write(newValue).changed();
+    }
+
     private ExchangeResult<T> write(T newValue) {
         T snapshot;
         valueLock.lock();

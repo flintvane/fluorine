@@ -453,7 +453,7 @@ public class Scheduler {
         if (current != null && current != this) {
             throw new ReactiveException("execute can only be performed on the reaction's scheduler");
         }
-        if (Ambient.RECORDING_REACTION.get() != null) {
+        if (Ambient.recordingReaction() != null) {
             throw new ReactiveException("Cannot execute a reaction while another one is recording");
         }
 

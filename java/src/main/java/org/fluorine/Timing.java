@@ -39,18 +39,18 @@ final class Timing {
 
     static double normalizeDelay(double millis) {
         if (!Double.isFinite(millis) || millis < 0.0) {
-            throw new IllegalArgumentException("delay must be a non-negative finite number");
+            throw new ReactiveException("delay must be a non-negative finite number");
         }
         return millis;
     }
 
     static double durationToMillis(Duration delay) {
         if (delay == null) {
-            throw new IllegalArgumentException("delay must not be null");
+            throw new ReactiveException("delay must not be null");
         }
         double ms = delay.getSeconds() * 1_000.0 + delay.getNano() / 1_000_000.0;
         if (!Double.isFinite(ms) || ms < 0.0) {
-            throw new IllegalArgumentException("delay must be non-negative");
+            throw new ReactiveException("delay must be non-negative");
         }
         return ms;
     }
@@ -76,8 +76,9 @@ final class Timing {
             return new TimingChange(INF, at, false);
         }
 
+        /** Holds until {@code at} without queueing a run by itself. */
         static TimingChange suspend(double at) {
-            return new TimingChange(at, at, false);
+            return new TimingChange(Timing.INF, at, false);
         }
     }
 }

@@ -1,6 +1,6 @@
 package org.fluorine.collections;
 
-import java.util.ArrayDeque;
+import java.util.LinkedList;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -21,7 +21,7 @@ import org.fluorine.collections.CollectionChanges.IndexChange;
  *
  * @param <T> element type
  */
-public final class ReactiveQueue<T> extends Register<ReactiveQueue.QueueVersion<T>> {
+public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.QueueVersion<T>> {
 
     /** Immutable snapshot of a {@link ReactiveQueue} in front-to-back order. */
     public static final class QueueVersion<T> implements Iterable<T> {
@@ -83,14 +83,15 @@ public final class ReactiveQueue<T> extends Register<ReactiveQueue.QueueVersion<
     }
 
     private final Object stateLock = new Object();
-    private final Deque<T> deque = new ArrayDeque<>();
+    private final Deque<T> deque = new LinkedList<>();
     private final BiPredicate<? super T, ? super T> equalsFn;
     private final Signal countSignal = new Signal();
     private final Signal headSignal = new Signal();
+    private final Signal tailSignal = new Signal();
     private final SignalMap<T> elementSignals;
 
     public ReactiveQueue() {
-        this(null, null, null);
+        this(List.of(), null, null);
     }
 
     public ReactiveQueue(Collection<? extends T> initial) {
@@ -98,14 +99,12 @@ public final class ReactiveQueue<T> extends Register<ReactiveQueue.QueueVersion<
     }
 
     public ReactiveQueue(Collection<? extends T> initial, String name, BiPredicate<? super T, ? super T> equalsFn) {
-        super(new QueueVersion<>(initial == null ? List.of() : new ArrayList<>(initial), equalsFn),
+        super(new QueueVersion<>(new ArrayList<>(java.util.Objects.requireNonNull(initial, "initial")), equalsFn),
               name, (a, b) -> a == b);
         this.equalsFn = equalsFn;
         this.elementSignals = new SignalMap<>(equalsFn);
-        if (initial != null) {
-            for (T el : initial) {
-                this.deque.addLast(el);
-            }
+        for (T el : initial) {
+            this.deque.addLast(el);
         }
     }
 
@@ -157,14 +156,37 @@ public final class ReactiveQueue<T> extends Register<ReactiveQueue.QueueVersion<
             deque.addLast(item);
             next = new QueueVersion<>(new ArrayList<>(deque), equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
+        tailSignal.triggerReactions();
         if (wasEmpty) {
             headSignal.triggerReactions();
         }
         if (presenceChanged) {
             elementSignals.trigger(item);
         }
+    }
+
+    /** Adds {@code item} at the front. */
+    public void pushFront(T item) {
+        boolean wasEmpty;
+        QueueVersion<T> next;
+        synchronized (stateLock) {
+            wasEmpty = deque.isEmpty();
+            deque.addFirst(item);
+            next = new QueueVersion<>(new ArrayList<>(deque), equalsFn);
+        }
+        publishValue(next);
+        countSignal.triggerReactions();
+        headSignal.triggerReactions();
+        if (wasEmpty) {
+            tailSignal.triggerReactions();
+        }
+    }
+
+    /** Alias for {@link #enqueue(Object)}. */
+    public void pushBack(T item) {
+        enqueue(item);
     }
 
     public void enqueueAll(Collection<? extends T> items) {
@@ -185,7 +207,7 @@ public final class ReactiveQueue<T> extends Register<ReactiveQueue.QueueVersion<
             }
             next = new QueueVersion<>(new ArrayList<>(deque), equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         if (wasEmpty) {
             headSignal.triggerReactions();
@@ -196,33 +218,119 @@ public final class ReactiveQueue<T> extends Register<ReactiveQueue.QueueVersion<
     }
 
     public T dequeue() {
+        return popFront();
+    }
+
+    /** Removes and returns the front element. Subscribes the caller to the head. */
+    public T popFront() {
+        headSignal.recordRead();
         T removed;
-        boolean presenceChanged;
+        boolean becameEmpty;
         QueueVersion<T> next;
         synchronized (stateLock) {
             if (deque.isEmpty()) {
                 throw new NoSuchElementException("Queue is empty");
             }
             removed = deque.removeFirst();
-            presenceChanged = countOccurrencesLocked(removed) == 0;
+            becameEmpty = deque.isEmpty();
             next = new QueueVersion<>(new ArrayList<>(deque), equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         headSignal.triggerReactions();
-        if (presenceChanged) {
-            elementSignals.trigger(removed);
+        if (becameEmpty) {
+            tailSignal.triggerReactions();
         }
         return removed;
     }
 
-    public Optional<T> tryDequeue() {
+    /** Removes and returns the back element. Subscribes the caller to the tail. */
+    public T popBack() {
+        tailSignal.recordRead();
+        T removed;
+        boolean becameEmpty;
+        QueueVersion<T> next;
+        synchronized (stateLock) {
+            if (deque.isEmpty()) {
+                throw new NoSuchElementException("Queue is empty");
+            }
+            removed = deque.removeLast();
+            becameEmpty = deque.isEmpty();
+            next = new QueueVersion<>(new ArrayList<>(deque), equalsFn);
+        }
+        publishValue(next);
+        countSignal.triggerReactions();
+        tailSignal.triggerReactions();
+        if (becameEmpty) {
+            headSignal.triggerReactions();
+        }
+        return removed;
+    }
+
+    public Optional<T> tryPopFront() {
+        headSignal.recordRead();
         synchronized (stateLock) {
             if (deque.isEmpty()) {
                 return Optional.empty();
             }
         }
-        return Optional.ofNullable(dequeue());
+        return Optional.ofNullable(popFrontWithoutRecord());
+    }
+
+    public Optional<T> tryPopBack() {
+        tailSignal.recordRead();
+        synchronized (stateLock) {
+            if (deque.isEmpty()) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(popBackWithoutRecord());
+    }
+
+    private T popFrontWithoutRecord() {
+        T removed;
+        boolean becameEmpty;
+        QueueVersion<T> next;
+        synchronized (stateLock) {
+            removed = deque.removeFirst();
+            becameEmpty = deque.isEmpty();
+            next = new QueueVersion<>(new ArrayList<>(deque), equalsFn);
+        }
+        publishValue(next);
+        countSignal.triggerReactions();
+        headSignal.triggerReactions();
+        if (becameEmpty) tailSignal.triggerReactions();
+        return removed;
+    }
+
+    private T popBackWithoutRecord() {
+        T removed;
+        boolean becameEmpty;
+        QueueVersion<T> next;
+        synchronized (stateLock) {
+            removed = deque.removeLast();
+            becameEmpty = deque.isEmpty();
+            next = new QueueVersion<>(new ArrayList<>(deque), equalsFn);
+        }
+        publishValue(next);
+        countSignal.triggerReactions();
+        tailSignal.triggerReactions();
+        if (becameEmpty) headSignal.triggerReactions();
+        return removed;
+    }
+
+    public T peekBack() {
+        tailSignal.recordRead();
+        synchronized (stateLock) {
+            if (deque.isEmpty()) {
+                throw new NoSuchElementException("Queue is empty");
+            }
+            return deque.peekLast();
+        }
+    }
+
+    public Optional<T> tryDequeue() {
+        return tryPopFront();
     }
 
     public void clear() {
@@ -247,9 +355,10 @@ public final class ReactiveQueue<T> extends Register<ReactiveQueue.QueueVersion<
             deque.clear();
             next = new QueueVersion<>(List.of(), equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         headSignal.triggerReactions();
+        tailSignal.triggerReactions();
         for (T el : oldDistinct) {
             elementSignals.trigger(el);
         }

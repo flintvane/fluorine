@@ -19,7 +19,7 @@ import org.fluorine.collections.CollectionChanges.ElementChange;
  *
  * @param <T> element type
  */
-public final class ReactiveHashedSet<T> extends Register<ReactiveHashedSet.HashedSetVersion<T>> {
+public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashedSet.HashedSetVersion<T>> {
 
     /** Immutable snapshot of a {@link ReactiveHashedSet}. */
     public static final class HashedSetVersion<T> implements Iterable<T> {
@@ -123,7 +123,7 @@ public final class ReactiveHashedSet<T> extends Register<ReactiveHashedSet.Hashe
     }
 
     public int size() {
-        countSignal.recordRead();
+        recordRead();
         synchronized (stateLock) {
             return HashTrie.count(root);
         }
@@ -150,7 +150,7 @@ public final class ReactiveHashedSet<T> extends Register<ReactiveHashedSet.Hashe
             root = res.root();
             next = new HashedSetVersion<>(root, hashFn, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         elementSignals.trigger(item);
         return true;
@@ -166,7 +166,7 @@ public final class ReactiveHashedSet<T> extends Register<ReactiveHashedSet.Hashe
             root = res.root();
             next = new HashedSetVersion<>(root, hashFn, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         elementSignals.trigger(item);
         return true;
@@ -191,7 +191,7 @@ public final class ReactiveHashedSet<T> extends Register<ReactiveHashedSet.Hashe
             root = cur;
             next = new HashedSetVersion<>(root, hashFn, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         for (T el : added) {
             elementSignals.trigger(el);
@@ -209,7 +209,7 @@ public final class ReactiveHashedSet<T> extends Register<ReactiveHashedSet.Hashe
             root = null;
             next = new HashedSetVersion<>(null, hashFn, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         for (T el : removed) {
             elementSignals.trigger(el);
@@ -240,7 +240,7 @@ public final class ReactiveHashedSet<T> extends Register<ReactiveHashedSet.Hashe
             root = newRoot;
             next = new HashedSetVersion<>(root, hashFn, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         if (countChanged) {
             countSignal.triggerReactions();
         }

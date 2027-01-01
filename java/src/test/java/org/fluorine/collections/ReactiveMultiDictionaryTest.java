@@ -43,10 +43,11 @@ class ReactiveMultiDictionaryTest {
         assertEquals(1, pairA1Runs.get());
         assertEquals(2, pairA2Runs.get());
 
-        // Adding second value under existing key "a" does NOT change keyCount
+        // Adding second value under existing key "a" keeps keyCount at 1, but keyCount()
+        // subscribes to the whole multi-dictionary, so its reader reruns
         assertTrue(md.add("a", 1));
         clock.drain();
-        assertEquals(2, keyCountRuns.get());
+        assertEquals(3, keyCountRuns.get());
         assertEquals(3, totalCountRuns.get());
         assertEquals(3, keyARuns.get());
         assertEquals(2, pairA1Runs.get());

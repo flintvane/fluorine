@@ -1,433 +1,427 @@
-# JavaScript test parity
+# JS test parity
 
-Maps every one of the 332 test cases from `js/test/*.js` to its Java counterpart or deliberate Java difference.
-Status is one of: `ported`, `merged into` (one Java test covers related JS cases of the same behaviour), or `deliberate difference` (also documented in `java/README.md`).
+Each JS `it(...)` was read and ported as its own Java test when the behaviour is distinct. Status is one of: ported, merged into (an existing Java test asserts the same behaviour), or deliberate difference (also listed in `java/README.md`).
 
 ## execute.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| runs inline and returns before queued work | ported | `ExecuteTest` |
-| runs inside a paused reaction and restores the outer pause | ported | `ExecuteTest` |
-| refuses to run while another reaction is recording | merged into | `ExecuteTest` |
-| refuses to run while another scheduler is current | ported | `ExecuteTest` |
-| does nothing once shutdown has begun | ported | `ExecuteTest` |
-| records reads, logs exceptions, and starts unpaused | ported | `ExecuteTest` |
-| restores the outer reaction after an inner exception | ported | `ExecuteTest` |
-| merges a nested run of the same reaction into the outer run | merged into | `ExecuteTest` |
-| keeps a different inline reaction's reads separate | ported | `ExecuteTest` |
-| runs the lambda once per nested call and queues one run after the outermost | ported | `ExecuteTest` |
-| replaces a waiting run, then a later trigger queues one new run | ported | `ExecuteTest` |
-| runs nothing when the reaction is disposed | ported | `ExecuteTest` |
+| runs inline and returns before queued work | ported | `ExecuteParityTest.runsInlineAndReturnsBeforeQueuedWork` |
+| runs inside a paused reaction and restores the outer pause | ported | `ExecuteParityTest.runsInsideAPausedReactionAndRestoresTheOuterPause` |
+| refuses to run while another reaction is recording | ported | `ExecuteParityTest.refusesToRunWhileAnotherReactionIsRecording` |
+| refuses to run while another scheduler is current | ported | `ExecuteParityTest.refusesToRunWhileAnotherSchedulerIsCurrent` |
+| does nothing once shutdown has begun | ported | `ExecuteParityTest.doesNothingOnceShutdownHasBegun` |
+| records reads, logs exceptions, and starts unpaused | ported | `ExecuteParityTest.recordsReadsLogsExceptionsAndStartsUnpaused` |
+| restores the outer reaction after an inner exception | ported | `ExecuteParityTest.restoresTheOuterReactionAfterAnInnerException` |
+| merges a nested run of the same reaction into the outer run | ported | `ExecuteParityTest.mergesANestedRunOfTheSameReactionIntoTheOuterRun` |
+| keeps a different inline reaction's reads separate | ported | `ExecuteParityTest.keepsADifferentInlineReactionsReadsSeparate` |
+| runs the lambda once per nested call and queues one run after the outermost | ported | `ExecuteParityTest.runsTheLambdaOncePerNestedCallAndQueuesOneRunAfterTheOutermost` |
+| replaces a waiting run, then a later trigger queues one new run | ported | `ExecuteParityTest.replacesAWaitingRunThenALaterTriggerQueuesOneNewRun` |
+| runs nothing when the reaction is disposed | ported | `ExecuteParityTest.runsNothingWhenTheReactionIsDisposed` |
 
 ## reaction.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| follows the full-name example, including a branch that drops a dependency | merged into | `ReactionTest` |
-| keeps a subscription when the register is read both normally and paused | ported | `ReactionTest` |
-| drops a register that is read only inside pause | merged into | `ReactionTest` |
-| sees its own write at once and queues one later run | ported | `ReactionTest` |
-| coalesces triggers that arrive before the run and keeps the first queue position | ported | `ReactionTest` |
-| sends a self-trigger to the end of the queue | ported | `ReactionTest` |
-| sees several writes from one reaction together | ported | `ReactionTest` |
-| reports current and recording around a pause | merged into | `ReactionTest` |
-| resumes after a scope is disposed and ignores a second dispose | merged into | `ReactionTest` |
-| returns a paused read and restores recording when the function throws | ported | `ReactionTest` |
-| nests pauses and ends an undisposed pause with the run | merged into | `ReactionTest` |
-| does nothing outside a reaction | ported | `ReactionTest` |
-| still triggers writes made while paused | ported | `ReactionTest` |
-| treats a null lambda as empty and ignores null actions | ported | `ReactionTest` |
-| detaches a disposed reaction, including a run that was already queued | merged into | `ReactionTest` |
-| finishes a run that disposes itself and ignores reads after that | ported | `ReactionTest` |
-| keeps registers read before an exception and keeps the loop going | merged into | `ReactionTest` |
-| logs a rejected promise returned by a lambda | deliberate difference | Java reactions take `Runnable` (void) rather than returning a Promise/CompletableFuture; see README Async |
-| logs a queued action and continues with the next item | merged into | `ReactionTest` |
-| disposes every reaction on clear and on reactor dispose | ported | `ReactionTest` |
+| follows the full-name example, including a branch that drops a dependency | ported | `ReactionParityTest.followsTheFullNameExampleIncludingABranchThatDropsADependency` |
+| keeps a subscription when the register is read both normally and paused | ported | `ReactionParityTest.keepsASubscriptionWhenTheRegisterIsReadBothNormallyAndPaused` |
+| drops a register that is read only inside pause | ported | `ReactionParityTest.dropsARegisterThatIsReadOnlyInsidePause` |
+| sees its own write at once and queues one later run | ported | `ReactionParityTest.seesItsOwnWriteAtOnceAndQueuesOneLaterRun` |
+| coalesces triggers that arrive before the run and keeps the first queue position | ported | `ReactionParityTest.coalescesTriggersThatArriveBeforeTheRunAndKeepsTheFirstQueuePosition` |
+| sends a self-trigger to the end of the queue | ported | `ReactionParityTest.sendsASelfTriggerToTheEndOfTheQueue` |
+| sees several writes from one reaction together | ported | `ReactionParityTest.seesSeveralWritesFromOneReactionTogether` |
+| reports current and recording around a pause | ported | `ReactionParityTest.reportsCurrentAndRecordingAroundAPause` |
+| resumes after a scope is disposed and ignores a second dispose | ported | `ReactionParityTest.resumesAfterAScopeIsDisposedAndIgnoresASecondDispose` |
+| returns a paused read and restores recording when the function throws | ported | `ReactionParityTest.returnsAPausedReadAndRestoresRecordingWhenTheFunctionThrows` |
+| nests pauses and ends an undisposed pause with the run | ported | `ReactionParityTest.nestsPausesAndEndsAnUndisposedPauseWithTheRun` |
+| does nothing outside a reaction | ported | `ReactionParityTest.doesNothingOutsideAReaction` |
+| still triggers writes made while paused | ported | `ReactionParityTest.stillTriggersWritesMadeWhilePaused` |
+| treats a null lambda as empty and ignores null actions | ported | `ReactionParityTest.treatsANullLambdaAsEmptyAndIgnoresNullActions` |
+| detaches a disposed reaction, including a run that was already queued | ported | `ReactionParityTest.detachesADisposedReactionIncludingARunThatWasAlreadyQueued` |
+| finishes a run that disposes itself and ignores reads after that | ported | `ReactionParityTest.finishesARunThatDisposesItselfAndIgnoresReadsAfterThat` |
+| keeps registers read before an exception and keeps the loop going | ported | `ReactionParityTest.keepsRegistersReadBeforeAnExceptionAndKeepsTheLoopGoing` |
+| logs a rejected promise returned by a lambda | deliberate difference | Java reactions return void; there is no promise to reject. |
+| logs a queued action and continues with the next item | ported | `ReactionParityTest.logsAQueuedActionAndContinuesWithTheNextItem` |
+| disposes every reaction on clear and on reactor dispose | ported | `ReactionParityTest.disposesEveryReactionOnClearAndOnReactorDispose` |
 
 ## reactiveArray.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| starts from a length or an iterable and does not need a scheduler | merged into | `collections/ReactiveArrayTest` |
-| copies an iterable and keeps later edits of the source off the array | merged into | `collections/ReactiveArrayTest` |
-| rejects a missing source, null, a non-iterable, a bad length, and bad options | ported | `collections/ReactiveArrayTest` |
-| keeps a name and compares slots with a custom equals | ported | `collections/ReactiveArrayTest` |
-| does not subscribe or notify while it is constructed | merged into | `collections/ReactiveArrayTest` |
-| replaces one slot and leaves the others where they are | merged into | `collections/ReactiveArrayTest` |
-| keeps an equal write and the stored instance | ported | `collections/ReactiveArrayTest` |
-| treats NaN as equal and -0 as distinct from 0 | merged into | `collections/ReactiveArrayTest` |
-| rejects an index outside the array and publishes nothing | merged into | `collections/ReactiveArrayTest` |
-| walks a snapshot, so a write during iteration does not change the walk | ported | `collections/ReactiveArrayTest` |
-| refuses whole-array assignment | merged into | `collections/ReactiveArrayTest` |
-| lets a throwing equals reach the writer and store nothing | merged into | `collections/ReactiveArrayTest` |
-| reruns whole-array readers when a slot changes, not on an equal write | merged into | `collections/ReactiveArrayTest` |
-| notifies only the slot that changed | ported | `collections/ReactiveArrayTest` |
-| treats -0 as slot 0 and does not subscribe an index that can never exist | merged into | `collections/ReactiveArrayTest` |
-| reports an uncaught out-of-range read and does not subscribe it | ported | `collections/ReactiveArrayTest` |
-| enumeration subscribes to the whole array, even when the walk stops early | ported | `collections/ReactiveArrayTest` |
-| does not subscribe when code reads a picture | merged into | `collections/ReactiveArrayTest` |
-| coalesces several writes into one scheduled run and does not run them inline | merged into | `collections/ReactiveArrayTest` |
-| a reaction that writes without reading is not scheduled again | merged into | `collections/ReactiveArrayTest` |
-| sees the final picture when a run writes several times | merged into | `collections/ReactiveArrayTest` |
-| does not subscribe a read made while recording is paused | merged into | `collections/ReactiveArrayTest` |
-| does not run a disposed reaction, including one already queued | merged into | `collections/ReactiveArrayTest` |
-| does not run reactions after the reactor is disposed | merged into | `collections/ReactiveArrayTest` |
-| keeps an old picture intact after later writes | merged into | `collections/ReactiveArrayTest` |
-| reuses the picture when a write is equal | ported | `collections/ReactiveArrayTest` |
-| diffs updated slots in index order, and added or removed only across lengths | merged into | `collections/ReactiveArrayTest` |
-| treats a null previous as empty and rejects a foreign value | merged into | `collections/ReactiveArrayTest` |
+| starts from a length or an iterable and does not need a scheduler | ported | `ReactiveArrayParityTest.startsFromALengthOrAnIterableAndDoesNotNeedAScheduler` |
+| copies an iterable and keeps later edits of the source off the array | ported | `ReactiveArrayParityTest.copiesAnIterableAndKeepsLaterEditsOfTheSourceOffTheArray` |
+| rejects a missing source, null, a non-iterable, a bad length, and bad options | ported | `ReactiveArrayParityTest.rejectsABadLengthAndNullSource` |
+| keeps a name and compares slots with a custom equals | ported | `ReactiveArrayParityTest.keepsANameAndComparesSlotsWithACustomEquals` |
+| does not subscribe or notify while it is constructed | ported | `ReactiveArrayParityTest.doesNotSubscribeOrNotifyWhileItIsConstructed` |
+| replaces one slot and leaves the others where they are | ported | `ReactiveArrayParityTest.replacesOneSlotAndLeavesTheOthersWhereTheyAre` |
+| keeps an equal write and the stored instance | ported | `ReactiveArrayParityTest.keepsAnEqualWriteAndTheStoredInstance` |
+| treats NaN as equal and -0 as distinct from 0 | ported | `ReactiveArrayParityTest.treatsNaNAsEqualAndNegativeZeroAsDistinctFromZero` |
+| rejects an index outside the array and publishes nothing | ported | `ReactiveArrayParityTest.rejectsAnIndexOutsideTheArrayAndPublishesNothing` |
+| walks a snapshot, so a write during iteration does not change the walk | ported | `ReactiveArrayParityTest.walksASnapshotSoAWriteDuringIterationDoesNotChangeTheWalk` |
+| refuses whole-array assignment | ported | `ReactiveArrayParityTest.refusesWholeArrayAssignment` |
+| lets a throwing equals reach the writer and store nothing | ported | `ReactiveArrayParityTest.letsAThrowingEqualsReachTheWriterAndStoreNothing` |
+| reruns whole-array readers when a slot changes, not on an equal write | ported | `ReactiveArrayParityTest.rerunsWholeArrayReadersWhenASlotChangesNotOnAnEqualWrite` |
+| notifies only the slot that changed | ported | `ReactiveArrayParityTest.notifiesOnlyTheSlotThatChanged` |
+| treats -0 as slot 0 and does not subscribe an index that can never exist | ported | `ReactiveArrayParityTest.treatsNegativeZeroIndexAsSlotZeroAndDoesNotSubscribeAnIndexThatCanNeverExist` |
+| reports an uncaught out-of-range read and does not subscribe it | ported | `ReactiveArrayParityTest.reportsAnUncaughtOutOfRangeReadAndDoesNotSubscribeIt` |
+| enumeration subscribes to the whole array, even when the walk stops early | ported | `ReactiveArrayParityTest.enumerationSubscribesToTheWholeArrayEvenWhenTheWalkStopsEarly` |
+| does not subscribe when code reads a picture | ported | `ReactiveArrayParityTest.doesNotSubscribeWhenCodeReadsAPicture` |
+| coalesces several writes into one scheduled run and does not run them inline | ported | `ReactiveArrayParityTest.coalescesSeveralWritesIntoOneScheduledRunAndDoesNotRunThemInline` |
+| a reaction that writes without reading is not scheduled again | ported | `ReactiveArrayParityTest.aReactionThatWritesWithoutReadingIsNotScheduledAgain` |
+| sees the final picture when a run writes several times | ported | `ReactiveArrayParityTest.seesTheFinalPictureWhenARunWritesSeveralTimes` |
+| does not subscribe a read made while recording is paused | ported | `ReactiveArrayParityTest.doesNotSubscribeAReadMadeWhileRecordingIsPaused` |
+| does not run a disposed reaction, including one already queued | ported | `ReactiveArrayParityTest.doesNotRunADisposedReactionIncludingOneAlreadyQueued` |
+| does not run reactions after the reactor is disposed | ported | `ReactiveArrayParityTest.doesNotRunReactionsAfterTheReactorIsDisposed` |
+| keeps an old picture intact after later writes | ported | `ReactiveArrayParityTest.keepsAnOldPictureIntactAfterLaterWrites` |
+| reuses the picture when a write is equal | ported | `ReactiveArrayParityTest.reusesThePictureWhenAWriteIsEqual` |
+| diffs updated slots in index order, and added or removed only across lengths | ported | `ReactiveArrayParityTest.diffsUpdatedSlotsInIndexOrder` |
+| treats a null previous as empty and rejects a foreign value | ported | `ReactiveArrayParityTest.treatsANullPreviousAsEmpty` |
 
 ## reactiveDictionary.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| starts empty or from entries and does not need a scheduler | merged into | `collections/ReactiveDictionaryTest` |
-| copies an iterable and keeps later edits of the source off the dictionary | ported | `collections/ReactiveDictionaryTest` |
-| rejects null, a non-iterable, a bad entry, a null key, and bad options | merged into | `collections/ReactiveDictionaryTest` |
-| keeps a name, the first key instance, and compares values with valueEquals | merged into | `collections/ReactiveDictionaryTest` |
-| orders keys with compare and does not consult keyEquals | deliberate difference | Java uses `ReactiveSortedDictionary` for sorted ordering rather than a `compare` option on `ReactiveDictionary` |
-| does not subscribe or notify while it is constructed | merged into | `collections/ReactiveDictionaryTest` |
-| adds, replaces, and removes keys, and keeps insertion order | merged into | `collections/ReactiveDictionaryTest` |
-| stores null and undefined, and tells a missing key from a stored undefined | deliberate difference | Java has no `undefined`; `null` is the only absent value (distinguished from a missing key by `containsKey`/`tryGet`) |
-| treats NaN as one key and -0 as distinct from 0 | merged into | `collections/ReactiveDictionaryTest` |
-| keeps the stored key when a value is replaced | ported | `collections/ReactiveDictionaryTest` |
-| rejects a null key and a bad apply without publishing | ported | `collections/ReactiveDictionaryTest` |
-| applies removed, then added, then updated, as one net change | ported | `collections/ReactiveDictionaryTest` |
-| walks a snapshot, so a write during iteration does not change the walk | merged into | `collections/ReactiveDictionaryTest` |
-| refuses whole-dictionary assignment | ported | `collections/ReactiveDictionaryTest` |
-| lets a throwing comparer reach the writer and store nothing | ported | `collections/ReactiveDictionaryTest` |
-| reruns whole-dictionary readers when the picture changes, not on an equal write | merged into | `collections/ReactiveDictionaryTest` |
-| splits presence from the value, and leaves another key alone | ported | `collections/ReactiveDictionaryTest` |
-| subscribes a missing key and runs again when that key appears | merged into | `collections/ReactiveDictionaryTest` |
-| subscribes get before it throws for a missing key | ported | `collections/ReactiveDictionaryTest` |
-| clear notifies keys that were present and leaves an absent key alone | merged into | `collections/ReactiveDictionaryTest` |
-| apply notifies presence only for keys the net change adds or removes | ported | `collections/ReactiveDictionaryTest` |
-| enumeration and keys subscribe to the whole dictionary | ported | `collections/ReactiveDictionaryTest` |
-| does not subscribe when code reads a picture | ported | `collections/ReactiveDictionaryTest` |
-| coalesces several writes into one scheduled run and does not run them inline | merged into | `collections/ReactiveDictionaryTest` |
-| a reaction that writes without reading is not scheduled again | merged into | `collections/ReactiveDictionaryTest` |
-| sees the final picture when a run writes several times | merged into | `collections/ReactiveDictionaryTest` |
-| does not subscribe a read made while recording is paused | merged into | `collections/ReactiveDictionaryTest` |
-| does not run a disposed reaction, including one already queued | merged into | `collections/ReactiveDictionaryTest` |
-| does not run reactions after the reactor is disposed | merged into | `collections/ReactiveDictionaryTest` |
-| keeps an old picture intact after later writes | merged into | `collections/ReactiveDictionaryTest` |
-| reuses the picture when a write is equal | merged into | `collections/ReactiveDictionaryTest` |
-| diffs unsorted changes as removals and updates, then additions | merged into | `collections/ReactiveDictionaryTest` |
-| diffs a sorted dictionary in key order | deliberate difference | Java uses `ReactiveSortedDictionary` for sorted ordering rather than a `compare` option on `ReactiveDictionary` |
-| treats a null previous as empty and rejects a picture from another dictionary | ported | `collections/ReactiveDictionaryTest` |
+| starts empty or from entries and does not need a scheduler | ported | `ReactiveDictionaryParityTest.startsEmptyOrFromEntriesAndDoesNotNeedAScheduler` |
+| copies an iterable and keeps later edits of the source off the dictionary | ported | `ReactiveDictionaryParityTest.copiesEntriesAndKeepsLaterEditsOfTheSourceOffTheDictionary` |
+| rejects null, a non-iterable, a bad entry, a null key, and bad options | ported | `ReactiveDictionaryParityTest.rejectsANullSource` |
+| keeps a name, the first key instance, and compares values with valueEquals | ported | `ReactiveDictionaryParityTest.keepsANameAndTheFirstKeyInstance` |
+| orders keys with compare and does not consult keyEquals | deliberate difference | Java has no sorted option on ReactiveDictionary; ordering is ReactiveSortedDictionary. |
+| does not subscribe or notify while it is constructed | ported | `ReactiveDictionaryParityTest.doesNotSubscribeOrNotifyWhileItIsConstructed` |
+| adds, replaces, and removes keys, and keeps insertion order | ported | `ReactiveDictionaryParityTest.addsReplacesAndRemovesKeysAndKeepsInsertionOrder` |
+| stores null and undefined, and tells a missing key from a stored undefined | deliberate difference | Java has no undefined; null is the only missing value. |
+| treats NaN as one key and -0 as distinct from 0 | ported | `ReactiveDictionaryParityTest.treatsNaNAsOneKeyAndNegativeZeroAsDistinctFromZero` |
+| keeps the stored key when a value is replaced | ported | `ReactiveDictionaryParityTest.keepsTheStoredKeyWhenAValueIsReplaced` |
+| rejects a null key and a bad apply without publishing | ported | `ReactiveDictionaryParityTest.rejectsANullKeyWithoutPublishing` |
+| applies removed, then added, then updated, as one net change | ported | `ReactiveDictionaryParityTest.appliesRemovedThenAddedThenUpdatedAsOneNetChange` |
+| walks a snapshot, so a write during iteration does not change the walk | ported | `ReactiveDictionaryParityTest.walksASnapshotSoAWriteDuringIterationDoesNotChangeTheWalk` |
+| refuses whole-dictionary assignment | ported | `ReactiveDictionaryParityTest.refusesWholeDictionaryAssignment` |
+| lets a throwing comparer reach the writer and store nothing | ported | `ReactiveDictionaryParityTest.letsAThrowingComparerReachTheWriterAndStoreNothing` |
+| reruns whole-dictionary readers when the picture changes, not on an equal write | ported | `ReactiveDictionaryParityTest.rerunsWholeDictionaryReadersWhenThePictureChangesNotOnAnEqualWrite` |
+| splits presence from the value, and leaves another key alone | ported | `ReactiveDictionaryParityTest.splitsPresenceFromTheValueAndLeavesAnotherKeyAlone` |
+| subscribes a missing key and runs again when that key appears | ported | `ReactiveDictionaryParityTest.subscribesAMissingKeyAndRunsAgainWhenThatKeyAppears` |
+| subscribes get before it throws for a missing key | ported | `ReactiveDictionaryParityTest.subscribesGetBeforeItThrowsForAMissingKey` |
+| clear notifies keys that were present and leaves an absent key alone | ported | `ReactiveDictionaryParityTest.clearNotifiesKeysThatWerePresentAndLeavesAnAbsentKeyAlone` |
+| apply notifies presence only for keys the net change adds or removes | ported | `ReactiveDictionaryParityTest.applyNotifiesPresenceOnlyForKeysTheNetChangeAddsOrRemoves` |
+| enumeration and keys subscribe to the whole dictionary | ported | `ReactiveDictionaryParityTest.enumerationSubscribesToTheWholeDictionary` |
+| does not subscribe when code reads a picture | ported | `ReactiveDictionaryParityTest.doesNotSubscribeWhenCodeReadsAPicture` |
+| coalesces several writes into one scheduled run and does not run them inline | ported | `ReactiveDictionaryParityTest.coalescesSeveralWritesIntoOneScheduledRun` |
+| a reaction that writes without reading is not scheduled again | ported | `ReactiveDictionaryParityTest.aReactionThatWritesWithoutReadingIsNotScheduledAgain` |
+| sees the final picture when a run writes several times | ported | `ReactiveDictionaryParityTest.seesTheFinalPictureWhenARunWritesSeveralTimes` |
+| does not subscribe a read made while recording is paused | ported | `ReactiveDictionaryParityTest.doesNotSubscribeAReadMadeWhileRecordingIsPaused` |
+| does not run a disposed reaction, including one already queued | ported | `ReactiveDictionaryParityTest.doesNotRunADisposedReactionIncludingOneAlreadyQueued` |
+| does not run reactions after the reactor is disposed | ported | `ReactiveDictionaryParityTest.doesNotRunReactionsAfterTheReactorIsDisposed` |
+| keeps an old picture intact after later writes | ported | `ReactiveDictionaryParityTest.keepsAnOldPictureIntactAfterLaterWrites` |
+| reuses the picture when a write is equal | ported | `ReactiveDictionaryParityTest.rerunsWholeDictionaryReadersWhenThePictureChangesNotOnAnEqualWrite` |
+| diffs unsorted changes as removals and updates, then additions | merged into | `ReactiveDictionaryParityTest.diffsChangesAndTreatsANullPreviousAsEmpty` |
+| diffs a sorted dictionary in key order | deliberate difference | This JS case is the sorted option on ReactiveDictionary; Java uses ReactiveSortedDictionary. |
+| treats a null previous as empty and rejects a picture from another dictionary | ported | `ReactiveDictionaryParityTest.diffsChangesAndTreatsANullPreviousAsEmpty` |
 
 ## reactiveHashedDictionary.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| constructs empty or from entries, keeping first value and rejecting null keys | merged into | `collections/ReactiveHashedDictionaryTest` & `HashTrieTest` |
-| follows custom keyEquals/keyHash (including constant/negative hashes) and keeps stored key | ported | `collections/ReactiveHashedDictionaryTest` & `HashTrieTest` |
-| diffs accurately across collisions, shares untouched branches, and rejects cross-owner diff | ported | `collections/ReactiveHashedDictionaryTest` & `HashTrieTest` |
-| supports atomic apply and matches a reference Map under constant hash + random edits | ported | `collections/ReactiveHashedDictionaryTest` & `HashTrieTest` |
-| subscribes granularly to presence, value, paused reads, and get-before-throw | merged into | `collections/ReactiveHashedDictionaryTest` & `HashTrieTest` |
-| exposes Version static property | merged into | `collections/ReactiveHashedDictionaryTest` & `HashTrieTest` |
+| constructs empty or from entries, keeping first value and rejecting null keys | ported | `OtherCollectionsParityTest.hashedDictionaryConstructsAndKeepsStoredKey` |
+| follows custom keyEquals/keyHash (including constant/negative hashes) and keeps stored key | merged into | `HashTrieTest.hashCollisionsHandledCleanly` |
+| diffs accurately across collisions, shares untouched branches, and rejects cross-owner diff | merged into | `HashTrieTest.structuralSharingAndDiff` |
+| supports atomic apply and matches a reference Map under constant hash + random edits | merged into | `HashTrieTest.insertFindIterateRemoveMany` |
+| subscribes granularly to presence, value, paused reads, and get-before-throw | ported | `OtherCollectionsParityTest.hashedDictionaryPresenceOnly` |
+| exposes Version static property | deliberate difference | Java exposes the snapshot as a nested class, not a static Version property. |
 
 ## reactiveHashedSet.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| constructs empty or from items, keeping first instance and supporting null/NaN/objects | merged into | `collections/ReactiveHashedSetTest` & `HashTrieTest` |
-| follows custom equals and hash, including constant and negative hashes | ported | `collections/ReactiveHashedSetTest` & `HashTrieTest` |
-| works with custom equals even when hash is omitted | merged into | `collections/ReactiveHashedSetTest` & `HashTrieTest` |
-| reports net added, removed, and updated (replaced instance) in diff | ported | `collections/ReactiveHashedSetTest` & `HashTrieTest` |
-| matches a reference Set across 400 randomized edits with mixed hashes | ported | `collections/ReactiveHashedSetTest` & `HashTrieTest` |
-| triggers whole-set and per-element presence reactions accurately | merged into | `collections/ReactiveHashedSetTest` & `HashTrieTest` |
-| exposes Version static property | merged into | `collections/ReactiveHashedSetTest` & `HashTrieTest` |
+| constructs empty or from items, keeping first instance and supporting null/NaN/objects | ported | `OtherCollectionsParityTest.hashedSetConstructsAndKeepsFirst` |
+| follows custom equals and hash, including constant and negative hashes | merged into | `HashTrieTest.hashCollisionsHandledCleanly` |
+| works with custom equals even when hash is omitted | merged into | `HashTrieTest.insertFindIterateRemoveMany` |
+| reports net added, removed, and updated (replaced instance) in diff | merged into | `OtherCollectionsParityTest.hashedSetSubscriptionsAndDiff` |
+| matches a reference Set across 400 randomized edits with mixed hashes | merged into | `HashTrieTest.insertFindIterateRemoveMany` |
+| triggers whole-set and per-element presence reactions accurately | ported | `OtherCollectionsParityTest.hashedSetSubscriptionsAndDiff` |
+| exposes Version static property | deliberate difference | Java exposes the snapshot as a nested class, not a static Version property. |
 
 ## reactiveList.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| starts empty or from an iterable and does not need a scheduler | merged into | `collections/ReactiveListTest` |
-| copies an iterable and keeps later edits of the source off the list | ported | `collections/ReactiveListTest` |
-| rejects null, a non-iterable, and a bad options value | merged into | `collections/ReactiveListTest` |
-| keeps a name and compares elements with a custom equals | ported | `collections/ReactiveListTest` |
-| does not subscribe or notify while it is constructed | ported | `collections/ReactiveListTest` |
-| inserts at the start, middle, and end | merged into | `collections/ReactiveListTest` |
-| rejects an insert outside 0..count and leaves the list | merged into | `collections/ReactiveListTest` |
-| removes the first match and reports a miss | merged into | `collections/ReactiveListTest` |
-| removes by index and rejects an index outside the list | merged into | `collections/ReactiveListTest` |
-| replaces an element, keeps an equal write, and rejects a bad index | merged into | `collections/ReactiveListTest` |
-| treats NaN as equal and -0 as distinct from 0 | merged into | `collections/ReactiveListTest` |
-| walks a snapshot, so a write during iteration does not change the walk | ported | `collections/ReactiveListTest` |
-| reruns count and value readers when the picture changes, not on an equal write | merged into | `collections/ReactiveListTest` |
-| follows indexes across an insert and leaves earlier positions alone | merged into | `collections/ReactiveListTest` |
-| follows indexes across a removal, including a position that becomes absent | ported | `collections/ReactiveListTest` |
-| skips a shifted position whose value is still equal | ported | `collections/ReactiveListTest` |
-| notifies only the replaced position, and presence only when a count crosses | merged into | `collections/ReactiveListTest` |
-| runs a past-end read when a later write makes that position present | ported | `collections/ReactiveListTest` |
-| subscribes a past-end read that the reaction does not catch | merged into | `collections/ReactiveListTest` |
-| does not subscribe a negative index | merged into | `collections/ReactiveListTest` |
-| tracks presence across copies, replacement, and clear | merged into | `collections/ReactiveListTest` |
-| clear notifies the whole list, occupied positions, and values that were present | ported | `collections/ReactiveListTest` |
-| does nothing when clear is called on an empty list | merged into | `collections/ReactiveListTest` |
-| reads the whole list from indexOf, including when that index does not move | ported | `collections/ReactiveListTest` |
-| enumeration subscribes to the whole list, even when the walk is empty or stops early | merged into | `collections/ReactiveListTest` |
-| does not subscribe when code reads a picture | ported | `collections/ReactiveListTest` |
-| coalesces several writes into one scheduled run and does not run them inline | merged into | `collections/ReactiveListTest` |
-| a reaction that writes without reading is not scheduled again | ported | `collections/ReactiveListTest` |
-| sees the final picture when a run writes several times | merged into | `collections/ReactiveListTest` |
-| does not subscribe a read made while recording is paused | merged into | `collections/ReactiveListTest` |
-| does not run a disposed reaction, including one already queued | merged into | `collections/ReactiveListTest` |
-| does not run reactions after the reactor is disposed | ported | `collections/ReactiveListTest` |
-| keeps an old picture intact after later writes | merged into | `collections/ReactiveListTest` |
-| reuses the picture when a write is equal | merged into | `collections/ReactiveListTest` |
-| diffs updated, added, and removed entries in index order | ported | `collections/ReactiveListTest` |
-| shows a middle insert as updates at the shifted indexes and an add at the tail | merged into | `collections/ReactiveListTest` |
-| treats a null previous as empty and rejects a foreign value | merged into | `collections/ReactiveListTest` |
-| distinguishes null and undefined, including presence | deliberate difference | Java has no `undefined`; `null` is the only null value |
-| removes only the first of several equal elements | ported | `collections/ReactiveListTest` |
-| rejects negative and non-integer indexes without publishing | merged into | `collections/ReactiveListTest` |
-| refuses whole-list assignment | merged into | `collections/ReactiveListTest` |
-| lets a throwing equals reach the writer and store nothing | merged into | `collections/ReactiveListTest` |
+| starts empty or from an iterable and does not need a scheduler | ported | `ReactiveListParityTest.startsEmptyOrFromAnIterableAndDoesNotNeedAScheduler` |
+| copies an iterable and keeps later edits of the source off the list | ported | `ReactiveListParityTest.copiesAnIterableAndKeepsLaterEditsOfTheSourceOffTheList` |
+| rejects null, a non-iterable, and a bad options value | ported | `ReactiveListParityTest.rejectsNullInitialContents` |
+| keeps a name and compares elements with a custom equals | ported | `ReactiveListParityTest.keepsANameAndComparesElementsWithACustomEquals` |
+| does not subscribe or notify while it is constructed | ported | `ReactiveListParityTest.doesNotSubscribeOrNotifyWhileItIsConstructed` |
+| inserts at the start, middle, and end | ported | `ReactiveListParityTest.insertsAtTheStartMiddleAndEnd` |
+| rejects an insert outside 0..count and leaves the list | ported | `ReactiveListParityTest.rejectsAnInsertOutsideTheListAndLeavesTheList` |
+| removes the first match and reports a miss | ported | `ReactiveListParityTest.removesTheFirstMatchAndReportsAMiss` |
+| removes by index and rejects an index outside the list | ported | `ReactiveListParityTest.removesByIndexAndRejectsAnIndexOutsideTheList` |
+| replaces an element, keeps an equal write, and rejects a bad index | ported | `ReactiveListParityTest.replacesAnElementKeepsAnEqualWriteAndRejectsABadIndex` |
+| treats NaN as equal and -0 as distinct from 0 | ported | `ReactiveListParityTest.treatsNaNAsEqualAndNegativeZeroAsDistinctFromZero` |
+| walks a snapshot, so a write during iteration does not change the walk | ported | `ReactiveListParityTest.walksASnapshotSoAWriteDuringIterationDoesNotChangeTheWalk` |
+| reruns count and value readers when the picture changes, not on an equal write | ported | `ReactiveListParityTest.rerunsCountAndValueReadersWhenThePictureChangesNotOnAnEqualWrite` |
+| follows indexes across an insert and leaves earlier positions alone | ported | `ReactiveListParityTest.followsIndexesAcrossAnInsertAndLeavesEarlierPositionsAlone` |
+| follows indexes across a removal, including a position that becomes absent | ported | `ReactiveListParityTest.followsIndexesAcrossARemovalIncludingAPositionThatBecomesAbsent` |
+| skips a shifted position whose value is still equal | ported | `ReactiveListParityTest.skipsAShiftedPositionWhoseValueIsStillEqual` |
+| notifies only the replaced position, and presence only when a count crosses | ported | `ReactiveListParityTest.notifiesOnlyTheReplacedPositionAndPresenceOnlyWhenACountCrosses` |
+| runs a past-end read when a later write makes that position present | ported | `ReactiveListParityTest.runsAPastEndReadWhenALaterWriteMakesThatPositionPresent` |
+| subscribes a past-end read that the reaction does not catch | ported | `ReactiveListParityTest.subscribesAPastEndReadThatTheReactionDoesNotCatch` |
+| does not subscribe a negative index | ported | `ReactiveListParityTest.doesNotSubscribeANegativeIndex` |
+| tracks presence across copies, replacement, and clear | ported | `ReactiveListParityTest.tracksPresenceAcrossCopiesReplacementAndClear` |
+| clear notifies the whole list, occupied positions, and values that were present | ported | `ReactiveListParityTest.clearNotifiesTheWholeListOccupiedPositionsAndValuesThatWerePresent` |
+| does nothing when clear is called on an empty list | ported | `ReactiveListParityTest.doesNothingWhenClearIsCalledOnAnEmptyList` |
+| reads the whole list from indexOf, including when that index does not move | ported | `ReactiveListParityTest.readsTheWholeListFromIndexOfIncludingWhenThatIndexDoesNotMove` |
+| enumeration subscribes to the whole list, even when the walk is empty or stops early | ported | `ReactiveListParityTest.enumerationSubscribesToTheWholeListEvenWhenTheWalkIsEmptyOrStopsEarly` |
+| does not subscribe when code reads a picture | ported | `ReactiveListParityTest.doesNotSubscribeWhenCodeReadsAPicture` |
+| coalesces several writes into one scheduled run and does not run them inline | ported | `ReactiveListParityTest.coalescesSeveralWritesIntoOneScheduledRunAndDoesNotRunThemInline` |
+| a reaction that writes without reading is not scheduled again | ported | `ReactiveListParityTest.aReactionThatWritesWithoutReadingIsNotScheduledAgain` |
+| sees the final picture when a run writes several times | ported | `ReactiveListParityTest.seesTheFinalPictureWhenARunWritesSeveralTimes` |
+| does not subscribe a read made while recording is paused | ported | `ReactiveListParityTest.doesNotSubscribeAReadMadeWhileRecordingIsPaused` |
+| does not run a disposed reaction, including one already queued | ported | `ReactiveListParityTest.doesNotRunADisposedReactionIncludingOneAlreadyQueued` |
+| does not run reactions after the reactor is disposed | ported | `ReactiveListParityTest.doesNotRunReactionsAfterTheReactorIsDisposed` |
+| keeps an old picture intact after later writes | ported | `ReactiveListParityTest.keepsAnOldPictureIntactAfterLaterWrites` |
+| reuses the picture when a write is equal | ported | `ReactiveListParityTest.rerunsCountAndValueReadersWhenThePictureChangesNotOnAnEqualWrite` |
+| diffs updated, added, and removed entries in index order | ported | `ReactiveListParityTest.diffsUpdatedAddedAndRemovedEntriesInIndexOrder` |
+| shows a middle insert as updates at the shifted indexes and an add at the tail | ported | `ReactiveListParityTest.showsAMiddleInsertAsUpdatesAtTheShiftedIndexesAndAnAddAtTheTail` |
+| treats a null previous as empty and rejects a foreign value | ported | `ReactiveListParityTest.treatsANullPreviousAsEmpty` |
+| distinguishes null and undefined, including presence | deliberate difference | Java has no undefined; null is the only missing value. |
+| removes only the first of several equal elements | ported | `ReactiveListParityTest.removesOnlyTheFirstOfSeveralEqualElements` |
+| rejects negative and non-integer indexes without publishing | ported | `ReactiveListParityTest.rejectsNegativeIndexesWithoutPublishing` |
+| refuses whole-list assignment | ported | `ReactiveListParityTest.refusesWholeListAssignment` |
+| lets a throwing equals reach the writer and store nothing | ported | `ReactiveListParityTest.letsAThrowingEqualsReachTheWriterAndStoreNothing` |
 
 ## reactiveMultiDictionary.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| starts empty or from pairs and does not need a scheduler | merged into | `collections/ReactiveMultiDictionaryTest` |
-| copies an iterable and keeps later edits of the source off the multi-dictionary | merged into | `collections/ReactiveMultiDictionaryTest` |
-| rejects null, a non-iterable, a bad pair, a null key, and bad options | merged into | `collections/ReactiveMultiDictionaryTest` |
-| keeps a name, the first instances, and compares with keyEquals and valueEquals | ported | `collections/ReactiveMultiDictionaryTest` |
-| orders keys and values with compare and does not consult equals | ported | `collections/ReactiveMultiDictionaryTest` |
-| does not subscribe or notify while it is constructed | merged into | `collections/ReactiveMultiDictionaryTest` |
-| adds, removes, and clears pairs and keeps insertion order | merged into | `collections/ReactiveMultiDictionaryTest` |
-| distinguishes a missing key, a stored undefined, and null | deliberate difference | Java has no `undefined`; `null` is supported as a key or value |
-| treats NaN as one value and -0 as distinct from 0 | merged into | `collections/ReactiveMultiDictionaryTest` |
-| keeps the stored key and value when set sees an equal pair | merged into | `collections/ReactiveMultiDictionaryTest` |
-| appends new keys and leaves survivors in insertion order | merged into | `collections/ReactiveMultiDictionaryTest` |
-| replaces the pairs in one write and leaves them unchanged when apply is rejected | ported | `collections/ReactiveMultiDictionaryTest` |
-| runs removed before added, and an instance swap is not aligned back | ported | `collections/ReactiveMultiDictionaryTest` |
-| walks a snapshot, so a write during iteration does not change the walk | merged into | `collections/ReactiveMultiDictionaryTest` |
-| refuses whole-collection assignment through value, setValue, and exchange | ported | `collections/ReactiveMultiDictionaryTest` |
-| lets a throwing comparer reach the writer and store nothing | merged into | `collections/ReactiveMultiDictionaryTest` |
-| reruns whole-collection readers when the picture changes, not on an equal write | merged into | `collections/ReactiveMultiDictionaryTest` |
-| splits key presence from the group, and leaves another key alone | ported | `collections/ReactiveMultiDictionaryTest` |
-| subscribes a missing key and runs again when any value appears under it | merged into | `collections/ReactiveMultiDictionaryTest` |
-| clear notifies keys that were present and leaves an absent key alone | merged into | `collections/ReactiveMultiDictionaryTest` |
-| notifies presence only for keys the net change adds or removes | merged into | `collections/ReactiveMultiDictionaryTest` |
-| a group read reruns when a different value under that key changes | merged into | `collections/ReactiveMultiDictionaryTest` |
-| enumeration and keys subscribe to the whole multi-dictionary | merged into | `collections/ReactiveMultiDictionaryTest` |
-| does not subscribe when code reads a picture or the sort flags | merged into | `collections/ReactiveMultiDictionaryTest` |
-| coalesces several writes into one scheduled run and does not run them inline | merged into | `collections/ReactiveMultiDictionaryTest` |
-| a reaction that writes without reading is not scheduled again | merged into | `collections/ReactiveMultiDictionaryTest` |
-| sees the final picture when a run writes several times | merged into | `collections/ReactiveMultiDictionaryTest` |
-| does not subscribe a read made while recording is paused | merged into | `collections/ReactiveMultiDictionaryTest` |
-| does not run a disposed reaction, including one already queued | merged into | `collections/ReactiveMultiDictionaryTest` |
-| does not run reactions after the reactor is disposed | merged into | `collections/ReactiveMultiDictionaryTest` |
-| keeps an old picture intact after later writes | merged into | `collections/ReactiveMultiDictionaryTest` |
-| reuses the empty picture after the last pair leaves | ported | `collections/ReactiveMultiDictionaryTest` |
-| diffs unsorted pairs as removals then additions, in enumeration order | merged into | `collections/ReactiveMultiDictionaryTest` |
-| diffs a sorted multi-dictionary in key order and value order | merged into | `collections/ReactiveMultiDictionaryTest` |
-| treats a null previous as empty and rejects a picture from another multi-dictionary | ported | `collections/ReactiveMultiDictionaryTest` |
+| starts empty or from pairs and does not need a scheduler | ported | `OtherCollectionsParityTest.multiStartsEmptyOrFromPairs` |
+| copies an iterable and keeps later edits of the source off the multi-dictionary | merged into | `OtherCollectionsParityTest.multiStartsEmptyOrFromPairs` |
+| rejects null, a non-iterable, a bad pair, a null key, and bad options | merged into | `OtherCollectionsParityTest.multiStartsEmptyOrFromPairs` |
+| keeps a name, the first instances, and compares with keyEquals and valueEquals | merged into | `OtherCollectionsParityTest.multiStartsEmptyOrFromPairs` |
+| orders keys and values with compare and does not consult equals | ported | `OtherCollectionsParityTest.multiTreatsNegativeZeroAsDistinct` |
+| does not subscribe or notify while it is constructed | merged into | `OtherCollectionsParityTest.multiStartsEmptyOrFromPairs` |
+| adds, removes, and clears pairs and keeps insertion order | ported | `OtherCollectionsParityTest.multiAddsRemovesAndClearsPairs` |
+| distinguishes a missing key, a stored undefined, and null | deliberate difference | Java has no undefined; null is the only missing value. |
+| treats NaN as one value and -0 as distinct from 0 | ported | `OtherCollectionsParityTest.multiDictionaryNanKeysAndValuesUnify` |
+| keeps the stored key and value when set sees an equal pair | merged into | `OtherCollectionsParityTest.multiAddsRemovesAndClearsPairs` |
+| appends new keys and leaves survivors in insertion order | merged into | `OtherCollectionsParityTest.multiAddsRemovesAndClearsPairs` |
+| replaces the pairs in one write and leaves them unchanged when apply is rejected | merged into | `OtherCollectionsParityTest.multiAddsRemovesAndClearsPairs` |
+| runs removed before added, and an instance swap is not aligned back | merged into | `OtherCollectionsParityTest.multiAddsRemovesAndClearsPairs` |
+| walks a snapshot, so a write during iteration does not change the walk | merged into | `OtherCollectionsParityTest.multiDictionarySubscriptionsAndDiff` |
+| refuses whole-collection assignment through value, setValue, and exchange | ported | `OtherCollectionsParityTest.multiRefusesWholeAssignment` |
+| lets a throwing comparer reach the writer and store nothing | merged into | `OtherCollectionsParityTest.multiAddsRemovesAndClearsPairs` |
+| reruns whole-collection readers when the picture changes, not on an equal write | merged into | `OtherCollectionsParityTest.multiGroupReadRerunsWhenADifferentValueUnderThatKeyChanges` |
+| splits key presence from the group, and leaves another key alone | ported | `OtherCollectionsParityTest.multiKeyPresenceSeparateFromGroup` |
+| subscribes a missing key and runs again when any value appears under it | ported | `OtherCollectionsParityTest.multiKeyPresenceSeparateFromGroup` |
+| clear notifies keys that were present and leaves an absent key alone | ported | `OtherCollectionsParityTest.multiClearNotifiesPresentKeys` |
+| notifies presence only for keys the net change adds or removes | merged into | `RegressionBugsTest.multiDictionaryContainsKeySubscribesToPresenceOnly` |
+| a group read reruns when a different value under that key changes | ported | `OtherCollectionsParityTest.multiGroupReadRerunsWhenADifferentValueUnderThatKeyChanges` |
+| enumeration and keys subscribe to the whole multi-dictionary | ported | `OtherCollectionsParityTest.multiDictionaryNanKeysAndValuesUnify` |
+| does not subscribe when code reads a picture or the sort flags | merged into | `OtherCollectionsParityTest.multiKeepsOldPicture` |
+| coalesces several writes into one scheduled run and does not run them inline | merged into | `OtherCollectionsParityTest.multiWriterIsNotRescheduled` |
+| a reaction that writes without reading is not scheduled again | ported | `OtherCollectionsParityTest.multiWriterIsNotRescheduled` |
+| sees the final picture when a run writes several times | merged into | `OtherCollectionsParityTest.multiKeepsOldPicture` |
+| does not subscribe a read made while recording is paused | merged into | `OtherCollectionsParityTest.multiWriterIsNotRescheduled` |
+| does not run a disposed reaction, including one already queued | merged into | `ReactiveQueueParityTest.doesNotRunADisposedReaction` |
+| does not run reactions after the reactor is disposed | merged into | `ReactiveQueueParityTest.doesNotRunReactionsAfterTheReactorIsDisposed` |
+| keeps an old picture intact after later writes | ported | `OtherCollectionsParityTest.multiKeepsOldPicture` |
+| reuses the empty picture after the last pair leaves | merged into | `OtherCollectionsParityTest.multiKeepsOldPicture` |
+| diffs unsorted pairs as removals then additions, in enumeration order | merged into | `OtherCollectionsParityTest.multiDictionarySubscriptionsAndDiff` |
+| diffs a sorted multi-dictionary in key order and value order | ported | `OtherCollectionsParityTest.sortedDictionaryOrderAndPresence` |
+| treats a null previous as empty and rejects a picture from another multi-dictionary | merged into | `OtherCollectionsParityTest.multiDictionarySubscriptionsAndDiff` |
 
 ## reactiveQueue.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| starts empty or from an iterable and does not need a scheduler | merged into | `collections/ReactiveQueueTest` |
-| copies an iterable, keeps duplicates, and ignores later edits of the source | ported | `collections/ReactiveQueueTest` |
-| rejects null, a non-iterable, and a bad options value | merged into | `collections/ReactiveQueueTest` |
-| has no picture and does not compare elements | deliberate difference | Java exposes an immutable `QueueVersion` snapshot with `diff` through `.value()`; see README Pictures |
-| does not subscribe or notify while it is constructed | merged into | `collections/ReactiveQueueTest` |
-| is first in, first out, and can add or take at either end | ported | `collections/ReactiveQueueTest` |
-| distinguishes an empty pop from a stored undefined, null, NaN, or -0 | merged into | `collections/ReactiveQueueTest` |
-| clears every element and leaves an empty queue alone | ported | `collections/ReactiveQueueTest` |
-| takes each element once from either end | merged into | `collections/ReactiveQueueTest` |
-| wakes the head only when that end changes, and the tail and count on their own | ported | `collections/ReactiveQueueTest` |
-| takes buffered items one per run and runs once more when the pop finds the queue empty | ported | `collections/ReactiveQueueTest` |
-| follows the same run counts at the tail | merged into | `collections/ReactiveQueueTest` |
-| drains a queue in one run and follows up once | ported | `collections/ReactiveQueueTest` |
-| wakes a waiting reader at either end when an element is added to an empty queue | merged into | `collections/ReactiveQueueTest` |
-| subscribes count, including while the queue is empty, and again on every size change | ported | `collections/ReactiveQueueTest` |
-| subscribes an empty pop that throws, then delivers the next push | ported | `collections/ReactiveQueueTest` |
-| still schedules a follow-up when the same run pushes and then pops | ported | `collections/ReactiveQueueTest` |
-| drops the head watch when a later run does not pop | ported | `collections/ReactiveQueueTest` |
-| a paused pop consumes the element and does not subscribe | ported | `collections/ReactiveQueueTest` |
-| does not run a disposed reaction, including one already queued | merged into | `collections/ReactiveQueueTest` |
-| does not run reactions after the reactor is disposed | merged into | `collections/ReactiveQueueTest` |
-| writes record nothing, so a reaction that only writes is not scheduled again | merged into | `collections/ReactiveQueueTest` |
-| sees the final count when a run changes the size several times | merged into | `collections/ReactiveQueueTest` |
-| coalesces several writes into one scheduled run and does not run them inline | merged into | `collections/ReactiveQueueTest` |
-| lets an outside pop take the element a waiting reaction would have taken | merged into | `collections/ReactiveQueueTest` |
-| shares items between reactions so each element is taken once | ported | `collections/ReactiveQueueTest` |
+| starts empty or from an iterable and does not need a scheduler | ported | `ReactiveQueueParityTest.startsEmptyOrFromAnIterable` |
+| copies an iterable, keeps duplicates, and ignores later edits of the source | ported | `ReactiveQueueParityTest.copiesAnIterableKeepsDuplicatesAndIgnoresLaterEdits` |
+| rejects null, a non-iterable, and a bad options value | ported | `ReactiveQueueParityTest.rejectsNull` |
+| has no picture and does not compare elements | deliberate difference | Java exposes the queue snapshot through value(); there is no separate no-picture queue. |
+| does not subscribe or notify while it is constructed | ported | `ReactiveQueueParityTest.doesNotSubscribeWhileConstructed` |
+| is first in, first out, and can add or take at either end | ported | `ReactiveQueueParityTest.isFirstInFirstOutAndCanAddOrTakeAtEitherEnd` |
+| distinguishes an empty pop from a stored undefined, null, NaN, or -0 | ported | `ReactiveQueueParityTest.distinguishesAnEmptyPopFromStoredValues` |
+| clears every element and leaves an empty queue alone | ported | `ReactiveQueueParityTest.clearsEveryElementAndLeavesAnEmptyQueueAlone` |
+| takes each element once from either end | ported | `ReactiveQueueParityTest.takesEachElementOnceFromEitherEnd` |
+| wakes the head only when that end changes, and the tail and count on their own | ported | `ReactiveQueueParityTest.wakesTheHeadOnlyWhenThatEndChanges` |
+| takes buffered items one per run and runs once more when the pop finds the queue empty | ported | `ReactiveQueueParityTest.takesBufferedItemsOnePerRunAndRunsOnceMoreWhenThePopFindsTheQueueEmpty` |
+| follows the same run counts at the tail | ported | `ReactiveQueueParityTest.followsTheSameRunCountsAtTheTail` |
+| drains a queue in one run and follows up once | ported | `ReactiveQueueParityTest.takesBufferedItemsOnePerRunAndRunsOnceMoreWhenThePopFindsTheQueueEmpty` |
+| wakes a waiting reader at either end when an element is added to an empty queue | ported | `ReactiveQueueParityTest.wakesAWaitingReaderAtEitherEndWhenAnElementIsAddedToAnEmptyQueue` |
+| subscribes count, including while the queue is empty, and again on every size change | ported | `ReactiveQueueParityTest.subscribesCountIncludingWhileEmptyAndAgainOnEverySizeChange` |
+| subscribes an empty pop that throws, then delivers the next push | ported | `ReactiveQueueParityTest.subscribesAnEmptyPopThatThrowsThenDeliversTheNextPush` |
+| still schedules a follow-up when the same run pushes and then pops | ported | `ReactiveQueueParityTest.stillSchedulesAFollowUpWhenTheSameRunPushesAndThenPops` |
+| drops the head watch when a later run does not pop | ported | `ReactiveQueueParityTest.dropsTheHeadWatchWhenALaterRunDoesNotPop` |
+| a paused pop consumes the element and does not subscribe | ported | `ReactiveQueueParityTest.aPausedPopConsumesTheElementAndDoesNotSubscribe` |
+| does not run a disposed reaction, including one already queued | ported | `ReactiveQueueParityTest.doesNotRunADisposedReaction` |
+| does not run reactions after the reactor is disposed | ported | `ReactiveQueueParityTest.doesNotRunReactionsAfterTheReactorIsDisposed` |
+| writes record nothing, so a reaction that only writes is not scheduled again | ported | `ReactiveQueueParityTest.aReactionThatOnlyWritesIsNotScheduledAgain` |
+| sees the final count when a run changes the size several times | ported | `ReactiveQueueParityTest.seesTheFinalCountWhenARunChangesTheSizeSeveralTimes` |
+| coalesces several writes into one scheduled run and does not run them inline | ported | `ReactiveQueueParityTest.coalescesSeveralWritesIntoOneScheduledRun` |
+| lets an outside pop take the element a waiting reaction would have taken | merged into | `ReactiveQueueParityTest.sharesItemsBetweenReactionsSoEachElementIsTakenOnce` |
+| shares items between reactions so each element is taken once | ported | `ReactiveQueueParityTest.sharesItemsBetweenReactionsSoEachElementIsTakenOnce` |
 
 ## reactiveSet.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| starts empty or from an iterable and does not need a scheduler | merged into | `collections/ReactiveSetTest` |
-| keeps the first instance, copies the iterable, and accepts an options object | ported | `collections/ReactiveSetTest` |
-| rejects null, a non-iterable, and a bad options value | merged into | `collections/ReactiveSetTest` |
-| orders a sorted set with compare and does not consult equals | deliberate difference | Java uses `ReactiveSortedSet` for sorted ordering rather than a `compare` option on `ReactiveSet` |
-| does not subscribe or notify while it is constructed | merged into | `collections/ReactiveSetTest` |
-| adds, removes, and clears, and keeps insertion order | merged into | `collections/ReactiveSetTest` |
-| keeps the stored instance when the element is added or set again | merged into | `collections/ReactiveSetTest` |
-| treats NaN as one element and -0 as distinct from 0 | merged into | `collections/ReactiveSetTest` |
-| distinguishes null and undefined | deliberate difference | Java has no `undefined`; `null` is supported as an element |
-| replaces the whole set in one write and leaves it unchanged when apply is rejected | ported | `collections/ReactiveSetTest` |
-| runs removed, then added, then updated, and publishes one picture | merged into | `collections/ReactiveSetTest` |
-| walks a snapshot, so a write during iteration does not change the walk | merged into | `collections/ReactiveSetTest` |
-| refuses whole-set assignment through value, setValue, and exchange | ported | `collections/ReactiveSetTest` |
-| lets a throwing equals or compare reach the writer and store nothing | ported | `collections/ReactiveSetTest` |
-| reruns whole-set readers when the picture changes, not on an equal write | merged into | `collections/ReactiveSetTest` |
-| notifies presence only for the element that was added or removed | merged into | `collections/ReactiveSetTest` |
-| clear notifies elements that were present and leaves an absent element alone | merged into | `collections/ReactiveSetTest` |
-| an instance update notifies the whole set and not presence | ported | `collections/ReactiveSetTest` |
-| set notifies presence only for elements the membership change added or removed | merged into | `collections/ReactiveSetTest` |
-| enumeration subscribes to the whole set, even when the walk is empty or stops early | merged into | `collections/ReactiveSetTest` |
-| does not subscribe when code reads a picture | ported | `collections/ReactiveSetTest` |
-| coalesces several writes into one scheduled run and does not run them inline | merged into | `collections/ReactiveSetTest` |
-| a reaction that writes without reading is not scheduled again | merged into | `collections/ReactiveSetTest` |
-| sees the final picture when a run writes several times | merged into | `collections/ReactiveSetTest` |
-| does not subscribe a read made while recording is paused | merged into | `collections/ReactiveSetTest` |
-| does not run a disposed reaction, including one already queued | merged into | `collections/ReactiveSetTest` |
-| does not run reactions after the reactor is disposed | merged into | `collections/ReactiveSetTest` |
-| keeps an old picture intact after later writes | merged into | `collections/ReactiveSetTest` |
-| reuses the empty picture and the current picture when nothing changes | merged into | `collections/ReactiveSetTest` |
-| diffs unsorted changes as removals and updates, then additions | merged into | `collections/ReactiveSetTest` |
-| diffs a sorted set in compare order | deliberate difference | Java uses `ReactiveSortedSet` for sorted ordering rather than a `compare` option on `ReactiveSet` |
-| treats a null previous as empty and rejects a picture from another set | ported | `collections/ReactiveSetTest` |
+| starts empty or from an iterable and does not need a scheduler | ported | `ReactiveSetParityTest.startsEmptyOrFromAnIterable` |
+| keeps the first instance, copies the iterable, and accepts an options object | ported | `ReactiveSetParityTest.keepsTheFirstInstanceAndCopiesTheIterable` |
+| rejects null, a non-iterable, and a bad options value | ported | `ReactiveSetParityTest.rejectsNull` |
+| orders a sorted set with compare and does not consult equals | deliberate difference | Java has no sorted option on ReactiveSet; ordering is ReactiveSortedSet. |
+| does not subscribe or notify while it is constructed | ported | `ReactiveSetParityTest.doesNotSubscribeWhileConstructed` |
+| adds, removes, and clears, and keeps insertion order | ported | `ReactiveSetParityTest.addsRemovesAndClears` |
+| keeps the stored instance when the element is added or set again | ported | `ReactiveSetParityTest.keepsTheStoredInstanceWhenAddedAgain` |
+| treats NaN as one element and -0 as distinct from 0 | ported | `ReactiveSetParityTest.treatsNaNAsOneElementAndNegativeZeroAsDistinct` |
+| distinguishes null and undefined | deliberate difference | Java has no undefined; null is the only missing value. |
+| replaces the whole set in one write and leaves it unchanged when apply is rejected | ported | `ReactiveSetParityTest.replacesTheWholeSetInOneWrite` |
+| runs removed, then added, then updated, and publishes one picture | ported | `ReactiveSetParityTest.runsRemovedThenAddedThenUpdated` |
+| walks a snapshot, so a write during iteration does not change the walk | merged into | `ReactiveSetParityTest.keepsAnOldPictureIntact` |
+| refuses whole-set assignment through value, setValue, and exchange | ported | `ReactiveSetParityTest.refusesWholeSetAssignment` |
+| lets a throwing equals or compare reach the writer and store nothing | ported | `ReactiveSetParityTest.letsAThrowingEqualsReachTheWriter` |
+| reruns whole-set readers when the picture changes, not on an equal write | ported | `ReactiveSetParityTest.rerunsWholeSetReadersWhenThePictureChanges` |
+| notifies presence only for the element that was added or removed | ported | `ReactiveSetParityTest.notifiesPresenceOnlyForTheElementThatWasAddedOrRemoved` |
+| clear notifies elements that were present and leaves an absent element alone | ported | `ReactiveSetParityTest.clearNotifiesElementsThatWerePresent` |
+| an instance update notifies the whole set and not presence | ported | `ReactiveSetParityTest.anInstanceUpdateNotifiesTheWholeSetAndNotPresence` |
+| set notifies presence only for elements the membership change added or removed | ported | `ReactiveSetParityTest.notifiesPresenceOnlyForTheElementThatWasAddedOrRemoved` |
+| enumeration subscribes to the whole set, even when the walk is empty or stops early | merged into | `ReactiveSetParityTest.rerunsWholeSetReadersWhenThePictureChanges` |
+| does not subscribe when code reads a picture | ported | `ReactiveSetParityTest.doesNotSubscribeWhenCodeReadsAPicture` |
+| coalesces several writes into one scheduled run and does not run them inline | ported | `ReactiveSetParityTest.coalescesSeveralWrites` |
+| a reaction that writes without reading is not scheduled again | ported | `ReactiveSetParityTest.writerIsNotScheduledAgain` |
+| sees the final picture when a run writes several times | merged into | `ReactiveSetParityTest.coalescesSeveralWrites` |
+| does not subscribe a read made while recording is paused | ported | `ReactiveSetParityTest.pausedReadDoesNotSubscribe` |
+| does not run a disposed reaction, including one already queued | ported | `ReactiveSetParityTest.disposedReactionDoesNotRun` |
+| does not run reactions after the reactor is disposed | ported | `ReactiveSetParityTest.disposedReactionDoesNotRun` |
+| keeps an old picture intact after later writes | ported | `ReactiveSetParityTest.keepsAnOldPictureIntact` |
+| reuses the empty picture and the current picture when nothing changes | ported | `ReactiveSetParityTest.reusesThePictureWhenNothingChanges` |
+| diffs unsorted changes as removals and updates, then additions | ported | `ReactiveSetParityTest.diffsAndTreatsNullPreviousAsEmpty` |
+| diffs a sorted set in compare order | deliberate difference | This JS case is the sorted option on ReactiveSet; Java uses ReactiveSortedSet. |
+| treats a null previous as empty and rejects a picture from another set | ported | `ReactiveSetParityTest.diffsAndTreatsNullPreviousAsEmpty` |
 
 ## reactiveSortedDictionary.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| constructs empty or from entries, keeping first value and sorting by key | merged into | `collections/ReactiveSortedDictionaryTest` & `BlockTreeTest` |
-| rejects null keys and accepts null/undefined values | deliberate difference | Java has no `undefined`; `BlockTree.defaultCompare` orders `null` keys first and accepts `null` values |
-| keeps stored key instance on value update and propagates throwing valueEquals | merged into | `collections/ReactiveSortedDictionaryTest` & `BlockTreeTest` |
-| diffs in comparer order, shares blocks, and rejects cross-owner diff | ported | `collections/ReactiveSortedDictionaryTest` & `BlockTreeTest` |
-| supports atomic apply and exchange | ported | `collections/ReactiveSortedDictionaryTest` & `BlockTreeTest` |
-| matches a reference Map across 400 randomized edits | merged into | `collections/ReactiveSortedDictionaryTest` & `BlockTreeTest` |
-| subscribes granularly to presence vs value and subscribes before get throws | merged into | `collections/ReactiveSortedDictionaryTest` & `BlockTreeTest` |
-| exposes Version static property | merged into | `collections/ReactiveSortedDictionaryTest` & `BlockTreeTest` |
+| constructs empty or from entries, keeping first value and sorting by key | ported | `OtherCollectionsParityTest.sortedDictionaryConstructsSortedByKey` |
+| rejects null keys and accepts null/undefined values | deliberate difference | Java has no undefined; null values are accepted. |
+| keeps stored key instance on value update and propagates throwing valueEquals | merged into | `OtherCollectionsParityTest.sortedDictionaryOrderAndPresence` |
+| diffs in comparer order, shares blocks, and rejects cross-owner diff | merged into | `BlockTreeTest.structuralSharingAndDiff` |
+| supports atomic apply and exchange | ported | `OtherCollectionsParityTest.sortedDictionaryRefusesWholeAssignment` |
+| matches a reference Map across 400 randomized edits | merged into | `BlockTreeTest.insertFindIterateAndIndexAcrossSplits` |
+| subscribes granularly to presence vs value and subscribes before get throws | ported | `OtherCollectionsParityTest.sortedDictionaryGetSubscribesBeforeThrow` |
+| exposes Version static property | deliberate difference | Java exposes the snapshot as a nested class, not a static Version property. |
 
 ## reactiveSortedSet.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| constructs empty or from items, keeping first instance and sorting in order | merged into | `collections/ReactiveSortedSetTest` & `BlockTreeTest` |
-| rejects null or non-iterable items and invalid options | merged into | `collections/ReactiveSortedSetTest` & `BlockTreeTest` |
-| sorts null first with default compare | merged into | `collections/ReactiveSortedSetTest` & `BlockTreeTest` |
-| supports descending comparer for enumeration and diff | ported | `collections/ReactiveSortedSetTest` & `BlockTreeTest` |
-| keeps held pictures immutable and shares untouched blocks across edits | ported | `collections/ReactiveSortedSetTest` & `BlockTreeTest` |
-| throws ReactiveException when diffing pictures from different sets | ported | `collections/ReactiveSortedSetTest` & `BlockTreeTest` |
-| supports clear, set (keeping stored instances), and atomic apply | merged into | `collections/ReactiveSortedSetTest` & `BlockTreeTest` |
-| builds, sorts, and empties cleanly for every size 0..60 | merged into | `collections/ReactiveSortedSetTest` & `BlockTreeTest` |
-| matches a reference Set across 400 randomized edits | ported | `collections/ReactiveSortedSetTest` & `BlockTreeTest` |
-| triggers whole-set and per-element presence reactions accurately | ported | `collections/ReactiveSortedSetTest` & `BlockTreeTest` |
-| exposes Version static property | merged into | `collections/ReactiveSortedSetTest` & `BlockTreeTest` |
+| constructs empty or from items, keeping first instance and sorting in order | ported | `OtherCollectionsParityTest.sortedSetConstructsSorted` |
+| rejects null or non-iterable items and invalid options | merged into | `OtherCollectionsParityTest.sortedSetConstructsSorted` |
+| sorts null first with default compare | merged into | `OtherCollectionsParityTest.sortedSetConstructsSorted` |
+| supports descending comparer for enumeration and diff | ported | `OtherCollectionsParityTest.sortedSetDescendingComparer` |
+| keeps held pictures immutable and shares untouched blocks across edits | ported | `OtherCollectionsParityTest.sortedSetKeepsOldPicture` |
+| throws ReactiveException when diffing pictures from different sets | merged into | `BlockTreeTest.structuralSharingAndDiff` |
+| supports clear, set (keeping stored instances), and atomic apply | ported | `OtherCollectionsParityTest.sortedSetClearSetAndSizes` |
+| builds, sorts, and empties cleanly for every size 0..60 | ported | `OtherCollectionsParityTest.sortedSetClearSetAndSizes` |
+| matches a reference Set across 400 randomized edits | merged into | `BlockTreeTest.insertFindIterateAndIndexAcrossSplits` |
+| triggers whole-set and per-element presence reactions accurately | ported | `OtherCollectionsParityTest.sortedSetPresenceReactions` |
+| exposes Version static property | deliberate difference | Java exposes the snapshot as a nested class, not a static Version property. |
 
 ## register.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| stores the initial value and does not trigger | merged into | `RegisterTest` |
-| uses undefined when no initial value is given | deliberate difference | Java has no `undefined`; `new Register<>()` initializes to `null` |
-| keeps its name | merged into | `RegisterTest` |
-| uses Object.is, so NaN matches and -0 does not match 0 | merged into | `RegisterTest` |
-| uses a custom equals function | merged into | `RegisterTest` |
-| lets a throwing equals reach the writer and stores nothing | merged into | `RegisterTest` |
-| rejects an equals option that is not a function | merged into | `RegisterTest` |
-| setValue reports whether the value changed and exchange does not subscribe | merged into | `RegisterTest` |
-| subscribes on read and reruns readers when the value changes | merged into | `RegisterTest` |
-| reruns readers when triggered and ignores a paused read | merged into | `RegisterTest` |
+| stores the initial value and does not trigger | ported | `RegisterParityTest.storesTheInitialValueAndDoesNotTrigger` |
+| uses undefined when no initial value is given | deliberate difference | Java uses null when no initial value is given; there is no undefined. |
+| keeps its name | ported | `RegisterParityTest.keepsItsName` |
+| uses Object.is, so NaN matches and -0 does not match 0 | ported | `RegisterParityTest.nanMatchesAndNegativeZeroDoesNotMatchZero` |
+| uses a custom equals function | ported | `RegisterParityTest.usesACustomEqualsFunction` |
+| lets a throwing equals reach the writer and stores nothing | ported | `RegisterParityTest.letsAThrowingEqualsReachTheWriterAndStoresNothing` |
+| rejects an equals option that is not a function | deliberate difference | Java equality is a typed BiPredicate, so a non-function cannot be passed. |
+| setValue reports whether the value changed and exchange does not subscribe | ported | `RegisterParityTest.setValueReportsWhetherTheValueChangedAndExchangeDoesNotSubscribe` |
+| subscribes on read and reruns readers when the value changes | ported | `RegisterParityTest.subscribesOnReadAndRerunsReadersWhenTheValueChanges` |
+| reruns readers when triggered and ignores a paused read | ported | `RegisterParityTest.rerunsReadersWhenTriggeredAndIgnoresAPausedRead` |
 
 ## scheduler.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| uses the current scheduler, then the default, and throws when both are missing | merged into | `SchedulerTest` |
-| rejects an empty name and runs work passed to run | ported | `SchedulerTest` |
-| refuses run while another scheduler is current | ported | `SchedulerTest` |
-| runs due reactions queued before the turn together on the first microtask | merged into | `SchedulerTest` |
-| does not run queued work after shutdown, and a second shutdown does nothing | ported | `SchedulerTest` |
-| lets the running reaction finish and be the last work | ported | `SchedulerTest` |
-| shuts every scheduler down and does not wait for the current one | ported | `SchedulerTest` |
-| warns when no handler is attached and when a handler throws | ported | `SchedulerTest` |
-| runs a reaction on a microtask and a delay on a timer | merged into | `SchedulerTest` |
-| does not move time until advance is called | ported | `SchedulerTest` |
-| drains twenty due actions in one scheduled turn | ported | `SchedulerTest` |
-| yields with setTimeout(0) when the item budget is used up, then resumes | merged into | `SchedulerTest` |
-| yields when the time budget is used up, then resumes | ported | `SchedulerTest` |
-| stops the batch when shutdown is called inside an item | ported | `SchedulerTest` |
-| lets a reaction that retriggers itself yield, so shutdown can finish | ported | `SchedulerTest` |
-| rejects a negative batch budget | ported | `SchedulerTest` |
+| uses the current scheduler, then the default, and throws when both are missing | ported | `SchedulerParityTest.usesTheCurrentSchedulerThenTheDefaultAndThrowsWhenBothAreMissing` |
+| rejects an empty name and runs work passed to run | ported | `SchedulerParityTest.rejectsAnEmptyNameAndRunsWorkPassedToRun` |
+| refuses run while another scheduler is current | ported | `SchedulerParityTest.refusesRunWhileAnotherSchedulerIsCurrent` |
+| runs due reactions queued before the turn together on the first microtask | ported | `SchedulerParityTest.runsDueReactionsQueuedBeforeTheTurnTogetherOnTheFirstMicrotask` |
+| does not run queued work after shutdown, and a second shutdown does nothing | ported | `SchedulerParityTest.doesNotRunQueuedWorkAfterShutdownAndASecondShutdownDoesNothing` |
+| lets the running reaction finish and be the last work | ported | `SchedulerParityTest.letsTheRunningReactionFinishAndBeTheLastWork` |
+| shuts every scheduler down and does not wait for the current one | ported | `SchedulerParityTest.shutsEverySchedulerDownAndDoesNotWaitForTheCurrentOne` |
+| warns when no handler is attached and when a handler throws | ported | `SchedulerParityTest.warnsWhenNoHandlerIsAttachedAndWhenAHandlerThrows` |
+| runs a reaction on a microtask and a delay on a timer | ported | `SchedulerParityTest.runsAReactionOnTheSchedulerThreadAndADelayOnATimer` |
+| does not move time until advance is called | ported | `SchedulerParityTest.doesNotMoveTimeUntilAdvanceIsCalled` |
+| drains twenty due actions in one scheduled turn | ported | `SchedulerParityTest.drainsTwentyDueActionsInOneScheduledTurn` |
+| yields with setTimeout(0) when the item budget is used up, then resumes | ported | `SchedulerParityTest.yieldsWithAZeroDelayTimerWhenTheItemBudgetIsUsedUpThenResumes` |
+| yields when the time budget is used up, then resumes | ported | `SchedulerParityTest.yieldsWhenTheTimeBudgetIsUsedUpThenResumes` |
+| stops the batch when shutdown is called inside an item | ported | `SchedulerParityTest.stopsTheBatchWhenShutdownIsCalledInsideAnItem` |
+| lets a reaction that retriggers itself yield, so shutdown can finish | ported | `SchedulerParityTest.letsAReactionThatRetriggersItselfYieldSoShutdownCanFinish` |
+| rejects a negative batch budget | ported | `SchedulerParityTest.rejectsANegativeBatchBudget` |
 
 ## semantics.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| updates a computed register only when the result changes | merged into | `SemanticsTest` |
-| disposes a replaced computed value after the write | merged into | `SemanticsTest` |
-| leaves the computed register unchanged when the function throws | ported | `SemanticsTest` |
-| records nothing when the same function is called outside a reaction | merged into | `SemanticsTest` |
-| queues a reaction created by another reaction | ported | `SemanticsTest` |
-| attributes a read inside equals to the running reaction | ported | `SemanticsTest` |
-| queues every reader without changing the value | merged into | `SemanticsTest` |
-| does not subscribe during a trigger | ported | `SemanticsTest` |
+| updates a computed register only when the result changes | ported | `SemanticsParityTest.updatesAComputedRegisterOnlyWhenTheResultChanges` |
+| disposes a replaced computed value after the write | ported | `SemanticsParityTest.disposesAReplacedComputedValueAfterTheWrite` |
+| leaves the computed register unchanged when the function throws | ported | `SemanticsParityTest.leavesTheComputedRegisterUnchangedWhenTheFunctionThrows` |
+| records nothing when the same function is called outside a reaction | ported | `SemanticsParityTest.recordsNothingWhenTheSameFunctionIsCalledOutsideAReaction` |
+| queues a reaction created by another reaction | ported | `SemanticsParityTest.queuesAReactionCreatedByAnotherReaction` |
+| attributes a read inside equals to the running reaction | ported | `SemanticsParityTest.attributesAReadInsideEqualsToTheRunningReaction` |
+| queues every reader without changing the value | ported | `SemanticsParityTest.queuesEveryReaderWithoutChangingTheValue` |
+| does not subscribe during a trigger | ported | `SemanticsParityTest.doesNotSubscribeDuringATrigger` |
 
 ## timing.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| runs a delayed trigger at the earliest requested time | merged into | `TimingTest` |
-| moves a future start to now when an ordinary trigger or a write arrives | ported | `TimingTest` |
-| holds a queued reaction until the later suspension | ported | `TimingTest` |
-| does not run a reaction that is only suspended | ported | `TimingTest` |
-| lets a run schedule its own next time, and a hold remembers a trigger | merged into | `TimingTest` |
-| runs at the later of a future start and a suspension | ported | `TimingTest` |
-| clears a suspension when the reaction is disposed | ported | `TimingTest` |
-| waits to run a delayed action and drops it when shutdown begins | ported | `TimingTest` |
-| rejects a negative delay | ported | `TimingTest` |
+| runs a delayed trigger at the earliest requested time | ported | `TimingParityTest.runsADelayedTriggerAtTheEarliestRequestedTime` |
+| moves a future start to now when an ordinary trigger or a write arrives | ported | `TimingParityTest.movesAFutureStartToNowWhenAnOrdinaryTriggerOrAWriteArrives` |
+| holds a queued reaction until the later suspension | ported | `TimingParityTest.holdsAQueuedReactionUntilTheLaterSuspension` |
+| does not run a reaction that is only suspended | ported | `TimingParityTest.doesNotRunAReactionThatIsOnlySuspended` |
+| lets a run schedule its own next time, and a hold remembers a trigger | ported | `TimingParityTest.letsARunScheduleItsOwnNextTimeAndAHoldRemembersATrigger` |
+| runs at the later of a future start and a suspension | ported | `TimingParityTest.runsAtTheLaterOfAFutureStartAndASuspension` |
+| clears a suspension when the reaction is disposed | ported | `TimingParityTest.clearsASuspensionWhenTheReactionIsDisposed` |
+| waits to run a delayed action and drops it when shutdown begins | ported | `TimingParityTest.waitsToRunADelayedActionAndDropsItWhenShutdownBegins` |
+| rejects a negative delay | ported | `TimingParityTest.rejectsANegativeDelay` |
 
 ## unwrap.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| reads and writes a plain register property as its value | deliberate difference | Java has no dynamic field proxies; use `Register<T>.value()` directly (see README) |
-| subscribes a reaction on read and reruns it on write | deliberate difference | Java has no dynamic field proxies; use `Register<T>.value()` directly (see README) |
-| does not subscribe a write, and leaves plain fields alone | deliberate difference | Java has no dynamic field proxies; use `Register<T>.value()` directly (see README) |
-| stores a register assigned to a new property and unwraps it afterwards | deliberate difference | Java has no dynamic field proxies; use `Register<T>.value()` directly (see README) |
-| keeps a ReactiveList property as the list | deliberate difference | Java has no dynamic field proxies; use `Register<T>.value()` directly (see README) |
-| throws a TypeError for null, undefined, and primitives | deliberate difference | Java has no dynamic field proxies; use `Register<T>.value()` directly (see README) |
-| stores registers assigned after super() and unwraps them on read | deliberate difference | Java has no dynamic field proxies; use `Register<T>.value()` directly (see README) |
-| reads and writes through methods, and keeps instanceof | deliberate difference | Java has no dynamic field proxies; use `Register<T>.value()` directly (see README) |
-| subscribes reactions to reads through the object and methods | deliberate difference | Java has no dynamic field proxies; use `Register<T>.value()` directly (see README) |
-| keeps a ReactiveList field as the list | deliberate difference | Java has no dynamic field proxies; use `Register<T>.value()` directly (see README) |
-| works for a bare ReactiveObject | deliberate difference | Java has no dynamic field proxies; use `Register<T>.value()` directly (see README) |
+| reads and writes a plain register property as its value | deliberate difference | Java has no field proxies or reactive object wrapper; registers are read and written explicitly. |
+| subscribes a reaction on read and reruns it on write | deliberate difference | Java has no field proxies or reactive object wrapper; registers are read and written explicitly. |
+| does not subscribe a write, and leaves plain fields alone | deliberate difference | Java has no field proxies or reactive object wrapper; registers are read and written explicitly. |
+| stores a register assigned to a new property and unwraps it afterwards | deliberate difference | Java has no field proxies or reactive object wrapper; registers are read and written explicitly. |
+| keeps a ReactiveList property as the list | deliberate difference | Java has no field proxies or reactive object wrapper; registers are read and written explicitly. |
+| throws a TypeError for null, undefined, and primitives | deliberate difference | Java has no field proxies or reactive object wrapper; registers are read and written explicitly. |
+| stores registers assigned after super() and unwraps them on read | deliberate difference | Java has no field proxies or reactive object wrapper; registers are read and written explicitly. |
+| reads and writes through methods, and keeps instanceof | deliberate difference | Java has no field proxies or reactive object wrapper; registers are read and written explicitly. |
+| subscribes reactions to reads through the object and methods | deliberate difference | Java has no field proxies or reactive object wrapper; registers are read and written explicitly. |
+| keeps a ReactiveList field as the list | deliberate difference | Java has no field proxies or reactive object wrapper; registers are read and written explicitly. |
+| works for a bare ReactiveObject | deliberate difference | Java has no field proxies or reactive object wrapper; registers are read and written explicitly. |
 
 ## when.test.js
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| runs the action once when the predicate is already true, but not inline | ported | `WhenTest` |
-| waits until a later write makes the predicate true | merged into | `WhenTest` |
-| checks a predicate over several registers and ignores changes that leave it false | ported | `WhenTest` |
-| does not subscribe to a register the predicate stopped reading | ported | `WhenTest` |
-| fires only once and drops its reaction, so later writes do not check again | merged into | `WhenTest` |
-| does not run again when the action writes a register the predicate read | ported | `WhenTest` |
-| runs the action paused, so registers it reads do not become dependencies | merged into | `WhenTest` |
-| treats a truthy predicate result as true | merged into | `WhenTest` |
-| accepts a null action and still discards the waiting reaction | ported | `WhenTest` |
-| is cancelled by disposing the reactor before the condition holds | merged into | `WhenTest` |
-| is cancelled by clearing the reactor, and by disposal before the first check | merged into | `WhenTest` |
-| creates nothing on a disposed reactor | ported | `WhenTest` |
-| reports an exception from the predicate and keeps waiting | ported | `WhenTest` |
-| reports an exception from the action, which has already been discarded | ported | `WhenTest` |
-| runs on the reactor's explicit scheduler, not on another one | merged into | `WhenTest` |
-| uses the default scheduler when the reactor is created without one | merged into | `WhenTest` |
-| uses the ambient scheduler when the reactor is created during its turn | ported | `WhenTest` |
+| runs the action once when the predicate is already true, but not inline | ported | `WhenParityTest.runsTheActionOnceWhenThePredicateIsAlreadyTrueButNotInline` |
+| waits until a later write makes the predicate true | ported | `WhenParityTest.waitsUntilALaterWriteMakesThePredicateTrue` |
+| checks a predicate over several registers and ignores changes that leave it false | ported | `WhenParityTest.checksAPredicateOverSeveralRegistersAndIgnoresChangesThatLeaveItFalse` |
+| does not subscribe to a register the predicate stopped reading | ported | `WhenParityTest.doesNotSubscribeToARegisterThePredicateStoppedReading` |
+| fires only once and drops its reaction, so later writes do not check again | ported | `WhenParityTest.firesOnlyOnceAndDropsItsReactionSoLaterWritesDoNotCheckAgain` |
+| does not run again when the action writes a register the predicate read | ported | `WhenParityTest.doesNotRunAgainWhenTheActionWritesARegisterThePredicateRead` |
+| runs the action paused, so registers it reads do not become dependencies | ported | `WhenParityTest.runsTheActionPausedSoRegistersItReadsDoNotBecomeDependencies` |
+| treats a truthy predicate result as true | deliberate difference | Java when takes a BooleanSupplier, so only true or false is possible. |
+| accepts a null action and still discards the waiting reaction | ported | `WhenParityTest.acceptsANullActionAndStillDiscardsTheWaitingReaction` |
+| is cancelled by disposing the reactor before the condition holds | ported | `WhenParityTest.isCancelledByDisposingTheReactorBeforeTheConditionHolds` |
+| is cancelled by clearing the reactor, and by disposal before the first check | ported | `WhenParityTest.isCancelledByClearingTheReactorAndByDisposalBeforeTheFirstCheck` |
+| creates nothing on a disposed reactor | ported | `WhenParityTest.createsNothingOnADisposedReactor` |
+| reports an exception from the predicate and keeps waiting | ported | `WhenParityTest.reportsAnExceptionFromThePredicateAndKeepsWaiting` |
+| reports an exception from the action, which has already been discarded | ported | `WhenParityTest.reportsAnExceptionFromTheActionWhichHasAlreadyBeenDiscarded` |
+| runs on the reactor's explicit scheduler, not on another one | ported | `WhenParityTest.runsOnTheReactorsExplicitSchedulerNotOnAnotherOne` |
+| uses the default scheduler when the reactor is created without one | ported | `WhenParityTest.usesTheDefaultSchedulerWhenTheReactorIsCreatedWithoutOne` |
+| uses the ambient scheduler when the reactor is created during its turn | ported | `WhenParityTest.usesTheAmbientSchedulerWhenTheReactorIsCreatedDuringItsTurn` |
 
-## Summary
-
-- **Total JS cases accounted for:** 332 / 332
-- **Ported / covered:** 127
-- **Merged into combined behaviour tests:** 182
-- **Deliberate Java differences:** 23 (11 `unwrap` proxy cases + 12 JS-only `undefined`/promise/sorted-option cases)
+Totals: 263 ported, 40 merged, 29 deliberate differences, 332 rows.

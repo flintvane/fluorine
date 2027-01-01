@@ -1,5 +1,6 @@
 package org.fluorine.collections;
 
+import java.util.Collection;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -9,6 +10,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiPredicate;
+import org.fluorine.ReactiveException;
 import org.fluorine.Register;
 import org.fluorine.Signal;
 import org.fluorine.collections.CollectionChanges.EntryChange;
@@ -21,7 +23,7 @@ import org.fluorine.collections.CollectionChanges.KeyValue;
  * @param <K> key type
  * @param <V> value type
  */
-public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.DictionaryVersion<K, V>> {
+public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveDictionary.DictionaryVersion<K, V>> {
 
     /** Immutable snapshot of a {@link ReactiveDictionary}. */
     public static final class DictionaryVersion<K, V> implements Iterable<KeyValue<K, V>> {
@@ -122,9 +124,10 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
     private final BiPredicate<? super V, ? super V> valueEquals;
     private final Signal countSignal = new Signal();
     private final SignalMap<K> keySignals;
+    private final SignalMap<K> presenceSignals;
 
     public ReactiveDictionary() {
-        this(null, null, null, null);
+        this(Map.of(), null, null, null);
     }
 
     public ReactiveDictionary(Map<? extends K, ? extends V> initial) {
@@ -148,6 +151,7 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
         this.keyEquals = keyEquals;
         this.valueEquals = valueEquals;
         this.keySignals = new SignalMap<>(keyEquals);
+        this.presenceSignals = new SignalMap<>(keyEquals);
         this.entries.addAll(fromMap(initial, keyEquals));
     }
 
@@ -155,9 +159,7 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
             Map<? extends K, ? extends V> map,
             BiPredicate<? super K, ? super K> keyEquals) {
         List<KeyValue<K, V>> out = new ArrayList<>();
-        if (map == null) {
-            return out;
-        }
+        Objects.requireNonNull(map, "initial");
         for (Map.Entry<? extends K, ? extends V> e : map.entrySet()) {
             int idx = -1;
             for (int i = 0; i < out.size(); i++) {
@@ -177,7 +179,7 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
     }
 
     public int size() {
-        countSignal.recordRead();
+        recordRead();
         synchronized (stateLock) {
             return entries.size();
         }
@@ -187,8 +189,9 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
         return size() == 0;
     }
 
+    /** Returns whether {@code key} is present. Subscribes to presence only: replacing the value does not rerun the reader. */
     public boolean containsKey(K key) {
-        keySignals.recordRead(key);
+        presenceSignals.recordRead(key);
         synchronized (stateLock) {
             return indexOfKeyLocked(key) >= 0;
         }
@@ -244,9 +247,10 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
             }
             next = new DictionaryVersion<>(entries, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         if (isNew) {
             countSignal.triggerReactions();
+            presenceSignals.trigger(key);
         }
         keySignals.trigger(key);
         return true;
@@ -268,8 +272,9 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
             entries.remove(idx);
             next = new DictionaryVersion<>(entries, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
+        presenceSignals.trigger(key);
         keySignals.trigger(key);
         return true;
     }
@@ -277,6 +282,7 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
     public void putAll(Map<? extends K, ? extends V> toAdd) {
         Objects.requireNonNull(toAdd, "toAdd");
         List<K> changedKeys = new ArrayList<>();
+        List<K> addedKeys = new ArrayList<>();
         boolean countChanged = false;
         DictionaryVersion<K, V> next;
         synchronized (stateLock) {
@@ -291,6 +297,7 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
                 } else {
                     entries.add(new KeyValue<>(e.getKey(), e.getValue()));
                     changedKeys.add(e.getKey());
+                    addedKeys.add(e.getKey());
                     countChanged = true;
                 }
             }
@@ -299,12 +306,15 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
             }
             next = new DictionaryVersion<>(entries, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         if (countChanged) {
             countSignal.triggerReactions();
         }
         for (K k : changedKeys) {
             keySignals.trigger(k);
+        }
+        for (K k : addedKeys) {
+            presenceSignals.trigger(k);
         }
     }
 
@@ -322,10 +332,11 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
             entries.clear();
             next = new DictionaryVersion<>(List.of(), keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         for (K k : removedKeys) {
             keySignals.trigger(k);
+            presenceSignals.trigger(k);
         }
     }
 
@@ -333,6 +344,7 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
         Objects.requireNonNull(replacement, "replacement");
         List<KeyValue<K, V>> nextEntries = fromMap(replacement, keyEquals);
         List<K> changedKeys = new ArrayList<>();
+        List<K> presenceChanged = new ArrayList<>();
         boolean countChanged;
         DictionaryVersion<K, V> next;
         synchronized (stateLock) {
@@ -341,10 +353,14 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
                 if (n == null || !SignalMap.same(o.value(), n.value(), valueEquals)) {
                     changedKeys.add(o.key());
                 }
+                if (n == null) {
+                    presenceChanged.add(o.key());
+                }
             }
             for (KeyValue<K, V> n : nextEntries) {
                 if (indexOfKeyLocked(n.key()) < 0) {
                     changedKeys.add(n.key());
+                    presenceChanged.add(n.key());
                 }
             }
             if (changedKeys.isEmpty()) {
@@ -355,12 +371,15 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
             entries.addAll(nextEntries);
             next = new DictionaryVersion<>(entries, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         if (countChanged) {
             countSignal.triggerReactions();
         }
         for (K k : changedKeys) {
             keySignals.trigger(k);
+        }
+        for (K k : presenceChanged) {
+            presenceSignals.trigger(k);
         }
     }
 
@@ -373,12 +392,98 @@ public final class ReactiveDictionary<K, V> extends Register<ReactiveDictionary.
         return -1;
     }
 
-    private KeyValue<K, V> findIn(List<KeyValue<K, V>> list, K key) {
+    private KeyValue<K, V> findInApply(List<KeyValue<K, V>> list, K key) {
         for (KeyValue<K, V> kv : list) {
             if (SignalMap.same(kv.key(), key, keyEquals)) {
                 return kv;
             }
         }
         return null;
+    }
+
+    /**
+     * Applies removed, then added, then updated changes as one net write.
+     * Returns {@code true} if the dictionary changed.
+     */
+    public boolean apply(Collection<EntryChange<K, V>> changes) {
+        Objects.requireNonNull(changes, "changes");
+        List<K> presence = new ArrayList<>();
+        List<K> values = new ArrayList<>();
+        DictionaryVersion<K, V> next;
+        synchronized (stateLock) {
+            List<KeyValue<K, V>> nxt = new ArrayList<>(entries);
+            for (EntryChange<K, V> ch : changes) {
+                if (ch.kind() == ChangeKind.REMOVED) {
+                    int idx = indexInApply(nxt, ch.key());
+                    if (idx < 0) {
+                        throw new ReactiveException("Apply cannot remove a key that is not in the dictionary.");
+                    }
+                    nxt.remove(idx);
+                }
+            }
+            for (EntryChange<K, V> ch : changes) {
+                if (ch.kind() == ChangeKind.ADDED) {
+                    if (indexInApply(nxt, ch.key()) >= 0) {
+                        throw new ReactiveException("Apply cannot add a key that is already in the dictionary.");
+                    }
+                    nxt.add(new KeyValue<>(ch.key(), ch.newValue()));
+                }
+            }
+            for (EntryChange<K, V> ch : changes) {
+                if (ch.kind() == ChangeKind.UPDATED) {
+                    int idx = indexInApply(nxt, ch.key());
+                    if (idx < 0) {
+                        throw new ReactiveException("Apply cannot update a key that is not in the dictionary.");
+                    }
+                    KeyValue<K, V> prev = nxt.get(idx);
+                    if (!SignalMap.same(prev.value(), ch.newValue(), valueEquals)) {
+                        nxt.set(idx, new KeyValue<>(prev.key(), ch.newValue()));
+                    }
+                }
+            }
+            for (KeyValue<K, V> n : nxt) {
+                KeyValue<K, V> o = findInApply(entries, n.key());
+                if (o == null) {
+                    presence.add(n.key());
+                    values.add(n.key());
+                } else if (o.key() != n.key() || !SignalMap.same(o.value(), n.value(), valueEquals)) {
+                    values.add(n.key());
+                }
+            }
+            for (KeyValue<K, V> o : entries) {
+                if (findInApply(nxt, o.key()) == null) {
+                    presence.add(o.key());
+                    values.add(o.key());
+                }
+            }
+            if (values.isEmpty() && presence.isEmpty()) {
+                return false;
+            }
+            entries.clear();
+            entries.addAll(nxt);
+            next = new DictionaryVersion<>(entries, keyEquals, valueEquals);
+        }
+        publishValue(next);
+        for (K k : presence) {
+            presenceSignals.trigger(k);
+        }
+        for (K k : values) {
+            keySignals.trigger(k);
+        }
+        return true;
+    }
+
+    private int indexInApply(List<KeyValue<K, V>> list, K key) {
+        for (int i = 0; i < list.size(); i++) {
+            if (SignalMap.same(list.get(i).key(), key, keyEquals)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private KeyValue<K, V> findIn(List<KeyValue<K, V>> list, K key) {
+        int i = indexInApply(list, key);
+        return i < 0 ? null : list.get(i);
     }
 }

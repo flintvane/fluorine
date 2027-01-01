@@ -16,7 +16,7 @@ import org.fluorine.collections.CollectionChanges.IndexChange;
  *
  * @param <T> element type
  */
-public final class ReactiveArray<T> extends Register<ReactiveArray.ArrayVersion<T>> {
+public final class ReactiveArray<T> extends ReactiveCollection<ReactiveArray.ArrayVersion<T>> implements Iterable<T> {
 
     /** Immutable snapshot of a {@link ReactiveArray}. */
     public static final class ArrayVersion<T> implements Iterable<T> {
@@ -123,6 +123,13 @@ public final class ReactiveArray<T> extends Register<ReactiveArray.ArrayVersion<
         return data.length;
     }
 
+    /** Walks a snapshot and subscribes to the whole array, even when the walk stops early. */
+    @Override
+    public Iterator<T> iterator() {
+        recordRead();
+        return value().iterator();
+    }
+
     @SuppressWarnings("unchecked")
     public T get(int index) {
         if (index < 0 || index >= data.length) {
@@ -148,7 +155,7 @@ public final class ReactiveArray<T> extends Register<ReactiveArray.ArrayVersion<
             data[index] = item;
             next = snapshotLocked();
         }
-        setValue(next);
+        publishValue(next);
         indexSignals[index].triggerReactions();
         return true;
     }
@@ -169,7 +176,7 @@ public final class ReactiveArray<T> extends Register<ReactiveArray.ArrayVersion<
             }
             next = snapshotLocked();
         }
-        setValue(next);
+        publishValue(next);
         for (int i : changed) {
             indexSignals[i].triggerReactions();
         }

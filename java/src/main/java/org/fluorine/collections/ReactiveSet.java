@@ -7,6 +7,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiPredicate;
+import org.fluorine.ReactiveException;
 import org.fluorine.Register;
 import org.fluorine.Signal;
 import org.fluorine.collections.CollectionChanges.ElementChange;
@@ -17,7 +18,7 @@ import org.fluorine.collections.CollectionChanges.ElementChange;
  *
  * @param <T> element type
  */
-public final class ReactiveSet<T> extends Register<ReactiveSet.SetVersion<T>> {
+public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVersion<T>> {
 
     /** Immutable snapshot of a {@link ReactiveSet}. */
     public static final class SetVersion<T> implements Iterable<T> {
@@ -86,7 +87,7 @@ public final class ReactiveSet<T> extends Register<ReactiveSet.SetVersion<T>> {
     private final SignalMap<T> elementSignals;
 
     public ReactiveSet() {
-        this(null, null, null);
+        this(List.of(), null, null);
     }
 
     public ReactiveSet(Collection<? extends T> initial) {
@@ -106,9 +107,7 @@ public final class ReactiveSet<T> extends Register<ReactiveSet.SetVersion<T>> {
 
     private static <T> List<T> dedup(Collection<? extends T> src, BiPredicate<? super T, ? super T> eq) {
         List<T> out = new ArrayList<>();
-        if (src == null) {
-            return out;
-        }
+        Objects.requireNonNull(src, "initial");
         for (T el : src) {
             boolean dup = false;
             for (T existing : out) {
@@ -125,7 +124,7 @@ public final class ReactiveSet<T> extends Register<ReactiveSet.SetVersion<T>> {
     }
 
     public int size() {
-        countSignal.recordRead();
+        recordRead();
         synchronized (stateLock) {
             return items.size();
         }
@@ -151,7 +150,7 @@ public final class ReactiveSet<T> extends Register<ReactiveSet.SetVersion<T>> {
             items.add(item);
             next = new SetVersion<>(items, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         elementSignals.trigger(item);
         return true;
@@ -167,7 +166,7 @@ public final class ReactiveSet<T> extends Register<ReactiveSet.SetVersion<T>> {
             items.remove(idx);
             next = new SetVersion<>(items, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         elementSignals.trigger(item);
         return true;
@@ -189,7 +188,7 @@ public final class ReactiveSet<T> extends Register<ReactiveSet.SetVersion<T>> {
             }
             next = new SetVersion<>(items, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         for (T el : added) {
             elementSignals.trigger(el);
@@ -207,7 +206,7 @@ public final class ReactiveSet<T> extends Register<ReactiveSet.SetVersion<T>> {
             items.clear();
             next = new SetVersion<>(List.of(), equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         for (T el : removed) {
             elementSignals.trigger(el);
@@ -239,7 +238,7 @@ public final class ReactiveSet<T> extends Register<ReactiveSet.SetVersion<T>> {
             items.addAll(nextItems);
             next = new SetVersion<>(items, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         if (countChanged) {
             countSignal.triggerReactions();
         }
@@ -264,5 +263,60 @@ public final class ReactiveSet<T> extends Register<ReactiveSet.SetVersion<T>> {
             }
         }
         return false;
+    }
+
+    /** Applies removed, then added, then updated changes as one net write. */
+    public boolean apply(Collection<CollectionChanges.ElementChange<T>> changes) {
+        Objects.requireNonNull(changes, "changes");
+        List<T> presence = new ArrayList<>();
+        boolean changed = false;
+        SetVersion<T> next;
+        synchronized (stateLock) {
+            List<T> nxt = new ArrayList<>(items);
+            for (var ch : changes) {
+                if (ch.kind() == ChangeKind.REMOVED) {
+                    int idx = indexIn(nxt, ch.element());
+                    if (idx < 0) throw new ReactiveException("Apply cannot remove an element that is not in the set.");
+                    nxt.remove(idx);
+                }
+            }
+            for (var ch : changes) {
+                if (ch.kind() == ChangeKind.ADDED) {
+                    if (indexIn(nxt, ch.element()) >= 0) throw new ReactiveException("Apply cannot add an element that is already in the set.");
+                    nxt.add(ch.element());
+                }
+            }
+            for (var ch : changes) {
+                if (ch.kind() == ChangeKind.UPDATED) {
+                    int idx = indexIn(nxt, ch.element());
+                    if (idx < 0) throw new ReactiveException("Apply cannot update an element that is not in the set.");
+                    if (nxt.get(idx) != ch.element()) {
+                        nxt.set(idx, ch.element());
+                        changed = true;
+                    }
+                }
+            }
+            for (T o : items) if (indexIn(nxt, o) < 0) { presence.add(o); changed = true; }
+            for (T n : nxt) if (indexIn(items, n) < 0) { presence.add(n); changed = true; }
+            if (!changed) {
+                for (int i = 0; i < nxt.size(); i++) {
+                    if (i >= items.size() || items.get(i) != nxt.get(i)) { changed = true; break; }
+                }
+            }
+            if (!changed) return false;
+            items.clear();
+            items.addAll(nxt);
+            next = new SetVersion<>(items, equalsFn);
+        }
+        publishValue(next);
+        for (T el : presence) elementSignals.trigger(el);
+        return true;
+    }
+
+    private int indexIn(List<T> list, T item) {
+        for (int i = 0; i < list.size(); i++) {
+            if (SignalMap.same(list.get(i), item, equalsFn)) return i;
+        }
+        return -1;
     }
 }

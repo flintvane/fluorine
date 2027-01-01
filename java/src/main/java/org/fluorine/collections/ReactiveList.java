@@ -17,7 +17,7 @@ import org.fluorine.collections.CollectionChanges.IndexChange;
  *
  * @param <T> element type
  */
-public final class ReactiveList<T> extends Register<ReactiveList.ListVersion<T>> {
+public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListVersion<T>> implements Iterable<T> {
 
     /** Immutable snapshot of a {@link ReactiveList}. */
     public static final class ListVersion<T> implements Iterable<T> {
@@ -89,7 +89,7 @@ public final class ReactiveList<T> extends Register<ReactiveList.ListVersion<T>>
     private final SignalMap<T> elementSignals;
 
     public ReactiveList() {
-        this(null, null, null);
+        this(List.of(), null, null);
     }
 
     public ReactiveList(Collection<? extends T> initial) {
@@ -101,18 +101,19 @@ public final class ReactiveList<T> extends Register<ReactiveList.ListVersion<T>>
     }
 
     public ReactiveList(Collection<? extends T> initial, String name, BiPredicate<? super T, ? super T> equalsFn) {
-        super(new ListVersion<>(initial == null ? List.of() : new ArrayList<>(initial), equalsFn),
+        super(new ListVersion<>(new ArrayList<>(java.util.Objects.requireNonNull(initial, "initial")), equalsFn),
               name, (a, b) -> a == b);
         this.equalsFn = equalsFn;
         this.elementSignals = new SignalMap<>(equalsFn);
-        if (initial != null) {
-            this.items.addAll(initial);
-        }
+        this.items.addAll(initial);
     }
 
-    /** Returns the list size and subscribes to count changes. */
+    /**
+     * Returns the list size and subscribes to the whole list, so the reader reruns whenever
+     * the list's picture changes (not only when the size changes).
+     */
     public int size() {
-        countSignal.recordRead();
+        recordRead();
         synchronized (stateLock) {
             return items.size();
         }
@@ -143,6 +144,29 @@ public final class ReactiveList<T> extends Register<ReactiveList.ListVersion<T>>
         }
     }
 
+    /**
+     * Returns the index of the first occurrence of {@code item}, or {@code -1}.
+     * Subscribes to the whole list, so any later change reruns the reader.
+     */
+    public int indexOf(T item) {
+        recordRead();
+        synchronized (stateLock) {
+            return indexOfLocked(item);
+        }
+    }
+
+    /**
+     * Walks a snapshot of the list and subscribes to the whole list, even when the walk
+     * is empty or stops early.
+     */
+    @Override
+    public Iterator<T> iterator() {
+        recordRead();
+        synchronized (stateLock) {
+            return new ArrayList<>(items).iterator();
+        }
+    }
+
     /** Returns whether {@code item} is present and subscribes to its presence transitions. */
     public boolean contains(T item) {
         elementSignals.recordRead(item);
@@ -162,7 +186,7 @@ public final class ReactiveList<T> extends Register<ReactiveList.ListVersion<T>>
             items.add(item);
             next = new ListVersion<>(items, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         indexSignals.trigger(idx);
         if (presenceChanged) {
@@ -172,23 +196,21 @@ public final class ReactiveList<T> extends Register<ReactiveList.ListVersion<T>>
 
     /** Inserts {@code item} at {@code index} (0..size). */
     public void insert(int index, T item) {
-        int newSize;
         boolean presenceChanged;
+        List<T> oldItems;
         ListVersion<T> next;
         synchronized (stateLock) {
             if (index < 0 || index > items.size()) {
                 throw new IndexOutOfBoundsException("Index " + index + " out of bounds for size " + items.size());
             }
+            oldItems = new ArrayList<>(items);
             presenceChanged = countOccurrencesLocked(item) == 0;
             items.add(index, item);
-            newSize = items.size();
             next = new ListVersion<>(items, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
-        for (int i = index; i < newSize; i++) {
-            indexSignals.trigger(i);
-        }
+        triggerShiftedIndexes(oldItems, next.items());
         if (presenceChanged) {
             elementSignals.trigger(item);
         }
@@ -214,7 +236,7 @@ public final class ReactiveList<T> extends Register<ReactiveList.ListVersion<T>>
             newAdded = !hadNew;
             next = new ListVersion<>(items, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         indexSignals.trigger(index);
         if (oldGone) {
             elementSignals.trigger(old);
@@ -228,23 +250,21 @@ public final class ReactiveList<T> extends Register<ReactiveList.ListVersion<T>>
     /** Removes and returns the element at {@code index}. */
     public T removeAt(int index) {
         T removed;
-        int oldSize;
         boolean presenceChanged;
+        List<T> oldItems;
         ListVersion<T> next;
         synchronized (stateLock) {
             if (index < 0 || index >= items.size()) {
                 throw new IndexOutOfBoundsException("Index " + index + " out of bounds for size " + items.size());
             }
-            oldSize = items.size();
+            oldItems = new ArrayList<>(items);
             removed = items.remove(index);
             presenceChanged = countOccurrencesLocked(removed) == 0;
             next = new ListVersion<>(items, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
-        for (int i = index; i < oldSize; i++) {
-            indexSignals.trigger(i);
-        }
+        triggerShiftedIndexes(oldItems, next.items());
         if (presenceChanged) {
             elementSignals.trigger(removed);
         }
@@ -285,7 +305,7 @@ public final class ReactiveList<T> extends Register<ReactiveList.ListVersion<T>>
             endIdx = items.size();
             next = new ListVersion<>(items, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         for (int i = startIdx; i < endIdx; i++) {
             indexSignals.trigger(i);
@@ -309,7 +329,7 @@ public final class ReactiveList<T> extends Register<ReactiveList.ListVersion<T>>
             items.clear();
             next = new ListVersion<>(items, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         for (int i = 0; i < oldSize; i++) {
             indexSignals.trigger(i);
@@ -358,7 +378,7 @@ public final class ReactiveList<T> extends Register<ReactiveList.ListVersion<T>>
             items.addAll(newList);
             next = new ListVersion<>(items, equalsFn);
         }
-        setValue(next);
+        publishValue(next);
         if (countChanged) {
             countSignal.triggerReactions();
         }
@@ -367,6 +387,26 @@ public final class ReactiveList<T> extends Register<ReactiveList.ListVersion<T>>
         }
         for (T el : presenceFlipped) {
             elementSignals.trigger(el);
+        }
+    }
+
+    /**
+     * Notifies watched indexes whose slot now holds a different value, or that gained or lost
+     * a value. A shifted index whose value is unchanged is not notified.
+     */
+    private void triggerShiftedIndexes(List<T> oldItems, List<T> newItems) {
+        for (Integer idx : indexSignals.keys()) {
+            if (idx == null || idx < 0) {
+                continue;
+            }
+            boolean oldHas = idx < oldItems.size();
+            boolean newHas = idx < newItems.size();
+            if (!oldHas && !newHas) {
+                continue;
+            }
+            if (oldHas != newHas || !SignalMap.same(oldItems.get(idx), newItems.get(idx), equalsFn)) {
+                indexSignals.trigger(idx);
+            }
         }
     }
 

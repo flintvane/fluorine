@@ -55,8 +55,8 @@ Reaction.pause(() -> log.add(otherRegister.value()));
 
 // Timed runs (milliseconds or java.time.Duration):
 Reaction r = reactor.add(() -> refresh());
-r.runAfter(Duration.ofMillis(200));
-r.runNotBefore(Duration.ofMillis(50)); // throttle
+Reaction.runAfter(Duration.ofMillis(200)); // inside the running reaction
+Reaction.runNotBefore(Duration.ofMillis(50)); // throttle, inside the running reaction
 r.suspend(100);                        // hold + trigger at t+100ms
 
 // Disposal drops subscriptions immediately and cancels any queued run:
@@ -141,4 +141,7 @@ clock.advance(100);     // advances virtual time by 100 ms
 - **No `undefined` / async promises:** Java has no `undefined` (only `null`), and reactions take `Runnable` (`void`) rather than returning a Promise/Task. Any work launched on another thread or `CompletableFuture` after a reaction returns is outside the recording scope.
 - **Disposal & pause:** disposing a reaction drops its subscriptions immediately and skips any already-queued run. A `PauseScope` belongs strictly to the reaction run that created it; closing it twice or after its run ends is a no-op.
 - **Pictures & collections:** all ten collections expose immutable snapshot versions via `.value()` with `.diff(previous)`, including `ReactiveQueue.QueueVersion`. Sorted ordering is provided by `ReactiveSortedSet` and `ReactiveSortedDictionary` (backed by `BlockTree`), and hashed structural sharing by `ReactiveHashedSet` and `ReactiveHashedDictionary` (backed by `HashTrie`).
+- **Timed runs:** `Reaction.runAfter` and `Reaction.runNotBefore` are static and act on the currently running reaction. Outside a reaction they do nothing. `reaction.suspend(delay)` holds a reaction without queueing a run by itself. A negative or non-finite delay throws `ReactiveException`.
+- **Recording scope:** a read records only while the run that started it is still active and only on the thread that started that run. A read on another thread, in a `CompletableFuture` started inside a reaction, or after the run has ended does not subscribe.
+- **Collections:** `setValue` and `exchange` are refused on every reactive collection. `containsKey` on the dictionaries and the multi-dictionary subscribes to presence only. `size()` / `count` subscribes to the whole collection. After an insert or removal, a shifted list index is notified only when the value at that index changed. `computed` rejects a reactive collection up front.
 - **Parity:** see [`JS-PARITY.md`](JS-PARITY.md) for the full 332-case mapping against the JavaScript test suite.

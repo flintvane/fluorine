@@ -46,7 +46,7 @@ public final class Reaction implements AutoCloseable {
 
     /** Returns {@code true} if a reaction is currently running and recording reads on this thread. */
     public static boolean isRecording() {
-        return Ambient.RECORDING_REACTION.get() != null;
+        return Ambient.recordingReaction() != null;
     }
 
     /**
@@ -56,15 +56,17 @@ public final class Reaction implements AutoCloseable {
      * <p>Outside a recording reaction (or when already paused), returns a no-op scope.
      */
     public static PauseScope pause() {
-        Reaction rec = Ambient.RECORDING_REACTION.get();
-        if (rec == null) {
+        Ambient.RunToken token = Ambient.recordingToken();
+        if (token == null) {
             return PauseScope.NOOP;
         }
+        Reaction rec = token.reaction;
         final long gen = rec.generation;
-        Ambient.RECORDING_REACTION.set(null);
+        Ambient.RECORDING_RUN.set(null);
         return new PauseScope(() -> {
-            if (Ambient.CURRENT_REACTION.get() == rec && rec.generation == gen && !rec.disposed) {
-                Ambient.RECORDING_REACTION.set(rec);
+            if (Ambient.CURRENT_REACTION.get() == rec && rec.generation == gen && !rec.disposed
+                    && token.active) {
+                Ambient.RECORDING_RUN.set(token);
             }
         });
     }
@@ -132,30 +134,40 @@ public final class Reaction implements AutoCloseable {
         trigger(Timing.durationToMillis(delay));
     }
 
-    /** Alias for {@link #trigger(double)}: schedules this reaction to run after {@code delayMs} ms. */
-    public void runAfter(double delayMs) {
-        trigger(delayMs);
+    /**
+     * Schedules the currently running reaction to run again after {@code delayMs} milliseconds.
+     * Does nothing when called outside a reaction.
+     */
+    public static void runAfter(double delayMs) {
+        double ms = Timing.normalizeDelay(delayMs);
+        Reaction current = Ambient.CURRENT_REACTION.get();
+        if (current == null) {
+            return;
+        }
+        current.trigger(ms);
     }
 
-    /** Alias for {@link #trigger(Duration)}: schedules this reaction to run after {@code delay}. */
-    public void runAfter(Duration delay) {
-        trigger(delay);
+    /** Schedules the currently running reaction to run again after {@code delay}. Does nothing outside a reaction. */
+    public static void runAfter(Duration delay) {
+        runAfter(Timing.durationToMillis(delay));
     }
 
     /**
-     * Holds any scheduled or future run of this reaction until at least {@code delayMs} ms from now.
-     * Does not queue the reaction on its own, but triggers arriving during the hold still count.
+     * Holds the currently running reaction from running again until at least {@code delayMs}
+     * milliseconds from now. Does not queue a run by itself; a trigger during the hold still counts.
+     * Does nothing when called outside a reaction.
      */
-    public void runNotBefore(double delayMs) {
+    public static void runNotBefore(double delayMs) {
         double ms = Timing.normalizeDelay(delayMs);
-        if (disposed) {
+        Reaction current = Ambient.CURRENT_REACTION.get();
+        if (current == null || current.disposed) {
             return;
         }
-        scheduler.requeue(this, Timing.TimingChange.notBefore(scheduler.now() + ms));
+        current.scheduler.requeue(current, Timing.TimingChange.suspend(current.scheduler.now() + ms));
     }
 
-    /** Holds any scheduled or future run of this reaction until at least {@code delay} from now. */
-    public void runNotBefore(Duration delay) {
+    /** Holds the currently running reaction until at least {@code delay} from now. Does nothing outside a reaction. */
+    public static void runNotBefore(Duration delay) {
         runNotBefore(Timing.durationToMillis(delay));
     }
 
@@ -261,13 +273,15 @@ public final class Reaction implements AutoCloseable {
         }
         long gen = ++generation;
         Reaction prevCur = Ambient.CURRENT_REACTION.get();
-        Reaction prevRec = Ambient.RECORDING_REACTION.get();
+        Ambient.RunToken prevRec = Ambient.RECORDING_RUN.get();
+        Ambient.RunToken token = new Ambient.RunToken(this);
         Ambient.CURRENT_REACTION.set(this);
-        Ambient.RECORDING_REACTION.set(this);
+        Ambient.RECORDING_RUN.set(token);
         try {
             Reactive.safeInvoke(action);
         } finally {
-            Ambient.RECORDING_REACTION.set(prevRec);
+            token.active = false;
+            Ambient.RECORDING_RUN.set(prevRec);
             Ambient.CURRENT_REACTION.set(prevCur);
             if (disposed) {
                 unsubscribeAll();
@@ -286,13 +300,15 @@ public final class Reaction implements AutoCloseable {
             return;
         }
         Reaction prevCur = Ambient.CURRENT_REACTION.get();
-        Reaction prevRec = Ambient.RECORDING_REACTION.get();
+        Ambient.RunToken prevRec = Ambient.RECORDING_RUN.get();
+        Ambient.RunToken token = new Ambient.RunToken(this);
         Ambient.CURRENT_REACTION.set(this);
-        Ambient.RECORDING_REACTION.set(this);
+        Ambient.RECORDING_RUN.set(token);
         try {
             Reactive.safeInvoke(action);
         } finally {
-            Ambient.RECORDING_REACTION.set(prevRec);
+            token.active = false;
+            Ambient.RECORDING_RUN.set(prevRec);
             Ambient.CURRENT_REACTION.set(prevCur);
         }
     }

@@ -23,7 +23,7 @@ import org.fluorine.collections.CollectionChanges.KeyValue;
  * @param <V> value type
  */
 public final class ReactiveHashedDictionary<K, V>
-        extends Register<ReactiveHashedDictionary.HashedDictionaryVersion<K, V>> {
+        extends ReactiveCollection<ReactiveHashedDictionary.HashedDictionaryVersion<K, V>> {
 
     /** Immutable snapshot of a {@link ReactiveHashedDictionary}. */
     public static final class HashedDictionaryVersion<K, V> implements Iterable<KeyValue<K, V>> {
@@ -117,6 +117,7 @@ public final class ReactiveHashedDictionary<K, V>
     private final BiPredicate<? super V, ? super V> valueEquals;
     private final Signal countSignal = new Signal();
     private final SignalMap<K> keySignals;
+    private final SignalMap<K> presenceSignals;
 
     public ReactiveHashedDictionary() {
         this(null, null, null, null, null);
@@ -146,6 +147,7 @@ public final class ReactiveHashedDictionary<K, V>
         this.valueEquals = valueEquals;
         this.root = super.value().root;
         this.keySignals = new SignalMap<>(keyEquals);
+        this.presenceSignals = new SignalMap<>(keyEquals);
     }
 
     private static <K, V> HashedDictionaryVersion<K, V> buildInitial(
@@ -165,7 +167,7 @@ public final class ReactiveHashedDictionary<K, V>
     }
 
     public int size() {
-        countSignal.recordRead();
+        recordRead();
         synchronized (stateLock) {
             return HashTrie.count(root);
         }
@@ -175,8 +177,9 @@ public final class ReactiveHashedDictionary<K, V>
         return size() == 0;
     }
 
+    /** Returns whether {@code key} is present. Subscribes to presence only: replacing the value does not rerun the reader. */
     public boolean containsKey(K key) {
-        keySignals.recordRead(key);
+        presenceSignals.recordRead(key);
         synchronized (stateLock) {
             return HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals).found();
         }
@@ -228,9 +231,10 @@ public final class ReactiveHashedDictionary<K, V>
             root = res.root();
             next = new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         if (isNew) {
             countSignal.triggerReactions();
+            presenceSignals.trigger(key);
         }
         keySignals.trigger(key);
         return true;
@@ -250,8 +254,9 @@ public final class ReactiveHashedDictionary<K, V>
             root = res.root();
             next = new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
+        presenceSignals.trigger(key);
         keySignals.trigger(key);
         return true;
     }
@@ -259,6 +264,7 @@ public final class ReactiveHashedDictionary<K, V>
     public void putAll(Map<? extends K, ? extends V> toAdd) {
         Objects.requireNonNull(toAdd, "toAdd");
         List<K> changed = new ArrayList<>();
+        List<K> added = new ArrayList<>();
         boolean countChanged = false;
         HashedDictionaryVersion<K, V> next;
         synchronized (stateLock) {
@@ -277,6 +283,7 @@ public final class ReactiveHashedDictionary<K, V>
                     changed.add(e.getKey());
                     if (!res.replaced()) {
                         countChanged = true;
+                        added.add(e.getKey());
                     }
                 }
             }
@@ -286,12 +293,15 @@ public final class ReactiveHashedDictionary<K, V>
             root = cur;
             next = new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         if (countChanged) {
             countSignal.triggerReactions();
         }
         for (K k : changed) {
             keySignals.trigger(k);
+        }
+        for (K k : added) {
+            presenceSignals.trigger(k);
         }
     }
 
@@ -308,16 +318,18 @@ public final class ReactiveHashedDictionary<K, V>
             root = null;
             next = new HashedDictionaryVersion<>(null, hashFn, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         for (K k : removedKeys) {
             keySignals.trigger(k);
+            presenceSignals.trigger(k);
         }
     }
 
     public void replaceAll(Map<? extends K, ? extends V> replacement) {
         Objects.requireNonNull(replacement, "replacement");
         List<K> changed = new ArrayList<>();
+        List<K> presenceChanged = new ArrayList<>();
         boolean countChanged;
         HashedDictionaryVersion<K, V> next;
         synchronized (stateLock) {
@@ -338,7 +350,12 @@ public final class ReactiveHashedDictionary<K, V>
                     KeyValue::key,
                     keyEquals,
                     (a, b) -> SignalMap.same(a.value(), b.value(), valueEquals),
-                    d -> changed.add(d.newEntry() != null ? d.newEntry().key() : d.oldEntry().key()));
+                    d -> {
+                        changed.add(d.newEntry() != null ? d.newEntry().key() : d.oldEntry().key());
+                        if (d.kind() != ChangeKind.UPDATED) {
+                            presenceChanged.add(d.newEntry() != null ? d.newEntry().key() : d.oldEntry().key());
+                        }
+                    });
             if (changed.isEmpty()) {
                 return;
             }
@@ -346,12 +363,15 @@ public final class ReactiveHashedDictionary<K, V>
             root = newRoot;
             next = new HashedDictionaryVersion<>(root, hashFn, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         if (countChanged) {
             countSignal.triggerReactions();
         }
         for (K k : changed) {
             keySignals.trigger(k);
+        }
+        for (K k : presenceChanged) {
+            presenceSignals.trigger(k);
         }
     }
 }

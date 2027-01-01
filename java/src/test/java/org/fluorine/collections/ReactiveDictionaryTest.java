@@ -44,11 +44,11 @@ class ReactiveDictionaryTest {
         assertEquals(2, bRuns.get());
         assertEquals(2, sizeRuns.get());
 
-        // Updating "a" does NOT wake sizeRuns
+        // Updating "a" changes the picture, and size() subscribes to the whole dictionary
         assertTrue(dict.set("a", 10));
         clock.drain();
         assertEquals(2, aRuns.get());
-        assertEquals(2, sizeRuns.get());
+        assertEquals(3, sizeRuns.get());
 
         // Null key and null value supported
         assertTrue(dict.set(null, null));

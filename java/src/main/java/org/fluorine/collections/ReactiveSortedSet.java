@@ -17,7 +17,7 @@ import org.fluorine.collections.CollectionChanges.ElementChange;
  *
  * @param <T> element type
  */
-public final class ReactiveSortedSet<T> extends Register<ReactiveSortedSet.SortedSetVersion<T>> {
+public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSortedSet.SortedSetVersion<T>> {
 
     /** Immutable snapshot of a {@link ReactiveSortedSet}. */
     public static final class SortedSetVersion<T> implements Iterable<T> {
@@ -114,7 +114,7 @@ public final class ReactiveSortedSet<T> extends Register<ReactiveSortedSet.Sorte
     }
 
     public int size() {
-        countSignal.recordRead();
+        recordRead();
         synchronized (stateLock) {
             return BlockTree.count(root);
         }
@@ -146,7 +146,7 @@ public final class ReactiveSortedSet<T> extends Register<ReactiveSortedSet.Sorte
             root = res.root();
             next = new SortedSetVersion<>(root, comparator);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         elementSignals.trigger(item);
         return true;
@@ -162,7 +162,7 @@ public final class ReactiveSortedSet<T> extends Register<ReactiveSortedSet.Sorte
             root = res.root();
             next = new SortedSetVersion<>(root, comparator);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         elementSignals.trigger(item);
         return true;
@@ -187,7 +187,7 @@ public final class ReactiveSortedSet<T> extends Register<ReactiveSortedSet.Sorte
             root = cur;
             next = new SortedSetVersion<>(root, comparator);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         for (T el : added) {
             elementSignals.trigger(el);
@@ -205,7 +205,7 @@ public final class ReactiveSortedSet<T> extends Register<ReactiveSortedSet.Sorte
             root = null;
             next = new SortedSetVersion<>(null, comparator);
         }
-        setValue(next);
+        publishValue(next);
         countSignal.triggerReactions();
         for (T el : removed) {
             elementSignals.trigger(el);
@@ -236,7 +236,7 @@ public final class ReactiveSortedSet<T> extends Register<ReactiveSortedSet.Sorte
             root = newRoot;
             next = new SortedSetVersion<>(root, comparator);
         }
-        setValue(next);
+        publishValue(next);
         if (countChanged) {
             countSignal.triggerReactions();
         }

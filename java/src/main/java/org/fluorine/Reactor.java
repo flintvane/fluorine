@@ -172,6 +172,10 @@ public final class Reactor implements AutoCloseable {
         if (target == null) {
             throw new ReactiveException("computed requires a Register");
         }
+        if (target instanceof org.fluorine.collections.ReactiveCollection) {
+            throw new ReactiveException(
+                "computed requires a plain Register; a reactive collection has a read-only value");
+        }
         return add(name, () -> {
             T result = fn != null ? fn.get() : null;
             if (!disposeOld) {

@@ -20,7 +20,7 @@ import java.util.Objects;
  *   <li>{@link #advance(double)} moves time forward and runs everything that comes due in order.</li>
  * </ul>
  */
-public final class FakeClock implements Clock {
+public class FakeClock implements Clock {
 
     private static final int MAX_STEPS = 100_000;
 

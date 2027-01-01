@@ -22,7 +22,7 @@ import org.fluorine.collections.CollectionChanges.MultiEntryChange;
  * @param <V> value type
  */
 public final class ReactiveMultiDictionary<K, V>
-        extends Register<ReactiveMultiDictionary.MultiDictionaryVersion<K, V>> {
+        extends ReactiveCollection<ReactiveMultiDictionary.MultiDictionaryVersion<K, V>> {
 
     private record Group<K, V>(K key, List<V> values) {}
 
@@ -146,6 +146,7 @@ public final class ReactiveMultiDictionary<K, V>
     private final Signal keyCountSignal = new Signal();
     private final Signal totalCountSignal = new Signal();
     private final SignalMap<K> keySignals;
+    private final SignalMap<K> presenceSignals;
     private final SignalMap<KeyValue<K, V>> pairSignals;
 
     public ReactiveMultiDictionary() {
@@ -175,6 +176,7 @@ public final class ReactiveMultiDictionary<K, V>
                 ? valueEquals
                 : (valueCompare != null ? (a, b) -> valueCompare.compare(a, b) == 0 : null);
         this.keySignals = new SignalMap<>(this.keyEquals);
+        this.presenceSignals = new SignalMap<>(this.keyEquals);
         this.pairSignals = new SignalMap<>((a, b) ->
                 SignalMap.same(a.key(), b.key(), this.keyEquals)
                 && SignalMap.same(a.value(), b.value(), this.valueEquals));
@@ -184,14 +186,14 @@ public final class ReactiveMultiDictionary<K, V>
     }
 
     public int keyCount() {
-        keyCountSignal.recordRead();
+        recordRead();
         synchronized (stateLock) {
             return groups.size();
         }
     }
 
     public int totalCount() {
-        totalCountSignal.recordRead();
+        recordRead();
         synchronized (stateLock) {
             int total = 0;
             for (Group<K, V> g : groups) {
@@ -205,8 +207,9 @@ public final class ReactiveMultiDictionary<K, V>
         return keyCount() == 0;
     }
 
+    /** Returns whether {@code key} has at least one value. Subscribes to presence only: adding or removing another value under a key that stays present does not rerun the reader. */
     public boolean containsKey(K key) {
-        keySignals.recordRead(key);
+        presenceSignals.recordRead(key);
         synchronized (stateLock) {
             return findGroupIndexLocked(key) >= 0;
         }
@@ -264,10 +267,11 @@ public final class ReactiveMultiDictionary<K, V>
             }
             next = new MultiDictionaryVersion<>(groups, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         totalCountSignal.triggerReactions();
         if (keyAdded) {
             keyCountSignal.triggerReactions();
+            presenceSignals.trigger(key);
         }
         keySignals.trigger(key);
         pairSignals.trigger(new KeyValue<>(key, value));
@@ -294,10 +298,11 @@ public final class ReactiveMultiDictionary<K, V>
             }
             next = new MultiDictionaryVersion<>(groups, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         totalCountSignal.triggerReactions();
         if (keyRemoved) {
             keyCountSignal.triggerReactions();
+            presenceSignals.trigger(key);
         }
         keySignals.trigger(key);
         pairSignals.trigger(new KeyValue<>(key, value));
@@ -315,10 +320,11 @@ public final class ReactiveMultiDictionary<K, V>
             removedValues = new ArrayList<>(groups.remove(idx).values());
             next = new MultiDictionaryVersion<>(groups, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         keyCountSignal.triggerReactions();
         totalCountSignal.triggerReactions();
         keySignals.trigger(key);
+        presenceSignals.trigger(key);
         for (V v : removedValues) {
             pairSignals.trigger(new KeyValue<>(key, v));
         }
@@ -329,6 +335,7 @@ public final class ReactiveMultiDictionary<K, V>
         Objects.requireNonNull(pairs, "pairs");
         List<KeyValue<K, V>> addedPairs = new ArrayList<>();
         List<K> touchedKeys = new ArrayList<>();
+        List<K> addedKeys = new ArrayList<>();
         boolean keyCountChanged = false;
         MultiDictionaryVersion<K, V> next;
         synchronized (stateLock) {
@@ -339,6 +346,7 @@ public final class ReactiveMultiDictionary<K, V>
                     vals.add(kv.value());
                     groups.add(new Group<>(kv.key(), vals));
                     keyCountChanged = true;
+                    addedKeys.add(kv.key());
                     addedPairs.add(kv);
                     addDistinctKey(touchedKeys, kv.key());
                 } else {
@@ -357,13 +365,16 @@ public final class ReactiveMultiDictionary<K, V>
             sortGroupsLocked();
             next = new MultiDictionaryVersion<>(groups, keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         totalCountSignal.triggerReactions();
         if (keyCountChanged) {
             keyCountSignal.triggerReactions();
         }
         for (K k : touchedKeys) {
             keySignals.trigger(k);
+        }
+        for (K k : addedKeys) {
+            presenceSignals.trigger(k);
         }
         for (KeyValue<K, V> kv : addedPairs) {
             pairSignals.trigger(kv);
@@ -387,11 +398,12 @@ public final class ReactiveMultiDictionary<K, V>
             groups.clear();
             next = new MultiDictionaryVersion<>(List.of(), keyEquals, valueEquals);
         }
-        setValue(next);
+        publishValue(next);
         keyCountSignal.triggerReactions();
         totalCountSignal.triggerReactions();
         for (K k : removedKeys) {
             keySignals.trigger(k);
+            presenceSignals.trigger(k);
         }
         for (KeyValue<K, V> kv : removedPairs) {
             pairSignals.trigger(kv);
