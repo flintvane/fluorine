@@ -8,7 +8,10 @@ import org.fluorine.Register;
  *
  * <p>A collection is a {@link Register} whose value is an immutable snapshot maintained by the
  * collection itself. Whole-collection assignment through {@link #setValue} or {@link #exchange}
- * is refused; use the collection's own edit methods. {@link org.fluorine.Reactor#computed}
+ * is refused; use the collection's own edit methods.
+ *
+ * <p>Collections do not allow {@code null} elements, keys or values. Passing {@code null} throws
+ * {@link NullPointerException} before anything is recorded or changed. A plain {@link Register} may still hold {@code null}. {@link org.fluorine.Reactor#computed}
  * rejects a collection up front.
  *
  * @param <V> the snapshot type

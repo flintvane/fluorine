@@ -115,7 +115,7 @@ class JavaCollectionFixesTest {
         Runnable worker = () -> {
             try {
                 while (true) {
-                    Maybe<Integer> m = Thread.currentThread().getId() % 2 == 0 ? q.tryPopFront() : q.tryPopBack();
+                    java.util.Optional<Integer> m = Thread.currentThread().getId() % 2 == 0 ? q.tryPopFront() : q.tryPopBack();
                     if (m.isEmpty()) return;
                     taken.incrementAndGet();
                 }
@@ -132,44 +132,6 @@ class JavaCollectionFixesTest {
         assertTrue(q.isEmpty());
     }
 
-    @Test
-    void storedNullIsDistinctFromMissing() {
-        ReactiveQueue<String> q = new ReactiveQueue<>();
-        q.pushBack(null);
-        Maybe<String> peek = q.tryPeek();
-        assertTrue(peek.isPresent());
-        assertNull(peek.value());
-        Maybe<String> popped = q.tryPopFront();
-        assertTrue(popped.isPresent());
-        assertNull(popped.value());
-        assertTrue(q.tryPopFront().isEmpty());
-        q.pushFront(null);
-        Maybe<String> back = q.tryPopBack();
-        assertTrue(back.isPresent());
-        assertNull(back.value());
-        assertTrue(q.value().tryPeek().isEmpty());
-
-        ReactiveDictionary<String, String> d = new ReactiveDictionary<>();
-        d.set("k", null);
-        assertTrue(d.tryGet("k").isPresent());
-        assertNull(d.tryGet("k").value());
-        assertTrue(d.tryGet("missing").isEmpty());
-        assertTrue(d.value().tryGet("k").isPresent());
-
-        ReactiveSortedDictionary<String, String> sd = new ReactiveSortedDictionary<>();
-        sd.set("k", null);
-        assertTrue(sd.tryGet("k").isPresent());
-        assertNull(sd.tryGet("k").value());
-        assertTrue(sd.tryGet("missing").isEmpty());
-        assertTrue(sd.value().tryGet("k").isPresent());
-
-        ReactiveHashedDictionary<String, String> hd = new ReactiveHashedDictionary<>();
-        hd.set("k", null);
-        assertTrue(hd.tryGet("k").isPresent());
-        assertNull(hd.tryGet("k").value());
-        assertTrue(hd.tryGet("missing").isEmpty());
-        assertTrue(hd.value().tryGet("k").isPresent());
-    }
 
     @Test
     void diffRejectsAPictureFromAnotherCollectionExceptOnListsArraysAndQueues() {

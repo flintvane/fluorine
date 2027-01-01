@@ -246,7 +246,7 @@ class RegressionBugsTest {
         Scheduler s = new Scheduler(clock);
         Reactor rx = new Reactor(s);
         List<Register<?>> collections = List.of(
-            new ReactiveList<Integer>(), new ReactiveArray<Integer>(2), new ReactiveQueue<Integer>(),
+            new ReactiveList<Integer>(), new ReactiveArray<Integer>(2, 0), new ReactiveQueue<Integer>(),
             new ReactiveSet<Integer>(), new ReactiveSortedSet<Integer>(), new ReactiveHashedSet<Integer>(),
             new ReactiveDictionary<String, Integer>(), new ReactiveSortedDictionary<String, Integer>(),
             new ReactiveHashedDictionary<String, Integer>(), new ReactiveMultiDictionary<String, Integer>());

@@ -6,7 +6,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Objects;
 import org.fluorine.Register;
 import org.fluorine.Signal;
 import org.fluorine.collections.CollectionChanges.ElementChange;
@@ -39,6 +38,7 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
         }
 
         public boolean contains(T item) {
+            NonNull.element(item);
             return BlockTree.find(root, item, comparator).found();
         }
 
@@ -117,7 +117,7 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
         Comparator<? super T> cmp = comparator != null ? comparator : BlockTree::defaultCompare;
         BlockTree.Node<T> r = null;
         if (initial != null) {
-            for (T el : initial) {
+            for (T el : NonNull.elements(initial, "initial")) {
                 r = BlockTree.add(r, el, cmp, false, null).root();
             }
         }
@@ -136,6 +136,7 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
     }
 
     public boolean contains(T item) {
+        NonNull.element(item);
         elementSignals.recordRead(item);
         synchronized (stateLock) {
             return BlockTree.find(root, item, comparator).found();
@@ -148,6 +149,7 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
     }
 
     public boolean add(T item) {
+        NonNull.element(item);
         SortedSetVersion<T> next;
         synchronized (stateLock) {
             BlockTree.AddResult<T> res = BlockTree.add(root, item, comparator, false, null);
@@ -164,6 +166,7 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
     }
 
     public boolean remove(T item) {
+        NonNull.element(item);
         SortedSetVersion<T> next;
         synchronized (stateLock) {
             BlockTree.RemoveResult<T> res = BlockTree.remove(root, item, comparator);
@@ -180,12 +183,12 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
     }
 
     public void addAll(Collection<? extends T> toAdd) {
-        Objects.requireNonNull(toAdd, "toAdd");
+        var checkedInput = NonNull.elements(toAdd, "toAdd");
         List<T> added = new ArrayList<>();
         SortedSetVersion<T> next;
         synchronized (stateLock) {
             BlockTree.Node<T> cur = root;
-            for (T el : toAdd) {
+            for (T el : checkedInput) {
                 BlockTree.AddResult<T> res = BlockTree.add(cur, el, comparator, false, null);
                 if (res.changed()) {
                     cur = res.root();
@@ -224,13 +227,13 @@ public final class ReactiveSortedSet<T> extends ReactiveCollection<ReactiveSorte
     }
 
     public void replaceAll(Collection<? extends T> replacement) {
-        Objects.requireNonNull(replacement, "replacement");
+        var checkedInput = NonNull.elements(replacement, "replacement");
         List<T> flipped = new ArrayList<>();
         boolean countChanged;
         SortedSetVersion<T> next;
         synchronized (stateLock) {
             BlockTree.Node<T> newRoot = null;
-            for (T el : replacement) {
+            for (T el : checkedInput) {
                 newRoot = BlockTree.add(newRoot, el, comparator, false, null).root();
             }
             BlockTree.diff(root, newRoot, comparator, (a, b) -> true, d -> {

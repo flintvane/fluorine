@@ -117,12 +117,9 @@ class ReactiveListTest {
     }
 
     @Test
-    void customEqualityAndNullElements() {
+    void customEquality() {
         ReactiveList<String> list = new ReactiveList<>(List.of("Hi"), String::equalsIgnoreCase);
         assertFalse(list.set(0, "HI"));
         assertTrue(list.contains("hi"));
-        list.add(null);
-        assertTrue(list.contains(null));
-        assertNull(list.get(1));
     }
 }

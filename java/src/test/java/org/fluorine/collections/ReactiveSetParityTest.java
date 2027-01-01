@@ -92,11 +92,6 @@ class ReactiveSetParityTest {
         assertEquals(2, signed.size());
     }
 
-    @Test void storesNull() {
-        ReactiveSet<String> s = new ReactiveSet<>();
-        assertTrue(s.add(null));
-        assertTrue(s.contains(null));
-    }
 
     @Test void replacesTheWholeSetInOneWrite() {
         ReactiveSet<Integer> s = new ReactiveSet<>(List.of(1, 2));

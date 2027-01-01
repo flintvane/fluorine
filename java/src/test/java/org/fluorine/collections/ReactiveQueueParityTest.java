@@ -86,9 +86,9 @@ class ReactiveQueueParityTest {
     void distinguishesAnEmptyPopFromStoredValues() {
         ReactiveQueue<String> q = new ReactiveQueue<>();
         assertTrue(q.tryPopFront().isEmpty());
-        q.pushBack(null);
-        assertTrue(q.contains(null));
-        assertNull(q.popFront());
+        q.pushBack("");
+        assertTrue(q.contains(""));
+        assertEquals(java.util.Optional.of(""), q.tryPopFront());
         assertTrue(q.tryPopBack().isEmpty());
     }
 

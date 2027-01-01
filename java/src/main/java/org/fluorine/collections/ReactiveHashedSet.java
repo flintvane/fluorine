@@ -46,6 +46,7 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
         }
 
         public boolean contains(T item) {
+            NonNull.element(item);
             return HashTrie.find(root, item, hashFn, Function.identity(), equalsFn).found();
         }
 
@@ -126,7 +127,7 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
         BiPredicate<? super T, ? super T> ef = equalsFn != null ? equalsFn : Objects::equals;
         HashTrie.Node<T> r = null;
         if (initial != null) {
-            for (T el : initial) {
+            for (T el : NonNull.elements(initial, "initial")) {
                 r = HashTrie.add(r, el, hf, Function.identity(), ef, false, null).root();
             }
         }
@@ -145,6 +146,7 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
     }
 
     public boolean contains(T item) {
+        NonNull.element(item);
         elementSignals.recordRead(item);
         synchronized (stateLock) {
             return HashTrie.find(root, item, hashFn, Function.identity(), equalsFn).found();
@@ -152,6 +154,7 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
     }
 
     public boolean add(T item) {
+        NonNull.element(item);
         HashedSetVersion<T> next;
         synchronized (stateLock) {
             var res = HashTrie.add(root, item, hashFn, Function.identity(), equalsFn, false, null);
@@ -168,6 +171,7 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
     }
 
     public boolean remove(T item) {
+        NonNull.element(item);
         HashedSetVersion<T> next;
         synchronized (stateLock) {
             var res = HashTrie.remove(root, item, hashFn, Function.identity(), equalsFn);
@@ -184,12 +188,12 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
     }
 
     public void addAll(Collection<? extends T> toAdd) {
-        Objects.requireNonNull(toAdd, "toAdd");
+        var checkedInput = NonNull.elements(toAdd, "toAdd");
         List<T> added = new ArrayList<>();
         HashedSetVersion<T> next;
         synchronized (stateLock) {
             HashTrie.Node<T> cur = root;
-            for (T el : toAdd) {
+            for (T el : checkedInput) {
                 var res = HashTrie.add(cur, el, hashFn, Function.identity(), equalsFn, false, null);
                 if (res.changed()) {
                     cur = res.root();
@@ -228,13 +232,13 @@ public final class ReactiveHashedSet<T> extends ReactiveCollection<ReactiveHashe
     }
 
     public void replaceAll(Collection<? extends T> replacement) {
-        Objects.requireNonNull(replacement, "replacement");
+        var checkedInput = NonNull.elements(replacement, "replacement");
         List<T> flipped = new ArrayList<>();
         boolean countChanged;
         HashedSetVersion<T> next;
         synchronized (stateLock) {
             HashTrie.Node<T> newRoot = null;
-            for (T el : replacement) {
+            for (T el : checkedInput) {
                 newRoot = HashTrie.add(newRoot, el, hashFn, Function.identity(), equalsFn, false, null).root();
             }
             HashTrie.diff(root, newRoot, Function.identity(), equalsFn, (a, b) -> true, d -> {

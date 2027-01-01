@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BiPredicate;
 import org.fluorine.ReactiveException;
 import org.fluorine.Register;
@@ -17,7 +18,7 @@ import org.fluorine.collections.CollectionChanges.KeyValue;
 
 /**
  * A reactive key-value dictionary with immutable {@link DictionaryVersion} snapshots and
- * per-key / count subscriptions. Accepts {@code null} keys and values.
+ * per-key / count subscriptions. Does not accept {@code null} keys or values.
  *
  * @param <K> key type
  * @param <V> value type
@@ -61,10 +62,12 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
         }
 
         public boolean containsKey(K key) {
+            NonNull.key(key);
             return findEntry(key) != null;
         }
 
         public V get(K key) {
+            NonNull.key(key);
             KeyValue<K, V> kv = findEntry(key);
             if (kv == null) {
                 throw new NoSuchElementException("Key not found: " + key);
@@ -72,9 +75,10 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
             return kv.value();
         }
 
-        public Maybe<V> tryGet(K key) {
+        public Optional<V> tryGet(K key) {
+            NonNull.key(key);
             KeyValue<K, V> kv = findEntry(key);
-            return kv == null ? Maybe.empty() : Maybe.of(kv.value());
+            return kv == null ? Optional.empty() : Optional.of(kv.value());
         }
 
         private KeyValue<K, V> findEntry(K key) {
@@ -162,7 +166,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
         this.valueEquals = valueEquals;
         this.keySignals = new SignalMap<>(keyEquals);
         this.presenceSignals = new SignalMap<>(keyEquals);
-        this.entries.addAll(fromMap(initial, keyEquals));
+        this.entries.addAll(peekValue().entries());
     }
 
     private static <K, V> List<KeyValue<K, V>> fromMap(
@@ -170,7 +174,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
             BiPredicate<? super K, ? super K> keyEquals) {
         List<KeyValue<K, V>> out = new ArrayList<>();
         Objects.requireNonNull(map, "initial");
-        for (Map.Entry<? extends K, ? extends V> e : map.entrySet()) {
+        for (Map.Entry<? extends K, ? extends V> e : NonNull.map(map, "initial")) {
             int idx = -1;
             for (int i = 0; i < out.size(); i++) {
                 if (SignalMap.same(out.get(i).key(), e.getKey(), keyEquals)) {
@@ -201,6 +205,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
 
     /** Returns whether {@code key} is present. Subscribes to presence only: replacing the value does not rerun the reader. */
     public boolean containsKey(K key) {
+        NonNull.key(key);
         presenceSignals.recordRead(key);
         synchronized (stateLock) {
             return indexOfKeyLocked(key) >= 0;
@@ -212,6 +217,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
      * then throws {@link NoSuchElementException} if missing.
      */
     public V get(K key) {
+        NonNull.key(key);
         keySignals.recordRead(key);
         synchronized (stateLock) {
             int idx = indexOfKeyLocked(key);
@@ -222,15 +228,17 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
         }
     }
 
-    public Maybe<V> tryGet(K key) {
+    public Optional<V> tryGet(K key) {
+        NonNull.key(key);
         keySignals.recordRead(key);
         synchronized (stateLock) {
             int idx = indexOfKeyLocked(key);
-            return idx < 0 ? Maybe.empty() : Maybe.of(entries.get(idx).value());
+            return idx < 0 ? Optional.empty() : Optional.of(entries.get(idx).value());
         }
     }
 
     public V getOrDefault(K key, V defaultValue) {
+        NonNull.key(key);
         keySignals.recordRead(key);
         synchronized (stateLock) {
             int idx = indexOfKeyLocked(key);
@@ -240,6 +248,8 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
 
     /** Sets {@code key} to {@code value}. Returns {@code true} if the dictionary changed. */
     public boolean set(K key, V value) {
+        NonNull.key(key);
+        NonNull.value(value);
         boolean isNew;
         DictionaryVersion<K, V> next;
         synchronized (stateLock) {
@@ -268,11 +278,14 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
 
     /** Alias for {@link #set(Object, Object)}. */
     public boolean put(K key, V value) {
+        NonNull.key(key);
+        NonNull.value(value);
         return set(key, value);
     }
 
     /** Removes {@code key}. Returns {@code true} if present and removed. */
     public boolean remove(K key) {
+        NonNull.key(key);
         DictionaryVersion<K, V> next;
         synchronized (stateLock) {
             int idx = indexOfKeyLocked(key);
@@ -290,13 +303,13 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
     }
 
     public void putAll(Map<? extends K, ? extends V> toAdd) {
-        Objects.requireNonNull(toAdd, "toAdd");
+        var checkedInput = NonNull.map(toAdd, "toAdd");
         List<K> changedKeys = new ArrayList<>();
         List<K> addedKeys = new ArrayList<>();
         boolean countChanged = false;
         DictionaryVersion<K, V> next;
         synchronized (stateLock) {
-            for (Map.Entry<? extends K, ? extends V> e : toAdd.entrySet()) {
+            for (Map.Entry<? extends K, ? extends V> e : checkedInput) {
                 int idx = indexOfKeyLocked(e.getKey());
                 if (idx >= 0) {
                     KeyValue<K, V> prev = entries.get(idx);
@@ -351,7 +364,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
     }
 
     public void replaceAll(Map<? extends K, ? extends V> replacement) {
-        Objects.requireNonNull(replacement, "replacement");
+        NonNull.map(replacement, "replacement");
         List<KeyValue<K, V>> nextEntries = fromMap(replacement, keyEquals);
         List<K> changedKeys = new ArrayList<>();
         List<K> presenceChanged = new ArrayList<>();
@@ -416,13 +429,13 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
      * Returns {@code true} if the dictionary changed.
      */
     public boolean apply(Collection<EntryChange<K, V>> changes) {
-        Objects.requireNonNull(changes, "changes");
+        var checkedInput = NonNull.entryChanges(changes);
         List<K> presence = new ArrayList<>();
         List<K> values = new ArrayList<>();
         DictionaryVersion<K, V> next;
         synchronized (stateLock) {
             List<KeyValue<K, V>> nxt = new ArrayList<>(entries);
-            for (EntryChange<K, V> ch : changes) {
+            for (EntryChange<K, V> ch : checkedInput) {
                 if (ch.kind() == ChangeKind.REMOVED) {
                     int idx = indexInApply(nxt, ch.key());
                     if (idx < 0) {
@@ -431,7 +444,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
                     nxt.remove(idx);
                 }
             }
-            for (EntryChange<K, V> ch : changes) {
+            for (EntryChange<K, V> ch : checkedInput) {
                 if (ch.kind() == ChangeKind.ADDED) {
                     if (indexInApply(nxt, ch.key()) >= 0) {
                         throw new ReactiveException("Apply cannot add a key that is already in the dictionary.");
@@ -439,7 +452,7 @@ public final class ReactiveDictionary<K, V> extends ReactiveCollection<ReactiveD
                     nxt.add(new KeyValue<>(ch.key(), ch.newValue()));
                 }
             }
-            for (EntryChange<K, V> ch : changes) {
+            for (EntryChange<K, V> ch : checkedInput) {
                 if (ch.kind() == ChangeKind.UPDATED) {
                     int idx = indexInApply(nxt, ch.key());
                     if (idx < 0) {

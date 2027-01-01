@@ -48,7 +48,7 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| starts from a length or an iterable and does not need a scheduler | ported | `ReactiveArrayParityTest.startsFromALengthOrAnIterableAndDoesNotNeedAScheduler` |
+| starts from a length or an iterable and does not need a scheduler | deliberate difference | JS creates empty slots from a length alone; Java requires a non-null fill value for a non-empty array because collections reject null. `ReactiveArrayParityTest.startsFromALengthOrAnIterableAndDoesNotNeedAScheduler`, `CollectionNullTest.constructorsRejectNullInitialElementsKeysAndValues`. |
 | copies an iterable and keeps later edits of the source off the array | ported | `ReactiveArrayParityTest.copiesAnIterableAndKeepsLaterEditsOfTheSourceOffTheArray` |
 | rejects a missing source, null, a non-iterable, a bad length, and bad options | ported | `ReactiveArrayParityTest.rejectsABadLengthAndNullSource` |
 | keeps a name and compares slots with a custom equals | ported | `ReactiveArrayParityTest.keepsANameAndComparesSlotsWithACustomEquals` |
@@ -75,7 +75,7 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | keeps an old picture intact after later writes | ported | `ReactiveArrayParityTest.keepsAnOldPictureIntactAfterLaterWrites` |
 | reuses the picture when a write is equal | ported | `ReactiveArrayParityTest.reusesThePictureWhenAWriteIsEqual` |
 | diffs updated slots in index order, and added or removed only across lengths | ported | `ReactiveArrayParityTest.diffsUpdatedSlotsInIndexOrder` |
-| treats a null previous as empty and rejects a foreign value | ported | `ReactiveArrayParityTest.treatsANullPreviousAsEmpty` |
+| treats a null previous as empty and rejects a foreign value | deliberate difference | `ReactiveArrayParityTest.treatsANullPreviousAsEmpty`. JS allows null elements, keys and values; Java collections reject null with NullPointerException. `CollectionNullTest.constructorsRejectNullInitialElementsKeysAndValues`. |
 
 ## reactiveDictionary.test.js
 
@@ -88,17 +88,17 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | orders keys with compare and does not consult keyEquals | deliberate difference | Java has no sorted option on ReactiveDictionary; ordering is ReactiveSortedDictionary. |
 | does not subscribe or notify while it is constructed | ported | `ReactiveDictionaryParityTest.doesNotSubscribeOrNotifyWhileItIsConstructed` |
 | adds, replaces, and removes keys, and keeps insertion order | ported | `ReactiveDictionaryParityTest.addsReplacesAndRemovesKeysAndKeepsInsertionOrder` |
-| stores null and undefined, and tells a missing key from a stored undefined | deliberate difference | Java has no undefined; null is the only missing value. |
+| stores null and undefined, and tells a missing key from a stored undefined | deliberate difference | JS allows null; Java collections reject null with NullPointerException, and a missing dictionary key or empty queue returns Optional.empty(). `CollectionNullTest.constructorsRejectNullInitialElementsKeysAndValues`, `CollectionNullTest.singleWritesRejectNullWithoutChangingCollections`. |
 | treats NaN as one key and -0 as distinct from 0 | ported | `ReactiveDictionaryParityTest.treatsNaNAsOneKeyAndNegativeZeroAsDistinctFromZero` |
 | keeps the stored key when a value is replaced | ported | `ReactiveDictionaryParityTest.keepsTheStoredKeyWhenAValueIsReplaced` |
-| rejects a null key and a bad apply without publishing | ported | `ReactiveDictionaryParityTest.rejectsANullKeyWithoutPublishing` |
+| rejects a null key and a bad apply without publishing | merged into | `CollectionNullTest.bulkWritesContainingNullLeaveCollectionsUnchangedAndNotifyNothing`, `CollectionNullTest.nullLookupsAndRemovalsThrowWithoutRecordingDependencies`, `ReactiveDictionaryParityTest.applyRejectsABadRecipeWithoutPublishing`. |
 | applies removed, then added, then updated, as one net change | ported | `ReactiveDictionaryParityTest.appliesRemovedThenAddedThenUpdatedAsOneNetChange` |
 | walks a snapshot, so a write during iteration does not change the walk | ported | `ReactiveDictionaryParityTest.walksASnapshotSoAWriteDuringIterationDoesNotChangeTheWalk` |
 | refuses whole-dictionary assignment | ported | `ReactiveDictionaryParityTest.refusesWholeDictionaryAssignment` |
 | lets a throwing comparer reach the writer and store nothing | ported | `ReactiveDictionaryParityTest.letsAThrowingComparerReachTheWriterAndStoreNothing` |
 | reruns whole-dictionary readers when the picture changes, not on an equal write | ported | `ReactiveDictionaryParityTest.rerunsWholeDictionaryReadersWhenThePictureChangesNotOnAnEqualWrite` |
 | splits presence from the value, and leaves another key alone | ported | `ReactiveDictionaryParityTest.splitsPresenceFromTheValueAndLeavesAnotherKeyAlone` |
-| subscribes a missing key and runs again when that key appears | ported | `ReactiveDictionaryParityTest.subscribesAMissingKeyAndRunsAgainWhenThatKeyAppears` |
+| subscribes a missing key and runs again when that key appears | deliberate difference | `ReactiveDictionaryParityTest.subscribesAMissingKeyAndRunsAgainWhenThatKeyAppears`. JS allows lookup of null keys or values; Java lookup of null throws NullPointerException without recording a dependency. `CollectionNullTest.nullLookupsAndRemovalsThrowWithoutRecordingDependencies`. |
 | subscribes get before it throws for a missing key | ported | `ReactiveDictionaryParityTest.subscribesGetBeforeItThrowsForAMissingKey` |
 | clear notifies keys that were present and leaves an absent key alone | ported | `ReactiveDictionaryParityTest.clearNotifiesKeysThatWerePresentAndLeavesAnAbsentKeyAlone` |
 | apply notifies presence only for keys the net change adds or removes | ported | `ReactiveDictionaryParityTest.applyNotifiesPresenceOnlyForKeysTheNetChangeAddsOrRemoves` |
@@ -120,7 +120,7 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| constructs empty or from entries, keeping first value and rejecting null keys | ported | `OtherCollectionsParityTest.hashedDictionaryConstructsAndKeepsStoredKey` |
+| constructs empty or from entries, keeping first value and rejecting null keys | deliberate difference | `OtherCollectionsParityTest.hashedDictionaryConstructsAndKeepsStoredKey`. JS allows null elements, keys and values; Java collections reject null with NullPointerException. `CollectionNullTest.constructorsRejectNullInitialElementsKeysAndValues`. |
 | follows custom keyEquals/keyHash (including constant/negative hashes) and keeps stored key | merged into | `ReactiveHashedDictionaryTest.hashedDictionaryFineGrainedSignalsCustomHashAndDiff` |
 | diffs accurately across collisions, shares untouched branches, and rejects cross-owner diff | merged into | `JavaCollectionFixesTest.diffRejectsAPictureFromAnotherCollectionExceptOnListsArraysAndQueues` |
 | supports atomic apply and matches a reference Map under constant hash + random edits | merged into | `JavaCollectionFixesTest.sortedAndHashedCollectionsMatchReferenceCollectionsAcrossRandomEdits` |
@@ -131,7 +131,7 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
-| constructs empty or from items, keeping first instance and supporting null/NaN/objects | ported | `OtherCollectionsParityTest.hashedSetConstructsAndKeepsFirst` |
+| constructs empty or from items, keeping first instance and supporting null/NaN/objects | deliberate difference | `OtherCollectionsParityTest.hashedSetConstructsAndKeepsFirst`. JS allows null elements, keys and values; Java collections reject null with NullPointerException. `CollectionNullTest.constructorsRejectNullInitialElementsKeysAndValues`. |
 | follows custom equals and hash, including constant and negative hashes | merged into | `ReactiveHashedSetTest.hashedSetFineGrainedSignalsCustomHashCollisionsAndDiff` |
 | works with custom equals even when hash is omitted | merged into | `JavaCollectionFixesTest.sortedAndHashedCollectionsMatchReferenceCollectionsAcrossRandomEdits` |
 | reports net added, removed, and updated (replaced instance) in diff | merged into | `OtherCollectionsParityTest.hashedSetSubscriptionsAndDiff` |
@@ -179,8 +179,8 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | reuses the picture when a write is equal | ported | `ReactiveListParityTest.rerunsCountAndValueReadersWhenThePictureChangesNotOnAnEqualWrite` |
 | diffs updated, added, and removed entries in index order | ported | `ReactiveListParityTest.diffsUpdatedAddedAndRemovedEntriesInIndexOrder` |
 | shows a middle insert as updates at the shifted indexes and an add at the tail | ported | `ReactiveListParityTest.showsAMiddleInsertAsUpdatesAtTheShiftedIndexesAndAnAddAtTheTail` |
-| treats a null previous as empty and rejects a foreign value | ported | `ReactiveListParityTest.treatsANullPreviousAsEmpty` |
-| distinguishes null and undefined, including presence | deliberate difference | Java has no undefined; null is the only missing value. |
+| treats a null previous as empty and rejects a foreign value | deliberate difference | `ReactiveListParityTest.treatsANullPreviousAsEmpty`. JS allows null elements, keys and values; Java collections reject null with NullPointerException. `CollectionNullTest.constructorsRejectNullInitialElementsKeysAndValues`. |
+| distinguishes null and undefined, including presence | deliberate difference | JS allows null; Java collections reject null with NullPointerException, and a missing dictionary key or empty queue returns Optional.empty(). `CollectionNullTest.constructorsRejectNullInitialElementsKeysAndValues`, `CollectionNullTest.singleWritesRejectNullWithoutChangingCollections`. |
 | removes only the first of several equal elements | ported | `ReactiveListParityTest.removesOnlyTheFirstOfSeveralEqualElements` |
 | rejects negative and non-integer indexes without publishing | ported | `ReactiveListParityTest.rejectsNegativeIndexesWithoutPublishing` |
 | refuses whole-list assignment | ported | `ReactiveListParityTest.refusesWholeListAssignment` |
@@ -197,7 +197,7 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | orders keys and values with compare and does not consult equals | ported | `OtherCollectionsParityTest.multiTreatsNegativeZeroAsDistinct` |
 | does not subscribe or notify while it is constructed | merged into | `OtherCollectionsParityTest.multiStartsEmptyOrFromPairs` |
 | adds, removes, and clears pairs and keeps insertion order | ported | `OtherCollectionsParityTest.multiAddsRemovesAndClearsPairs` |
-| distinguishes a missing key, a stored undefined, and null | deliberate difference | Java has no undefined; null is the only missing value. |
+| distinguishes a missing key, a stored undefined, and null | deliberate difference | JS allows null; Java collections reject null with NullPointerException, and a missing dictionary key or empty queue returns Optional.empty(). `CollectionNullTest.constructorsRejectNullInitialElementsKeysAndValues`, `CollectionNullTest.singleWritesRejectNullWithoutChangingCollections`. |
 | treats NaN as one value and -0 as distinct from 0 | ported | `OtherCollectionsParityTest.multiDictionaryNanKeysAndValuesUnify` |
 | keeps the stored key and value when set sees an equal pair | merged into | `OtherCollectionsParityTest.multiAddsRemovesAndClearsPairs` |
 | appends new keys and leaves survivors in insertion order | merged into | `OtherCollectionsParityTest.multiAddsRemovesAndClearsPairs` |
@@ -208,7 +208,7 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | lets a throwing comparer reach the writer and store nothing | merged into | `OtherCollectionsParityTest.multiAddsRemovesAndClearsPairs` |
 | reruns whole-collection readers when the picture changes, not on an equal write | merged into | `OtherCollectionsParityTest.multiGroupReadRerunsWhenADifferentValueUnderThatKeyChanges` |
 | splits key presence from the group, and leaves another key alone | ported | `OtherCollectionsParityTest.multiKeyPresenceSeparateFromGroup` |
-| subscribes a missing key and runs again when any value appears under it | ported | `OtherCollectionsParityTest.multiKeyPresenceSeparateFromGroup` |
+| subscribes a missing key and runs again when any value appears under it | deliberate difference | `OtherCollectionsParityTest.multiKeyPresenceSeparateFromGroup`. JS allows lookup of null keys or values; Java lookup of null throws NullPointerException without recording a dependency. `CollectionNullTest.nullLookupsAndRemovalsThrowWithoutRecordingDependencies`. |
 | clear notifies keys that were present and leaves an absent key alone | ported | `OtherCollectionsParityTest.multiClearNotifiesPresentKeys` |
 | notifies presence only for keys the net change adds or removes | merged into | `RegressionBugsTest.multiDictionaryContainsKeySubscribesToPresenceOnly` |
 | a group read reruns when a different value under that key changes | ported | `OtherCollectionsParityTest.multiGroupReadRerunsWhenADifferentValueUnderThatKeyChanges` |
@@ -236,7 +236,7 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | has no picture and does not compare elements | deliberate difference | Java exposes the queue snapshot through value(); there is no separate no-picture queue. |
 | does not subscribe or notify while it is constructed | ported | `ReactiveQueueParityTest.doesNotSubscribeWhileConstructed` |
 | is first in, first out, and can add or take at either end | ported | `ReactiveQueueParityTest.isFirstInFirstOutAndCanAddOrTakeAtEitherEnd` |
-| distinguishes an empty pop from a stored undefined, null, NaN, or -0 | ported | `ReactiveQueueParityTest.distinguishesAnEmptyPopFromStoredValues` |
+| distinguishes an empty pop from a stored undefined, null, NaN, or -0 | deliberate difference | `ReactiveQueueParityTest.distinguishesAnEmptyPopFromStoredValues`. JS allows null elements, keys and values; Java collections reject null with NullPointerException. `CollectionNullTest.constructorsRejectNullInitialElementsKeysAndValues`. |
 | clears every element and leaves an empty queue alone | ported | `ReactiveQueueParityTest.clearsEveryElementAndLeavesAnEmptyQueueAlone` |
 | takes each element once from either end | ported | `ReactiveQueueParityTest.takesEachElementOnceFromEitherEnd` |
 | wakes the head only when that end changes, and the tail and count on their own | ported | `ReactiveQueueParityTest.wakesTheHeadOnlyWhenThatEndChanges` |
@@ -269,7 +269,7 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | adds, removes, and clears, and keeps insertion order | ported | `ReactiveSetParityTest.addsRemovesAndClears` |
 | keeps the stored instance when the element is added or set again | ported | `ReactiveSetParityTest.keepsTheStoredInstanceWhenAddedAgain` |
 | treats NaN as one element and -0 as distinct from 0 | ported | `ReactiveSetParityTest.treatsNaNAsOneElementAndNegativeZeroAsDistinct` |
-| distinguishes null and undefined | deliberate difference | Java has no undefined; null is the only missing value. |
+| distinguishes null and undefined | deliberate difference | JS allows null; Java collections reject null with NullPointerException, and a missing dictionary key or empty queue returns Optional.empty(). `CollectionNullTest.constructorsRejectNullInitialElementsKeysAndValues`, `CollectionNullTest.singleWritesRejectNullWithoutChangingCollections`. |
 | replaces the whole set in one write and leaves it unchanged when apply is rejected | ported | `ReactiveSetParityTest.replacesTheWholeSetInOneWrite` |
 | runs removed, then added, then updated, and publishes one picture | ported | `ReactiveSetParityTest.runsRemovedThenAddedThenUpdated` |
 | walks a snapshot, so a write during iteration does not change the walk | merged into | `ReactiveSetParityTest.keepsAnOldPictureIntact` |
@@ -299,7 +299,7 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | JS case | Status | Java counterpart or reason |
 |---|---|---|
 | constructs empty or from entries, keeping first value and sorting by key | ported | `OtherCollectionsParityTest.sortedDictionaryConstructsSortedByKey` |
-| rejects null keys and accepts null/undefined values | deliberate difference | Java has no undefined; null values are accepted. |
+| rejects null keys and accepts null/undefined values | deliberate difference | JS allows null; Java collections reject null with NullPointerException, and a missing dictionary key or empty queue returns Optional.empty(). `CollectionNullTest.constructorsRejectNullInitialElementsKeysAndValues`, `CollectionNullTest.singleWritesRejectNullWithoutChangingCollections`. |
 | keeps stored key instance on value update and propagates throwing valueEquals | merged into | `OtherCollectionsParityTest.sortedDictionaryOrderAndPresence` |
 | diffs in comparer order, shares blocks, and rejects cross-owner diff | merged into | `JavaCollectionFixesTest.diffRejectsAPictureFromAnotherCollectionExceptOnListsArraysAndQueues` |
 | supports atomic apply and exchange | ported | `OtherCollectionsParityTest.sortedDictionaryRefusesWholeAssignment` |
@@ -313,7 +313,7 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 |---|---|---|
 | constructs empty or from items, keeping first instance and sorting in order | ported | `OtherCollectionsParityTest.sortedSetConstructsSorted` |
 | rejects null or non-iterable items and invalid options | merged into | `OtherCollectionsParityTest.sortedSetConstructsSorted` |
-| sorts null first with default compare | merged into | `OtherCollectionsParityTest.sortedSetConstructsSorted` |
+| sorts null first with default compare | deliberate difference | JS sorts stored null first; Java collections reject null with NullPointerException. The non-null ordering is covered by `OtherCollectionsParityTest.sortedSetConstructsSorted` and rejection by `CollectionNullTest.constructorsRejectNullInitialElementsKeysAndValues`. |
 | supports descending comparer for enumeration and diff | ported | `OtherCollectionsParityTest.sortedSetDescendingComparer` |
 | keeps held pictures immutable and shares untouched blocks across edits | ported | `OtherCollectionsParityTest.sortedSetKeepsOldPicture` |
 | throws ReactiveException when diffing pictures from different sets | merged into | `JavaCollectionFixesTest.diffRejectsAPictureFromAnotherCollectionExceptOnListsArraysAndQueues` |
@@ -424,4 +424,4 @@ Each JS `it(...)` was read and ported as its own Java test when the behaviour is
 | uses the default scheduler when the reactor is created without one | ported | `WhenParityTest.usesTheDefaultSchedulerWhenTheReactorIsCreatedWithoutOne` |
 | uses the ambient scheduler when the reactor is created during its turn | ported | `WhenParityTest.usesTheAmbientSchedulerWhenTheReactorIsCreatedDuringItsTurn` |
 
-Totals: 263 ported, 40 merged, 29 deliberate differences, 332 rows.
+Totals: 254 ported, 40 merged, 38 deliberate differences, 332 rows.

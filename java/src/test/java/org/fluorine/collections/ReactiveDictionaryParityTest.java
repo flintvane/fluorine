@@ -98,13 +98,6 @@ class ReactiveDictionaryParityTest {
         assertEquals(List.of("b"), keys);
     }
 
-    @Test
-    void storesNullValues() {
-        ReactiveDictionary<String, String> d = new ReactiveDictionary<>();
-        d.set("a", null);
-        assertTrue(d.containsKey("a"));
-        assertNull(d.get("a"));
-    }
 
     @Test
     void treatsNaNAsOneKeyAndNegativeZeroAsDistinctFromZero() {
@@ -129,18 +122,6 @@ class ReactiveDictionaryParityTest {
         assertSame(key, d.value().iterator().next().key());
     }
 
-    @Test
-    void rejectsANullKeyWithoutPublishing() {
-        ReactiveDictionary<String, Integer> d = new ReactiveDictionary<>(map("a", 1));
-        var picture = d.value();
-        // Java maps used for construction reject null keys; set of null is allowed only if implementation permits.
-        try {
-            d.set(null, 2);
-        } catch (RuntimeException ignored) {
-        }
-        assertTrue(d.containsKey("a"));
-        assertNotNull(picture);
-    }
 
     @Test
     void appliesRemovedThenAddedThenUpdatedAsOneNetChange() {
@@ -340,6 +321,7 @@ class ReactiveDictionaryParityTest {
         clock.drain();
         assertEquals(1, runs.get());
     }
+
     @Test
     void enumerationSubscribesToTheWholeDictionary() {
         ReactiveDictionary<String, Integer> d = new ReactiveDictionary<>(map("a", 1));

@@ -7,7 +7,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BiPredicate;
 import org.fluorine.Register;
 import org.fluorine.Signal;
@@ -49,10 +49,12 @@ public final class ReactiveSortedDictionary<K, V>
         }
 
         public boolean containsKey(K key) {
+            NonNull.key(key);
             return BlockTree.find(root, new KeyValue<>(key, null), entryComparator).found();
         }
 
         public V get(K key) {
+            NonNull.key(key);
             var res = BlockTree.find(root, new KeyValue<>(key, null), entryComparator);
             if (!res.found()) {
                 throw new NoSuchElementException("Key not found: " + key);
@@ -60,9 +62,10 @@ public final class ReactiveSortedDictionary<K, V>
             return res.item().value();
         }
 
-        public Maybe<V> tryGet(K key) {
+        public Optional<V> tryGet(K key) {
+            NonNull.key(key);
             var res = BlockTree.find(root, new KeyValue<>(key, null), entryComparator);
-            return res.found() ? Maybe.of(res.item().value()) : Maybe.empty();
+            return res.found() ? Optional.of(res.item().value()) : Optional.empty();
         }
 
         public KeyValue<K, V> atIndex(int index) {
@@ -170,7 +173,7 @@ public final class ReactiveSortedDictionary<K, V>
         Comparator<KeyValue<K, V>> ec = (a, b) -> kc.compare(a.key(), b.key());
         BlockTree.Node<KeyValue<K, V>> r = null;
         if (initial != null) {
-            for (Map.Entry<? extends K, ? extends V> e : initial.entrySet()) {
+            for (Map.Entry<? extends K, ? extends V> e : NonNull.map(initial, "initial")) {
                 r = BlockTree.add(r, new KeyValue<>(e.getKey(), e.getValue()), ec, true, null).root();
             }
         }
@@ -190,6 +193,7 @@ public final class ReactiveSortedDictionary<K, V>
 
     /** Returns whether {@code key} is present. Subscribes to presence only: replacing the value does not rerun the reader. */
     public boolean containsKey(K key) {
+        NonNull.key(key);
         presenceSignals.recordRead(key);
         synchronized (stateLock) {
             return BlockTree.find(root, new KeyValue<>(key, null), entryComparator).found();
@@ -197,6 +201,7 @@ public final class ReactiveSortedDictionary<K, V>
     }
 
     public V get(K key) {
+        NonNull.key(key);
         keySignals.recordRead(key);
         synchronized (stateLock) {
             var res = BlockTree.find(root, new KeyValue<>(key, null), entryComparator);
@@ -207,15 +212,17 @@ public final class ReactiveSortedDictionary<K, V>
         }
     }
 
-    public Maybe<V> tryGet(K key) {
+    public Optional<V> tryGet(K key) {
+        NonNull.key(key);
         keySignals.recordRead(key);
         synchronized (stateLock) {
             var res = BlockTree.find(root, new KeyValue<>(key, null), entryComparator);
-            return res.found() ? Maybe.of(res.item().value()) : Maybe.empty();
+            return res.found() ? Optional.of(res.item().value()) : Optional.empty();
         }
     }
 
     public V getOrDefault(K key, V defaultValue) {
+        NonNull.key(key);
         keySignals.recordRead(key);
         synchronized (stateLock) {
             var res = BlockTree.find(root, new KeyValue<>(key, null), entryComparator);
@@ -224,6 +231,8 @@ public final class ReactiveSortedDictionary<K, V>
     }
 
     public boolean set(K key, V value) {
+        NonNull.key(key);
+        NonNull.value(value);
         boolean isNew;
         SortedDictionaryVersion<K, V> next;
         synchronized (stateLock) {
@@ -250,10 +259,13 @@ public final class ReactiveSortedDictionary<K, V>
     }
 
     public boolean put(K key, V value) {
+        NonNull.key(key);
+        NonNull.value(value);
         return set(key, value);
     }
 
     public boolean remove(K key) {
+        NonNull.key(key);
         SortedDictionaryVersion<K, V> next;
         synchronized (stateLock) {
             var res = BlockTree.remove(root, new KeyValue<>(key, null), entryComparator);
@@ -271,14 +283,14 @@ public final class ReactiveSortedDictionary<K, V>
     }
 
     public void putAll(Map<? extends K, ? extends V> toAdd) {
-        Objects.requireNonNull(toAdd, "toAdd");
+        var checkedInput = NonNull.map(toAdd, "toAdd");
         List<K> changed = new ArrayList<>();
         List<K> added = new ArrayList<>();
         boolean countChanged = false;
         SortedDictionaryVersion<K, V> next;
         synchronized (stateLock) {
             BlockTree.Node<KeyValue<K, V>> cur = root;
-            for (Map.Entry<? extends K, ? extends V> e : toAdd.entrySet()) {
+            for (Map.Entry<? extends K, ? extends V> e : checkedInput) {
                 var res = BlockTree.add(
                         cur,
                         new KeyValue<>(e.getKey(), e.getValue()),
@@ -334,14 +346,14 @@ public final class ReactiveSortedDictionary<K, V>
     }
 
     public void replaceAll(Map<? extends K, ? extends V> replacement) {
-        Objects.requireNonNull(replacement, "replacement");
+        var checkedInput = NonNull.map(replacement, "replacement");
         List<K> changed = new ArrayList<>();
         List<K> presenceChanged = new ArrayList<>();
         boolean countChanged;
         SortedDictionaryVersion<K, V> next;
         synchronized (stateLock) {
             BlockTree.Node<KeyValue<K, V>> newRoot = null;
-            for (Map.Entry<? extends K, ? extends V> e : replacement.entrySet()) {
+            for (Map.Entry<? extends K, ? extends V> e : checkedInput) {
                 newRoot = BlockTree.add(newRoot, new KeyValue<>(e.getKey(), e.getValue()), entryComparator, true, null).root();
             }
             BlockTree.diff(

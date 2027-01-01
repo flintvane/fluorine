@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 class ReactiveSetTest {
 
     @Test
-    void perElementSubscriptionsNullSupportBulkOpsAndDiff() {
+    void perElementSubscriptionsBulkOpsAndDiff() {
         FakeClock clock = new FakeClock();
         Scheduler s = new Scheduler(clock);
         Reactor rx = new Reactor(s);
@@ -33,8 +33,6 @@ class ReactiveSetTest {
         assertEquals(2, hasB.get());
         assertEquals(2, sizeRuns.get());
 
-        assertTrue(set.add(null));
-        assertTrue(set.contains(null));
         var v1 = set.value();
         assertTrue(set.remove("a"));
         set.addAll(List.of("c", "d"));

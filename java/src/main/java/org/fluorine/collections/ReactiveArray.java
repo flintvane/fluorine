@@ -76,8 +76,15 @@ public final class ReactiveArray<T> extends ReactiveCollection<ReactiveArray.Arr
     private final Signal[] indexSignals;
     private final BiPredicate<? super T, ? super T> equalsFn;
 
+    /**
+     * Creates an empty array; only a {@code length} of zero is accepted because arrays cannot hold {@code null}.
+     * Use {@link #ReactiveArray(int, Object)} to create a non-empty array with an initial value.
+     *
+     * @throws NullPointerException if {@code length} is greater than zero
+     * @throws IllegalArgumentException if {@code length} is negative
+     */
     public ReactiveArray(int length) {
-        this(length, null, null, null);
+        this(length, null, null, null, false);
     }
 
     public ReactiveArray(int length, T fillValue) {
@@ -85,7 +92,11 @@ public final class ReactiveArray<T> extends ReactiveCollection<ReactiveArray.Arr
     }
 
     public ReactiveArray(int length, T fillValue, String name, BiPredicate<? super T, ? super T> equalsFn) {
-        super(new ArrayVersion<>(createFilled(length, fillValue), equalsFn), name, (a, b) -> a == b);
+        this(length, fillValue, name, equalsFn, true);
+    }
+
+    private ReactiveArray(int length, T fillValue, String name, BiPredicate<? super T, ? super T> equalsFn, boolean explicitFill) {
+        super(new ArrayVersion<>(createFilled(length, fillValue, explicitFill), equalsFn), name, (a, b) -> a == b);
         if (length < 0) {
             throw new IllegalArgumentException("length must be non-negative");
         }
@@ -103,19 +114,24 @@ public final class ReactiveArray<T> extends ReactiveCollection<ReactiveArray.Arr
     }
 
     public ReactiveArray(List<? extends T> initial, String name, BiPredicate<? super T, ? super T> equalsFn) {
-        super(new ArrayVersion<>(new ArrayList<>(Objects.requireNonNull(initial, "initial")), equalsFn),
+        super(new ArrayVersion<>(NonNull.elements(initial, "initial"), equalsFn),
               name, (a, b) -> a == b);
         this.equalsFn = equalsFn;
-        this.data = initial.toArray();
+        this.data = peekValue().items().toArray();
         this.indexSignals = new Signal[this.data.length];
         for (int i = 0; i < this.data.length; i++) {
             this.indexSignals[i] = new Signal();
         }
     }
 
-    private static <T> List<T> createFilled(int length, T fillValue) {
+    private static <T> List<T> createFilled(int length, T fillValue, boolean explicitFill) {
         if (length < 0) {
             throw new IllegalArgumentException("length must be non-negative");
+        }
+        if (explicitFill) {
+            NonNull.element(fillValue);
+        } else if (length > 0) {
+            Objects.requireNonNull(fillValue, "Reactive collections do not allow null elements; provide a non-null fill value or an initial list.");
         }
         List<T> list = new ArrayList<>(length);
         for (int i = 0; i < length; i++) {
@@ -148,6 +164,7 @@ public final class ReactiveArray<T> extends ReactiveCollection<ReactiveArray.Arr
 
     @SuppressWarnings("unchecked")
     public boolean set(int index, T item) {
+        NonNull.element(item);
         if (index < 0 || index >= data.length) {
             throw new IndexOutOfBoundsException("Index " + index + " out of bounds for length " + data.length);
         }
@@ -167,6 +184,7 @@ public final class ReactiveArray<T> extends ReactiveCollection<ReactiveArray.Arr
 
     @SuppressWarnings("unchecked")
     public void fill(T item) {
+        NonNull.element(item);
         List<Integer> changed = new ArrayList<>();
         ArrayVersion<T> next;
         synchronized (stateLock) {

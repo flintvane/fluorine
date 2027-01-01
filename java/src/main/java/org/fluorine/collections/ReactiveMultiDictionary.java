@@ -6,7 +6,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.BiPredicate;
 import org.fluorine.Register;
 import org.fluorine.Signal;
@@ -64,10 +63,13 @@ public final class ReactiveMultiDictionary<K, V>
         }
 
         public boolean containsKey(K key) {
+            NonNull.key(key);
             return findGroup(key) != null;
         }
 
         public boolean contains(K key, V value) {
+            NonNull.key(key);
+            NonNull.value(value);
             Group<K, V> g = findGroup(key);
             if (g == null) {
                 return false;
@@ -81,6 +83,7 @@ public final class ReactiveMultiDictionary<K, V>
         }
 
         public List<V> getValues(K key) {
+            NonNull.key(key);
             Group<K, V> g = findGroup(key);
             return g == null ? List.of() : g.values();
         }
@@ -220,6 +223,7 @@ public final class ReactiveMultiDictionary<K, V>
 
     /** Returns whether {@code key} has at least one value. Subscribes to presence only: adding or removing another value under a key that stays present does not rerun the reader. */
     public boolean containsKey(K key) {
+        NonNull.key(key);
         presenceSignals.recordRead(key);
         synchronized (stateLock) {
             return findGroupIndexLocked(key) >= 0;
@@ -227,6 +231,8 @@ public final class ReactiveMultiDictionary<K, V>
     }
 
     public boolean contains(K key, V value) {
+        NonNull.key(key);
+        NonNull.value(value);
         pairSignals.recordRead(new KeyValue<>(key, value));
         synchronized (stateLock) {
             int idx = findGroupIndexLocked(key);
@@ -238,6 +244,7 @@ public final class ReactiveMultiDictionary<K, V>
     }
 
     public List<V> getValues(K key) {
+        NonNull.key(key);
         keySignals.recordRead(key);
         synchronized (stateLock) {
             int idx = findGroupIndexLocked(key);
@@ -249,6 +256,7 @@ public final class ReactiveMultiDictionary<K, V>
     }
 
     public int valueCount(K key) {
+        NonNull.key(key);
         keySignals.recordRead(key);
         synchronized (stateLock) {
             int idx = findGroupIndexLocked(key);
@@ -257,6 +265,8 @@ public final class ReactiveMultiDictionary<K, V>
     }
 
     public boolean add(K key, V value) {
+        NonNull.key(key);
+        NonNull.value(value);
         boolean keyAdded;
         MultiDictionaryVersion<K, V> next;
         synchronized (stateLock) {
@@ -290,6 +300,8 @@ public final class ReactiveMultiDictionary<K, V>
     }
 
     public boolean remove(K key, V value) {
+        NonNull.key(key);
+        NonNull.value(value);
         boolean keyRemoved = false;
         MultiDictionaryVersion<K, V> next;
         synchronized (stateLock) {
@@ -321,6 +333,7 @@ public final class ReactiveMultiDictionary<K, V>
     }
 
     public boolean removeKey(K key) {
+        NonNull.key(key);
         List<V> removedValues;
         MultiDictionaryVersion<K, V> next;
         synchronized (stateLock) {
@@ -343,14 +356,14 @@ public final class ReactiveMultiDictionary<K, V>
     }
 
     public void addAll(Collection<KeyValue<K, V>> pairs) {
-        Objects.requireNonNull(pairs, "pairs");
+        var checkedInput = NonNull.pairs(pairs, "pairs");
         List<KeyValue<K, V>> addedPairs = new ArrayList<>();
         List<K> touchedKeys = new ArrayList<>();
         List<K> addedKeys = new ArrayList<>();
         boolean keyCountChanged = false;
         MultiDictionaryVersion<K, V> next;
         synchronized (stateLock) {
-            for (KeyValue<K, V> kv : pairs) {
+            for (KeyValue<K, V> kv : checkedInput) {
                 int idx = findGroupIndexLocked(kv.key());
                 if (idx < 0) {
                     List<V> vals = new ArrayList<>();

@@ -14,7 +14,7 @@ import org.fluorine.collections.CollectionChanges.ElementChange;
 
 /**
  * A reactive set with immutable {@link SetVersion} snapshots and per-element / count subscriptions.
- * Accepts {@code null} as an element.
+ * Does not accept {@code null} as an element.
  *
  * @param <T> element type
  */
@@ -44,6 +44,7 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
         }
 
         public boolean contains(T item) {
+            NonNull.element(item);
             for (T el : items) {
                 if (SignalMap.same(el, item, equalsFn)) {
                     return true;
@@ -113,13 +114,13 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
         peekValue().owner = this;
         this.equalsFn = equalsFn;
         this.elementSignals = new SignalMap<>(equalsFn);
-        this.items.addAll(dedup(initial, equalsFn));
+        this.items.addAll(peekValue().items());
     }
 
     private static <T> List<T> dedup(Collection<? extends T> src, BiPredicate<? super T, ? super T> eq) {
         List<T> out = new ArrayList<>();
         Objects.requireNonNull(src, "initial");
-        for (T el : src) {
+        for (T el : NonNull.elements(src, "initial")) {
             boolean dup = false;
             for (T existing : out) {
                 if (SignalMap.same(existing, el, eq)) {
@@ -146,6 +147,7 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
     }
 
     public boolean contains(T item) {
+        NonNull.element(item);
         elementSignals.recordRead(item);
         synchronized (stateLock) {
             return indexOfLocked(item) >= 0;
@@ -153,6 +155,7 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
     }
 
     public boolean add(T item) {
+        NonNull.element(item);
         SetVersion<T> next;
         synchronized (stateLock) {
             if (indexOfLocked(item) >= 0) {
@@ -168,6 +171,7 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
     }
 
     public boolean remove(T item) {
+        NonNull.element(item);
         SetVersion<T> next;
         synchronized (stateLock) {
             int idx = indexOfLocked(item);
@@ -184,11 +188,11 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
     }
 
     public void addAll(Collection<? extends T> toAdd) {
-        Objects.requireNonNull(toAdd, "toAdd");
+        var checkedInput = NonNull.elements(toAdd, "toAdd");
         List<T> added = new ArrayList<>();
         SetVersion<T> next;
         synchronized (stateLock) {
-            for (T el : toAdd) {
+            for (T el : checkedInput) {
                 if (indexOfLocked(el) < 0) {
                     items.add(el);
                     added.add(el);
@@ -225,8 +229,8 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
     }
 
     public void replaceAll(Collection<? extends T> replacement) {
-        Objects.requireNonNull(replacement, "replacement");
-        List<T> nextItems = dedup(replacement, equalsFn);
+        var checkedInput = NonNull.elements(replacement, "replacement");
+        List<T> nextItems = dedup(checkedInput, equalsFn);
         List<T> flipped = new ArrayList<>();
         boolean countChanged;
         SetVersion<T> next;
@@ -278,26 +282,26 @@ public final class ReactiveSet<T> extends ReactiveCollection<ReactiveSet.SetVers
 
     /** Applies removed, then added, then updated changes as one net write. */
     public boolean apply(Collection<CollectionChanges.ElementChange<T>> changes) {
-        Objects.requireNonNull(changes, "changes");
+        var checkedInput = NonNull.elementChanges(changes);
         List<T> presence = new ArrayList<>();
         boolean changed = false;
         SetVersion<T> next;
         synchronized (stateLock) {
             List<T> nxt = new ArrayList<>(items);
-            for (var ch : changes) {
+            for (var ch : checkedInput) {
                 if (ch.kind() == ChangeKind.REMOVED) {
                     int idx = indexIn(nxt, ch.element());
                     if (idx < 0) throw new ReactiveException("Apply cannot remove an element that is not in the set.");
                     nxt.remove(idx);
                 }
             }
-            for (var ch : changes) {
+            for (var ch : checkedInput) {
                 if (ch.kind() == ChangeKind.ADDED) {
                     if (indexIn(nxt, ch.element()) >= 0) throw new ReactiveException("Apply cannot add an element that is already in the set.");
                     nxt.add(ch.element());
                 }
             }
-            for (var ch : changes) {
+            for (var ch : checkedInput) {
                 if (ch.kind() == ChangeKind.UPDATED) {
                     int idx = indexIn(nxt, ch.element());
                     if (idx < 0) throw new ReactiveException("Apply cannot update an element that is not in the set.");

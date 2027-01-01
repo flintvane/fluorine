@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class ReactiveDictionaryTest {
 
     @Test
-    void perKeySubscriptionsMissingKeySubscribesNullKeysAndDiff() {
+    void perKeySubscriptionsMissingKeySubscribesAndDiff() {
         FakeClock clock = new FakeClock();
         Scheduler s = new Scheduler(clock);
         Reactor rx = new Reactor(s);
@@ -49,10 +49,6 @@ class ReactiveDictionaryTest {
         assertEquals(2, aRuns.get());
         assertEquals(3, sizeRuns.get());
 
-        // Null key and null value supported
-        assertTrue(dict.set(null, null));
-        assertTrue(dict.containsKey(null));
-        assertNull(dict.get(null));
         assertTrue(dict.tryGet("missing").isEmpty());
         assertEquals(99, dict.getOrDefault("missing", 99));
 

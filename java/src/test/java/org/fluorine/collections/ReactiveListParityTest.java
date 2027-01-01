@@ -3,7 +3,6 @@ package org.fluorine.collections;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -595,7 +594,7 @@ class ReactiveListParityTest {
 
     @Test
     void treatsANullPreviousAsEmpty() {
-        ReactiveList<String> list = new ReactiveList<>(Arrays.asList((String) null));
+        ReactiveList<String> list = new ReactiveList<>(List.of("a"));
         var before = list.value();
         assertEquals(1, before.diff(null).size());
         assertEquals(ChangeKind.ADDED, before.diff(null).get(0).kind());

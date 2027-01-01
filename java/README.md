@@ -91,6 +91,8 @@ All ten reactive collections live in `org.fluorine.collections` and extend `Reac
 - `ReactiveHashedSet<T>` & `ReactiveHashedDictionary<K, V>` (persistent 32-way HAMT `HashTrie`)
 - `ReactiveMultiDictionary<K, V>` (key -> distinct value set; empty groups auto-removed)
 
+Collections reject null elements, keys and values with `NullPointerException`. Lookups that may find nothing return `Optional`.
+
 Every collection exposes an immutable snapshot through `.value()` (which subscribes the active reaction to any change in the collection; reading from the returned snapshot object records no dependencies) with `.diff(previous)` returning `ChangeKind` (`ADDED`, `REMOVED`, `UPDATED`).
 
 ```java
@@ -153,17 +155,17 @@ Output:
 | `org.fluorine` | `ExecutorScheduler` | Runs turns on a caller-supplied single-threaded `Executor` (e.g. Swing EDT) |
 | `org.fluorine` | `Clock`, `RealClock`, `FakeClock` | Monotonic millisecond clocks for production and deterministic tests |
 | `org.fluorine` | `Signal` | Reactive signal with no stored value (`recordRead`, `triggerReactions`) |
-| `org.fluorine` | `Register<T>` | Reactive cell with `value()`, `getValue()`, `setValue(T)`, `exchange(T)`, custom `BiPredicate` |
+| `org.fluorine` | `Register<T>` | Reactive cell with `value()`, `getValue()`, `setValue(T)`, `exchange(T)`, custom `BiPredicate`; may hold null |
 | `org.fluorine` | `Reaction` | Unit of reactive work; `pause`, `trigger`, `runAfter`, `runNotBefore`, `suspend`, `dispose` |
 | `org.fluorine` | `PauseScope` | Reentrant `AutoCloseable` handle returned by `Reaction.pause()` |
 | `org.fluorine` | `Reactor` | Lifetime scope owning reactions; `add`, `computed`, `when`, `clear`, `dispose`, weak `keepAlive=false` |
 | `org.fluorine` | `Reactive` | Global `setUnhandledException`, `report`, `shutdown` |
 | `org.fluorine` | `ReactiveException` | Unchecked exception for Fluorine API misuse |
-| `org.fluorine.collections` | `ReactiveCollection<V>` | Base class of all ten reactive collections (read-only `setValue` / `exchange`) |
-| `org.fluorine.collections` | `ReactiveList<T>`, `ReactiveArray<T>`, `ReactiveQueue<T>` | Indexed and double-ended reactive collections with immutable versions & `diff` |
-| `org.fluorine.collections` | `ReactiveSet<T>`, `ReactiveDictionary<K, V>` | Unordered reactive set and dictionary |
-| `org.fluorine.collections` | `ReactiveSortedSet<T>`, `ReactiveSortedDictionary<K, V>` | Persistent `BlockTree` (B+ tree) sorted collections |
-| `org.fluorine.collections` | `ReactiveHashedSet<T>`, `ReactiveHashedDictionary<K, V>` | Persistent `HashTrie` (32-way HAMT) hashed collections |
+| `org.fluorine.collections` | `ReactiveCollection<V>` | Base class of all ten reactive collections (read-only `setValue` / `exchange`; no null elements, keys or values) |
+| `org.fluorine.collections` | `ReactiveList<T>`, `ReactiveArray<T>`, `ReactiveQueue<T>` | Indexed and double-ended reactive collections with immutable versions & `diff`; queue try-lookups return `Optional<T>` |
+| `org.fluorine.collections` | `ReactiveSet<T>`, `ReactiveDictionary<K, V>` | Unordered reactive set and dictionary; `tryGet` returns `Optional<V>` |
+| `org.fluorine.collections` | `ReactiveSortedSet<T>`, `ReactiveSortedDictionary<K, V>` | Persistent `BlockTree` (B+ tree) sorted collections; `tryGet` on the dictionary returns `Optional<V>` |
+| `org.fluorine.collections` | `ReactiveHashedSet<T>`, `ReactiveHashedDictionary<K, V>` | Persistent `HashTrie` (32-way HAMT) hashed collections; `tryGet` on the dictionary returns `Optional<V>` |
 | `org.fluorine.collections` | `ReactiveMultiDictionary<K, V>` | Key-to-value-set reactive multi-dictionary |
 | `org.fluorine.collections` | `ChangeKind`, `CollectionChanges`, `BlockTree`, `HashTrie` | Diff enums, immutable change records, and persistent data structures |
 
@@ -181,7 +183,8 @@ Output:
 - **Timed runs:** `Reaction.runAfter` and `Reaction.runNotBefore` are static and act on the currently running reaction. Outside a reaction they do nothing. `reaction.suspend(delay)` suspends a reaction for `delay`: while suspended it does not run, whether or not it is queued, and it stays subscribed. Suspending does not queue a run; when the suspension ends, a queued reaction runs once and an unqueued one does not. A negative or non-finite delay throws `ReactiveException`.
 - **Recording scope:** a read records only while the run that started it is still active and only on the thread that started that run. A read on another thread, in a `CompletableFuture` started inside a reaction, or after the run has ended does not subscribe.
 - **Collections:** `setValue` and `exchange` are refused on every reactive collection. `containsKey` on the dictionaries and the multi-dictionary subscribes to presence only. `size()` / `keyCount()` / `totalCount()` subscribes to the whole collection on lists, sets, dictionaries, and multi-dictionaries, while `ReactiveQueue.size()` subscribes to count changes. After an insert or removal, a shifted list index is notified only when the value at that index changed. `computed` rejects a reactive collection up front.
-- **Null lookups:** Java's `Optional` cannot hold `null`, so `tryGet` on the dictionaries, and `tryPeek`, `tryPopFront`, `tryPopBack` and `tryDequeue` on `ReactiveQueue`, return a `Maybe<T>`. `isPresent()` says whether a key or element was found, and `value()` is what was found, which may be a stored `null`. `Maybe` also offers `isEmpty()`, `orElse(other)` and `ifPresent(action)`. Null values and elements stay allowed.
+- **Null in collections:** unlike C#, which allows null values and elements, all ten Java reactive collections reject null elements, keys and values with `NullPointerException`, as `List.of` and `Map.of` do. This applies to constructors, single writes, bulk operations and `apply`. The null is rejected before anything is recorded or changed; a bulk operation containing null leaves the collection unchanged and notifies nothing. Looking up or removing a null key or element also throws `NullPointerException`. A non-empty `ReactiveArray` needs a non-null fill value or an initial list; `new ReactiveArray<T>(length)` is only valid for length 0. A plain `Register<T>` may still hold null, and a whole collection still cannot be assigned.
+- **Optional lookups:** `tryGet` on the dictionaries, and `tryPeek`, `tryPopFront`, `tryPopBack` and `tryDequeue` on `ReactiveQueue`, return `java.util.Optional<T>`. `Optional.empty()` means the key is missing or the queue is empty.
 - **`diff(previous)`:** on sets, dictionaries, the multi-dictionary and the sorted and hashed collections, `previous` must be a picture of the same collection; a picture of another collection throws `ReactiveException`. Lists, arrays and queues compare by index, so they accept a picture of another collection of the same kind. A `null` previous counts as empty everywhere. Every `*Version` has a readable `toString()`.
 - **Disposed reactors:** `reactor.queue(action)`, with or without a delay, does nothing on a disposed reactor.
 - **Parity:** see [`JS-PARITY.md`](JS-PARITY.md) for the full 332-case mapping against the JavaScript test suite.

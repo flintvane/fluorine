@@ -5,7 +5,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.BiPredicate;
 import org.fluorine.Register;
 import org.fluorine.Signal;
@@ -46,6 +45,7 @@ public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListV
         }
 
         public boolean contains(T item) {
+            NonNull.element(item);
             for (T el : items) {
                 if (SignalMap.same(el, item, equalsFn)) {
                     return true;
@@ -106,11 +106,11 @@ public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListV
     }
 
     public ReactiveList(Collection<? extends T> initial, String name, BiPredicate<? super T, ? super T> equalsFn) {
-        super(new ListVersion<>(new ArrayList<>(java.util.Objects.requireNonNull(initial, "initial")), equalsFn),
+        super(new ListVersion<>(NonNull.elements(initial, "initial"), equalsFn),
               name, (a, b) -> a == b);
         this.equalsFn = equalsFn;
         this.elementSignals = new SignalMap<>(equalsFn);
-        this.items.addAll(initial);
+        this.items.addAll(peekValue().items());
     }
 
     /**
@@ -154,6 +154,7 @@ public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListV
      * Subscribes to the whole list, so any later change reruns the reader.
      */
     public int indexOf(T item) {
+        NonNull.element(item);
         recordRead();
         synchronized (stateLock) {
             return indexOfLocked(item);
@@ -174,6 +175,7 @@ public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListV
 
     /** Returns whether {@code item} is present and subscribes to its presence transitions. */
     public boolean contains(T item) {
+        NonNull.element(item);
         elementSignals.recordRead(item);
         synchronized (stateLock) {
             return countOccurrencesLocked(item) > 0;
@@ -182,6 +184,7 @@ public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListV
 
     /** Appends {@code item} to the end of the list. */
     public void add(T item) {
+        NonNull.element(item);
         int idx;
         boolean presenceChanged;
         ListVersion<T> next;
@@ -201,6 +204,7 @@ public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListV
 
     /** Inserts {@code item} at {@code index} (0..size). */
     public void insert(int index, T item) {
+        NonNull.element(item);
         boolean presenceChanged;
         List<T> oldItems;
         ListVersion<T> next;
@@ -223,6 +227,7 @@ public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListV
 
     /** Replaces the element at {@code index}. Returns {@code true} if the value changed. */
     public boolean set(int index, T item) {
+        NonNull.element(item);
         T old;
         boolean oldGone;
         boolean newAdded;
@@ -278,6 +283,7 @@ public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListV
 
     /** Removes the first occurrence of {@code item}. Returns {@code true} if found and removed. */
     public boolean remove(T item) {
+        NonNull.element(item);
         int idx;
         synchronized (stateLock) {
             idx = indexOfLocked(item);
@@ -291,7 +297,7 @@ public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListV
 
     /** Appends all items in {@code toAdd}. */
     public void addAll(Collection<? extends T> toAdd) {
-        Objects.requireNonNull(toAdd, "toAdd");
+        var checkedInput = NonNull.elements(toAdd, "toAdd");
         if (toAdd.isEmpty()) {
             return;
         }
@@ -301,7 +307,7 @@ public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListV
         ListVersion<T> next;
         synchronized (stateLock) {
             startIdx = items.size();
-            for (T el : toAdd) {
+            for (T el : checkedInput) {
                 if (countOccurrencesLocked(el) == 0) {
                     newlyPresent.add(el);
                 }
@@ -346,8 +352,8 @@ public final class ReactiveList<T> extends ReactiveCollection<ReactiveList.ListV
 
     /** Replaces the entire list contents in one update. */
     public void replaceAll(Collection<? extends T> replacement) {
-        Objects.requireNonNull(replacement, "replacement");
-        List<T> newList = new ArrayList<>(replacement);
+        var checkedInput = NonNull.elements(replacement, "replacement");
+        List<T> newList = new ArrayList<>(checkedInput);
         List<Integer> changedIndices = new ArrayList<>();
         List<T> presenceFlipped = new ArrayList<>();
         boolean countChanged;

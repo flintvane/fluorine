@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BiPredicate;
 import java.util.function.ToIntFunction;
 import org.fluorine.Register;
@@ -52,10 +53,12 @@ public final class ReactiveHashedDictionary<K, V>
         }
 
         public boolean containsKey(K key) {
+            NonNull.key(key);
             return HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals).found();
         }
 
         public V get(K key) {
+            NonNull.key(key);
             var res = HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals);
             if (!res.found()) {
                 throw new NoSuchElementException("Key not found: " + key);
@@ -63,9 +66,10 @@ public final class ReactiveHashedDictionary<K, V>
             return res.entry().value();
         }
 
-        public Maybe<V> tryGet(K key) {
+        public Optional<V> tryGet(K key) {
+            NonNull.key(key);
             var res = HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals);
-            return res.found() ? Maybe.of(res.entry().value()) : Maybe.empty();
+            return res.found() ? Optional.of(res.entry().value()) : Optional.empty();
         }
 
         public List<KeyValue<K, V>> entries() {
@@ -169,7 +173,7 @@ public final class ReactiveHashedDictionary<K, V>
         BiPredicate<? super K, ? super K> ke = keyEquals != null ? keyEquals : Objects::equals;
         HashTrie.Node<KeyValue<K, V>> r = null;
         if (initial != null) {
-            for (Map.Entry<? extends K, ? extends V> e : initial.entrySet()) {
+            for (Map.Entry<? extends K, ? extends V> e : NonNull.map(initial, "initial")) {
                 r = HashTrie.add(r, new KeyValue<>(e.getKey(), e.getValue()), hf, KeyValue::key, ke, true, null).root();
             }
         }
@@ -189,6 +193,7 @@ public final class ReactiveHashedDictionary<K, V>
 
     /** Returns whether {@code key} is present. Subscribes to presence only: replacing the value does not rerun the reader. */
     public boolean containsKey(K key) {
+        NonNull.key(key);
         presenceSignals.recordRead(key);
         synchronized (stateLock) {
             return HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals).found();
@@ -196,6 +201,7 @@ public final class ReactiveHashedDictionary<K, V>
     }
 
     public V get(K key) {
+        NonNull.key(key);
         keySignals.recordRead(key);
         synchronized (stateLock) {
             var res = HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals);
@@ -206,15 +212,17 @@ public final class ReactiveHashedDictionary<K, V>
         }
     }
 
-    public Maybe<V> tryGet(K key) {
+    public Optional<V> tryGet(K key) {
+        NonNull.key(key);
         keySignals.recordRead(key);
         synchronized (stateLock) {
             var res = HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals);
-            return res.found() ? Maybe.of(res.entry().value()) : Maybe.empty();
+            return res.found() ? Optional.of(res.entry().value()) : Optional.empty();
         }
     }
 
     public V getOrDefault(K key, V defaultValue) {
+        NonNull.key(key);
         keySignals.recordRead(key);
         synchronized (stateLock) {
             var res = HashTrie.find(root, key, hashFn, KeyValue::key, keyEquals);
@@ -223,6 +231,8 @@ public final class ReactiveHashedDictionary<K, V>
     }
 
     public boolean set(K key, V value) {
+        NonNull.key(key);
+        NonNull.value(value);
         boolean isNew;
         HashedDictionaryVersion<K, V> next;
         synchronized (stateLock) {
@@ -251,10 +261,13 @@ public final class ReactiveHashedDictionary<K, V>
     }
 
     public boolean put(K key, V value) {
+        NonNull.key(key);
+        NonNull.value(value);
         return set(key, value);
     }
 
     public boolean remove(K key) {
+        NonNull.key(key);
         HashedDictionaryVersion<K, V> next;
         synchronized (stateLock) {
             var res = HashTrie.remove(root, key, hashFn, KeyValue::key, keyEquals);
@@ -272,14 +285,14 @@ public final class ReactiveHashedDictionary<K, V>
     }
 
     public void putAll(Map<? extends K, ? extends V> toAdd) {
-        Objects.requireNonNull(toAdd, "toAdd");
+        var checkedInput = NonNull.map(toAdd, "toAdd");
         List<K> changed = new ArrayList<>();
         List<K> added = new ArrayList<>();
         boolean countChanged = false;
         HashedDictionaryVersion<K, V> next;
         synchronized (stateLock) {
             HashTrie.Node<KeyValue<K, V>> cur = root;
-            for (Map.Entry<? extends K, ? extends V> e : toAdd.entrySet()) {
+            for (Map.Entry<? extends K, ? extends V> e : checkedInput) {
                 var res = HashTrie.add(
                         cur,
                         new KeyValue<>(e.getKey(), e.getValue()),
@@ -337,14 +350,14 @@ public final class ReactiveHashedDictionary<K, V>
     }
 
     public void replaceAll(Map<? extends K, ? extends V> replacement) {
-        Objects.requireNonNull(replacement, "replacement");
+        var checkedInput = NonNull.map(replacement, "replacement");
         List<K> changed = new ArrayList<>();
         List<K> presenceChanged = new ArrayList<>();
         boolean countChanged;
         HashedDictionaryVersion<K, V> next;
         synchronized (stateLock) {
             HashTrie.Node<KeyValue<K, V>> newRoot = null;
-            for (Map.Entry<? extends K, ? extends V> e : replacement.entrySet()) {
+            for (Map.Entry<? extends K, ? extends V> e : checkedInput) {
                 newRoot = HashTrie.add(
                         newRoot,
                         new KeyValue<>(e.getKey(), e.getValue()),

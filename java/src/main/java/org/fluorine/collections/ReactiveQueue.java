@@ -8,7 +8,7 @@ import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
-import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BiPredicate;
 import org.fluorine.Register;
 import org.fluorine.Signal;
@@ -51,8 +51,8 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
             return items.get(0);
         }
 
-        public Maybe<T> tryPeek() {
-            return items.isEmpty() ? Maybe.empty() : Maybe.of(items.get(0));
+        public Optional<T> tryPeek() {
+            return items.isEmpty() ? Optional.empty() : Optional.of(items.get(0));
         }
 
         @Override
@@ -103,11 +103,11 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
     }
 
     public ReactiveQueue(Collection<? extends T> initial, String name, BiPredicate<? super T, ? super T> equalsFn) {
-        super(new QueueVersion<>(new ArrayList<>(java.util.Objects.requireNonNull(initial, "initial")), equalsFn),
+        super(new QueueVersion<>(NonNull.elements(initial, "initial"), equalsFn),
               name, (a, b) -> a == b);
         this.equalsFn = equalsFn;
         this.elementSignals = new SignalMap<>(equalsFn);
-        for (T el : initial) {
+        for (T el : peekValue().items()) {
             this.deque.addLast(el);
         }
     }
@@ -133,17 +133,18 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
         }
     }
 
-    public Maybe<T> tryPeek() {
+    public Optional<T> tryPeek() {
         headSignal.recordRead();
         synchronized (stateLock) {
             if (deque.isEmpty()) {
-                return Maybe.empty();
+                return Optional.empty();
             }
-            return Maybe.of(deque.peekFirst());
+            return Optional.of(deque.peekFirst());
         }
     }
 
     public boolean contains(T item) {
+        NonNull.element(item);
         elementSignals.recordRead(item);
         synchronized (stateLock) {
             return countOccurrencesLocked(item) > 0;
@@ -151,6 +152,7 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
     }
 
     public void enqueue(T item) {
+        NonNull.element(item);
         boolean wasEmpty;
         boolean presenceChanged;
         QueueVersion<T> next;
@@ -173,6 +175,7 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
 
     /** Adds {@code item} at the front. */
     public void pushFront(T item) {
+        NonNull.element(item);
         boolean wasEmpty;
         boolean presenceChanged;
         QueueVersion<T> next;
@@ -195,11 +198,12 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
 
     /** Alias for {@link #enqueue(Object)}. */
     public void pushBack(T item) {
+        NonNull.element(item);
         enqueue(item);
     }
 
     public void enqueueAll(Collection<? extends T> items) {
-        Objects.requireNonNull(items, "items");
+        var checkedInput = NonNull.elements(items, "items");
         if (items.isEmpty()) {
             return;
         }
@@ -208,7 +212,7 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
         QueueVersion<T> next;
         synchronized (stateLock) {
             wasEmpty = deque.isEmpty();
-            for (T el : items) {
+            for (T el : checkedInput) {
                 if (countOccurrencesLocked(el) == 0) {
                     newlyPresent.add(el);
                 }
@@ -251,16 +255,16 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
         return pop.item();
     }
 
-    public Maybe<T> tryPopFront() {
+    public Optional<T> tryPopFront() {
         headSignal.recordRead();
         Pop<T> pop = popFrontLocked();
-        return pop.taken() ? Maybe.of(pop.item()) : Maybe.empty();
+        return pop.taken() ? Optional.of(pop.item()) : Optional.empty();
     }
 
-    public Maybe<T> tryPopBack() {
+    public Optional<T> tryPopBack() {
         tailSignal.recordRead();
         Pop<T> pop = popBackLocked();
-        return pop.taken() ? Maybe.of(pop.item()) : Maybe.empty();
+        return pop.taken() ? Optional.of(pop.item()) : Optional.empty();
     }
 
     private record Pop<T>(boolean taken, T item) {}
@@ -329,7 +333,7 @@ public final class ReactiveQueue<T> extends ReactiveCollection<ReactiveQueue.Que
         }
     }
 
-    public Maybe<T> tryDequeue() {
+    public Optional<T> tryDequeue() {
         return tryPopFront();
     }
 

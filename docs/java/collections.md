@@ -37,7 +37,7 @@ jshell> scheduler.shutdown();
 
 ## 2. `ReactiveArray<T>`
 
-`ReactiveArray<T>` has a fixed length with per-index subscriptions. Updating index `1` does not wake a reaction reading index `0`.
+`ReactiveArray<T>` has a fixed length with per-index subscriptions. Create it from a list or with `new ReactiveArray<>(length, fillValue)`; `new ReactiveArray<>(length)` creates only an empty array (length 0). Updating index `1` does not wake a reaction reading index `0`.
 
 ```java
 jshell> import java.util.List;
@@ -263,17 +263,22 @@ jshell> scheduler.shutdown();
 
 [← Errors and testing with FakeClock](errors-and-testing.md) · [Topics](../index.md)
 
-## Null values and `Maybe<T>`
+## Null values and `Optional<T>`
 
-Null values and elements are allowed. Because `Optional` cannot hold `null`, `tryGet` on the dictionaries and `tryPeek`, `tryPopFront`, `tryPopBack` and `tryDequeue` on `ReactiveQueue` return a `Maybe<T>`: `isPresent()` tells whether a key or element was found, and `value()` is what was found, which may be `null`.
+All ten reactive collections reject null elements, keys and values with `NullPointerException`, as `List.of` and `Map.of` do. This includes initial contents and bulk operations: if any entry is null, the collection stays unchanged and no reaction is notified. Looking up a null key or element also throws `NullPointerException`. A plain `Register<T>` may still hold null.
+
+`tryGet` on the dictionaries and `tryPeek`, `tryPopFront`, `tryPopBack` and `tryDequeue` on `ReactiveQueue` return a `java.util.Optional<T>`. `Optional.empty()` means the key is missing or the queue is empty.
 
 ```java
+jshell> import org.fluorine.collections.*;
 jshell> var ages = new ReactiveDictionary<String, Integer>();
-jshell> ages.set("unknown", null);
-jshell> System.out.println(ages.tryGet("unknown").isPresent() + " " + ages.tryGet("unknown").value());
-true null
+jshell> ages.set("Ada", 36);
+jshell> System.out.println(ages.tryGet("Ada").isPresent() + " " + ages.tryGet("Ada").orElseThrow());
+true 36
 jshell> System.out.println(ages.tryGet("nobody").isPresent());
 false
+jshell> try { ages.set("unknown", null); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+Reactive collections do not allow null values.
 ```
 
 ## Comparing pictures with `diff`
