@@ -324,7 +324,9 @@ static class Program
     {
         if (!string.IsNullOrEmpty(e.Name))
             Schedulers[e.SchedulerId] = e.Name;
-        return $"SchedulerCreated {SchedLabel(e.SchedulerId)} kind={e.Kind} thread={e.OwnerThreadId} default={e.IsDefault}";
+        else if (!string.IsNullOrEmpty(e.TypeName))
+            Schedulers[e.SchedulerId] = e.TypeName;
+        return $"SchedulerCreated {SchedLabel(e.SchedulerId)} type={e.TypeName} thread={e.OwnerThreadId} default={e.IsDefault}";
     }
 
     static string HandleReactorCreated(ReactorCreated e)

@@ -432,28 +432,41 @@ public abstract class Scheduler
     /// and <see cref="Current"/> knows it.
     /// </remarks>
     /// <exception cref="ReactiveException">The calling thread already has a scheduler.</exception>
-    readonly string _monitorName;
-
-    /// <summary>The scheduler kind reported to a monitor.</summary>
-    protected virtual MonitorSchedulerKind SchedulerKind => MonitorSchedulerKind.Custom;
-
-    internal string MonitorName => _monitorName ?? _thread?.Name;
-
-    /// <summary>Creates a scheduler and installs it on the current thread.</summary>
-    protected Scheduler() : this(null)
+    protected Scheduler()
     {
-    }
-
-    /// <summary>Creates a scheduler with an optional monitor name.</summary>
-    protected Scheduler(string name)
-    {
-        _monitorName = name;
         lock (StaticLock)
             // ReSharper disable once VirtualMemberCallInConstructor
             Install();
-        var m = Reactive.Monitor;
-        if (m != null)
-            MonitorHooks.SchedulerCreated(m, this, SchedulerKind, MonitorName, _thread?.ManagedThreadId ?? 0, ReferenceEquals(Default, this));
+    }
+
+    // Scheduler subclasses keep their own names in different places. Read them only when monitoring,
+    // after construction has finished, so subclasses need no monitoring code.
+    internal string MonitorName
+    {
+        get
+        {
+            try
+            {
+                for (var t = GetType(); t != null && t != typeof(Scheduler); t = t.BaseType)
+                {
+                    var candidate = t.GetProperty("Name",
+                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance |
+                        System.Reflection.BindingFlags.DeclaredOnly);
+                    if (candidate != null && candidate.PropertyType == typeof(string) && candidate.GetIndexParameters().Length == 0)
+                    {
+                        var name = candidate.GetValue(this, null) as string;
+                        if (!string.IsNullOrEmpty(name))
+                            return name;
+                        break;
+                    }
+                }
+            }
+            catch
+            {
+                // A scheduler name is only a monitoring label.
+            }
+            return _thread?.Name;
+        }
     }
 
     // Sets the scheduler of the calling thread and returns the previous one. For schedulers whose
@@ -716,10 +729,16 @@ public abstract class Scheduler
             DisposeAllReactors();
             lock (StaticLock)
                 Uninstall();
-            _finished.Set();
             var m = Reactive.Monitor;
-            if (m != null)
-                MonitorHooks.SchedulerShutdown(m, this, true);
+            try
+            {
+                if (m != null)
+                    MonitorHooks.SchedulerShutdown(m, this, true);
+            }
+            finally
+            {
+                _finished.Set();
+            }
         }
         catch (Exception e)
         {

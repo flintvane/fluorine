@@ -88,7 +88,7 @@ public class MonitoringTests : IDisposable
         Assert.Equal("csharp", events[0].Hello.Platform);
         Assert.Equal(Envelope.EventOneofCase.SessionEnd, events[^1].EventCase);
 
-        Assert.Contains(events, e => e.EventCase == Envelope.EventOneofCase.SchedulerCreated && e.SchedulerCreated.Name == "mon-test-1");
+        Assert.Contains(events, e => e.EventCase == Envelope.EventOneofCase.SchedulerCreated && e.SchedulerCreated.Name == "mon-test-1" && e.SchedulerCreated.TypeName == "ThreadScheduler");
         Assert.Contains(events, e => e.EventCase == Envelope.EventOneofCase.ReactorCreated && e.ReactorCreated.KeepAlive);
         Assert.Contains(events, e => e.EventCase == Envelope.EventOneofCase.RegisterCreated && e.RegisterCreated.Kind == RegisterKind.Value);
         Assert.Contains(events, e => e.EventCase == Envelope.EventOneofCase.RegisterNamed && e.RegisterNamed.Name == "counter");
@@ -248,7 +248,6 @@ public class MonitoringTests : IDisposable
         public void ReactorDisposed(Reactor reactor, bool fromShutdown) => throw new InvalidOperationException("boom");
         public void ReactorCleared(Reactor reactor, int reactionsDisposed) => throw new InvalidOperationException("boom");
         public void WeakReactorCollected(WeakReference<Reactor> handle, Scheduler scheduler) => throw new InvalidOperationException("boom");
-        public void SchedulerCreated(Scheduler scheduler, MonitorSchedulerKind kind, string name, int ownerThreadId, bool isDefault) => throw new InvalidOperationException("boom");
         public void SchedulerTurnStarted(Scheduler scheduler, Reaction reaction) => throw new InvalidOperationException("boom");
         public void SchedulerTurnFinished(Scheduler scheduler, Reaction reaction, long durationTicks) => throw new InvalidOperationException("boom");
         public void SchedulerShutdown(Scheduler scheduler, bool finished) => throw new InvalidOperationException("boom");
@@ -684,5 +683,92 @@ namespace App
         // No scheduler turn events should be emitted for a plain queued action.
         Assert.DoesNotContain(events, e => e.EventCase == Envelope.EventOneofCase.SchedulerTurnStarted);
         Assert.DoesNotContain(events, e => e.EventCase == Envelope.EventOneofCase.SchedulerTurnFinished);
+
     }
+
+    sealed class CustomNamedScheduler : Scheduler
+    {
+        public CustomNamedScheduler(string name) { Name = name; }
+        public string Name { get; }
+        protected override void InitiateShutdown() => FinishShutdown();
+    }
+
+    [Fact]
+    public void SchedulerCreated_IsLazy_AndReportsTypeAndNameWithoutSubclassChanges()
+    {
+        using var mon = FluorineMonitor.StartRecording();
+        var thread = ThreadScheduler.CreateNew("lazy-thread");
+        var pooled = PooledScheduler.CreateNew("lazy-pooled");
+        try
+        {
+            Assert.DoesNotContain(mon.GetEvents(), e => e.EventCase == Envelope.EventOneofCase.SchedulerCreated);
+
+            var a = new Reactor(thread);
+            var b = new Reactor(pooled);
+            a.Dispose();
+            b.Dispose();
+
+            var events = mon.GetEvents().ToList();
+            foreach (var expected in new[] {
+                (Type: "ThreadScheduler", Name: "lazy-thread"),
+                (Type: "PooledScheduler", Name: "lazy-pooled") })
+            {
+                var created = Assert.Single(events, e => e.EventCase == Envelope.EventOneofCase.SchedulerCreated && e.SchedulerCreated.Name == expected.Name);
+                Assert.Equal(expected.Type, created.SchedulerCreated.TypeName);
+                var firstReactor = events.FindIndex(e => e.EventCase == Envelope.EventOneofCase.ReactorCreated && e.ReactorCreated.SchedulerId == created.SchedulerCreated.SchedulerId);
+                Assert.True(firstReactor > events.IndexOf(created));
+            }
+        }
+        finally
+        {
+            thread.Shutdown();
+            thread.WaitUntilFinished();
+            pooled.Shutdown();
+            pooled.WaitUntilFinished();
+        }
+
+        var end = mon.GetEvents();
+        foreach (var created in end.Where(e => e.EventCase == Envelope.EventOneofCase.SchedulerCreated))
+        {
+            Assert.Contains(end, e => e.EventCase == Envelope.EventOneofCase.SchedulerShutdown &&
+                e.SchedulerId == created.SchedulerCreated.SchedulerId &&
+                e.SchedulerShutdown.Phase == Protocol.SchedulerShutdown.Types.Phase.Requested);
+        }
+    }
+
+    [Fact]
+    public void SchedulerCreated_ReportsCustomSchedulerAndSchedulerStartedBeforeMonitor()
+    {
+        Exception failure = null;
+        var worker = new Thread(() =>
+        {
+            try
+            {
+                var custom = new CustomNamedScheduler("custom-scheduler");
+                try
+                {
+                    using var mon = FluorineMonitor.StartRecording();
+                    custom.Shutdown();
+                    var events = mon.GetEvents().ToList();
+                    var created = Assert.Single(events, e => e.EventCase == Envelope.EventOneofCase.SchedulerCreated);
+                    Assert.Equal("CustomNamedScheduler", created.SchedulerCreated.TypeName);
+                    Assert.Equal("custom-scheduler", created.SchedulerCreated.Name);
+                    var shutdown = events.First(e => e.EventCase == Envelope.EventOneofCase.SchedulerShutdown);
+                    Assert.Equal(created.SchedulerCreated.SchedulerId, shutdown.SchedulerId);
+                    Assert.True(events.IndexOf(created) < events.IndexOf(shutdown));
+                }
+                finally
+                {
+                    custom.Shutdown();
+                }
+            }
+            catch (Exception ex) { failure = ex; }
+        });
+        worker.Name = "different-thread-name";
+        worker.Start();
+        Assert.True(worker.Join(10000));
+        if (failure != null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+    }
+
 }

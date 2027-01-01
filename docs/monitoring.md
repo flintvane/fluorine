@@ -77,6 +77,14 @@ viewer tolerates unknown ids and prints them as `#<id>`.
 
 ## 2. Design decisions
 
+- **Scheduler identity without subclass changes:** monitoring is entirely in the base `Scheduler`.
+  Subclasses, including WPF, WinForms, Blazor and user-defined schedulers, need no monitoring code.
+  `SchedulerCreated` carries `type_name` (`GetType().Name`) and `name`.
+  The name comes from the scheduler's public `Name` property if it has one, otherwise from its
+  thread's name. Subclasses set their names after the base constructor returns, so the protobuf
+  monitor emits `SchedulerCreated` lazily, immediately before the first event in that monitoring
+  session that refers to the scheduler. This also reports schedulers created before monitoring started.
+
 1. **Transport:** `StreamMonitor` writes length-delimited `Envelope` protobuf messages to any
    `Stream` (files, memory streams, pipes). `TcpMonitorServer` listens on a TCP port (default
    `127.0.0.1:5999`) and serves multiple viewers concurrently.
@@ -152,7 +160,7 @@ the core checks `var m = Reactive.Monitor; if (m != null)` before calling into `
 | 16 | Reaction.cs | `Reaction.Run`, `Reaction.NestedRun` | reaction run lifecycle and exceptions | `ReactionStarted`, `ReactionException`, `ReactionFinished` | per run |
 | 17 | Scheduler.cs | `Scheduler.Execute` | inline execution | `ReactionExecuted` | no |
 | 18 | Reaction.cs | `Pause`, `PauseScope.Dispose` | recording paused / resumed | `PauseChanged` | per pause |
-| 19 | Scheduler.cs (+ platform schedulers) | constructor, `Shutdown`, `FinishShutdown` | scheduler lifecycle | `SchedulerCreated`, `SchedulerShutdown` | no |
+| 19 | Scheduler.cs | first monitored occurrence, `Shutdown`, `FinishShutdown` | scheduler lifecycle | `SchedulerCreated`, `SchedulerShutdown` | no |
 | 20 | Scheduler.cs | `TryAddReactor` weak prune | collected `keepAlive: false` reactors pruned | `WeakReactorCollected` | no |
 | 21 | Reactive.cs | `OnUnhandledException` | unhandled exception from reaction or action | `UnhandledException` | rare |
 
@@ -160,7 +168,7 @@ the core checks `var m = Reactive.Monitor; if (m != null)` before calling into `
 
 - `proto3`, `package fluorine.monitor`, `csharp_namespace = "Fluorine.Monitoring.Protocol"`.
 - Length-delimited `Envelope` messages (`WriteDelimitedTo` / `ParseDelimitedFrom`).
-- Reserved field numbers: `11, 12` (removed late-attach snapshot), `70, 71` (removed queued action events).
+- Reserved field numbers: `11, 12` (removed late-attach snapshot), `70, 71` (removed queued action events). In `SchedulerCreated`, field 2 and name `kind` are reserved; the scheduler type is sent as `type_name` (field 7).
 - Session & framing: `Hello`, `ReplayBegin`, `ReplayEnd`, `EventsDropped`, `SessionEnd`.
 - Commands (TCP viewer → app): `Command` (`TriggerReactionCommand`, `TriggerRegisterCommand`) and `CommandResult` reply envelope.
 

@@ -44,8 +44,6 @@ namespace Fluorine;
 /// </example>
 public sealed class DispatcherScheduler : Scheduler
 {
-    /// <inheritdoc/>
-    protected override MonitorSchedulerKind SchedulerKind => MonitorSchedulerKind.Dispatcher;
     const long SliceMs = 15;
 
     readonly Dispatcher _dispatcher;

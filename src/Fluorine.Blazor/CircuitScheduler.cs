@@ -33,15 +33,9 @@ internal sealed class CircuitScheduler : Scheduler, IDisposable
     bool _shutdownDone;
     bool _timerDisposed;
 
-    protected override MonitorSchedulerKind SchedulerKind => MonitorSchedulerKind.Blazor;
-
-    internal CircuitScheduler() : this("circuit-" + Interlocked.Increment(ref _count))
+    internal CircuitScheduler()
     {
-    }
-
-    CircuitScheduler(string name) : base(name)
-    {
-        Name = name;
+        Name = "circuit-" + Interlocked.Increment(ref _count);
         _timer = new Timer(Wakeup, this, Timeout.Infinite, Timeout.Infinite);
     }
 

@@ -146,22 +146,16 @@ message SessionEnd {
 
 // ---------------------------------------------------------------- schedulers
 
-enum SchedulerKind {
-  SCHEDULER_KIND_UNSPECIFIED = 0;
-  SCHEDULER_KIND_THREAD = 1;
-  SCHEDULER_KIND_POOLED = 2;
-  SCHEDULER_KIND_DISPATCHER = 3;   // WPF
-  SCHEDULER_KIND_WINFORMS = 4;
-  SCHEDULER_KIND_BLAZOR = 5;
-  SCHEDULER_KIND_CUSTOM = 6;
-}
+// The former SchedulerKind enum was removed; do not reuse that name.
 
+// Emitted lazily the first time a monitor session sees the scheduler, after construction is complete.
 message SchedulerCreated {
-  reserved 6;
-  reserved "snapshot";
+  reserved 2, 6;
+  reserved "kind", "snapshot";
 
   uint64 scheduler_id = 1;
-  SchedulerKind kind = 2;
+  // Runtime type name of the scheduler, e.g. "ThreadScheduler".
+  string type_name = 7;
   string name = 3;
   // Thread the scheduler is installed on, 0 for a pooled scheduler.
   uint32 owner_thread_id = 4;

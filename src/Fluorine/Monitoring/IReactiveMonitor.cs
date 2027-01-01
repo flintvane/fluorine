@@ -117,23 +117,6 @@ public enum MonitorDependencyRemoval
     Unlistened = 4,
 }
 
-/// <summary>The kind of scheduler being created.</summary>
-public enum MonitorSchedulerKind
-{
-    /// <summary><see cref="ThreadScheduler"/>.</summary>
-    Thread = 1,
-    /// <summary><see cref="PooledScheduler"/>.</summary>
-    Pooled = 2,
-    /// <summary>WPF DispatcherScheduler.</summary>
-    Dispatcher = 3,
-    /// <summary>WinFormsScheduler.</summary>
-    WinForms = 4,
-    /// <summary>Blazor CircuitScheduler.</summary>
-    Blazor = 5,
-    /// <summary>A user-defined <see cref="Scheduler"/> subclass.</summary>
-    Custom = 6,
-}
-
 /// <summary>
 /// Receives lifecycle and execution notifications from Fluorine when attached to <see cref="Reactive.Monitor"/>.
 /// Implementations must be thread-safe, must never block on I/O, and must never call back into Fluorine from a hook.
@@ -212,9 +195,6 @@ public interface IReactiveMonitor
 
     /// <summary>A weak reactor (<c>keepAlive: false</c>) was collected by the GC and pruned.</summary>
     void WeakReactorCollected(WeakReference<Reactor> handle, Scheduler scheduler);
-
-    /// <summary>A scheduler was created and installed.</summary>
-    void SchedulerCreated(Scheduler scheduler, MonitorSchedulerKind kind, string name, int ownerThreadId, bool isDefault);
 
     /// <summary>A scheduler started running a reaction turn.</summary>
     void SchedulerTurnStarted(Scheduler scheduler, Reaction reaction);
@@ -420,13 +400,6 @@ internal static class MonitorHooks
     {
         if ((m.Categories & MonitorCategory.Lifecycle) == 0) return;
         try { m.WeakReactorCollected(handle, scheduler); }
-        catch { Reactive.OnMonitorException(m); }
-    }
-
-    internal static void SchedulerCreated(IReactiveMonitor m, Scheduler scheduler, MonitorSchedulerKind kind, string name, int ownerThreadId, bool isDefault)
-    {
-        if ((m.Categories & MonitorCategory.Lifecycle) == 0) return;
-        try { m.SchedulerCreated(scheduler, kind, name, ownerThreadId, isDefault); }
         catch { Reactive.OnMonitorException(m); }
     }
 

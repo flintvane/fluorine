@@ -362,6 +362,23 @@ public abstract class ProtobufMonitorBase : IReactiveMonitor, IDisposable
             {
                 _weakReactorIds.GetValue(reactor.WeakHandle, _ => actual);
             }
+            else if (obj is Scheduler scheduler && (_options.Categories & MonitorCategory.Lifecycle) != 0)
+            {
+                Enqueue(new Envelope
+                {
+                    TimeNs = ElapsedNs(),
+                    ThreadId = (uint)Environment.CurrentManagedThreadId,
+                    SchedulerId = id,
+                    SchedulerCreated = new SchedulerCreated
+                    {
+                        SchedulerId = id,
+                        TypeName = scheduler.GetType().Name,
+                        Name = scheduler.MonitorName ?? string.Empty,
+                        OwnerThreadId = (uint)(scheduler._thread?.ManagedThreadId ?? 0),
+                        IsDefault = ReferenceEquals(Scheduler.Default, scheduler)
+                    }
+                });
+            }
         }
         return actual.Id;
     }
@@ -740,21 +757,6 @@ public abstract class ProtobufMonitorBase : IReactiveMonitor, IDisposable
     }
 
     /// <inheritdoc/>
-    public void SchedulerCreated(Scheduler scheduler, MonitorSchedulerKind kind, string name, int ownerThreadId, bool isDefault)
-    {
-        var env = NewEnvelope();
-        env.SchedulerCreated = new SchedulerCreated
-        {
-            SchedulerId = IdOf(scheduler),
-            Kind = (SchedulerKind)kind,
-            Name = name ?? string.Empty,
-            OwnerThreadId = (uint)ownerThreadId,
-            IsDefault = isDefault
-        };
-        Enqueue(env);
-    }
-
-    /// <inheritdoc/>
     public void SchedulerTurnStarted(Scheduler scheduler, Reaction reaction)
     {
         var env = NewEnvelope();
@@ -781,6 +783,7 @@ public abstract class ProtobufMonitorBase : IReactiveMonitor, IDisposable
     public void SchedulerShutdown(Scheduler scheduler, bool finished)
     {
         var env = NewEnvelope();
+        env.SchedulerId = IdOf(scheduler);
         env.SchedulerShutdown = new Protocol.SchedulerShutdown
         {
             Phase = finished ? Protocol.SchedulerShutdown.Types.Phase.Finished : Protocol.SchedulerShutdown.Types.Phase.Requested
