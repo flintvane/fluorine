@@ -57,43 +57,27 @@ have no caller waiting for them.
 Fluorine catches them and passes them to `Reactive.unhandled_exception`,
 and the scheduler keeps running:
 
-```python
-from fluorine import Reactive, Reactor, Scheduler, reactive, reactive_field
-
-errors: list[BaseException] = []
-Reactive.unhandled_exception = errors.append
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-class Calculator:
-    divisor = reactive_field(2)
-
-    @reactive
-    def show(self) -> None:
-        print("10 /", self.divisor, "=", 10 // self.divisor)
-
-calculator = Calculator()
-reactor.add_reactive_methods(calculator)
-scheduler.run(lambda: None)
-
-calculator.divisor = 0        # the reaction raises ZeroDivisionError
-scheduler.run(lambda: None)
-print("reported:", [type(e).__name__ for e in errors])
-
-calculator.divisor = 5        # the scheduler keeps running
-scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactive, Reactor, Scheduler, reactive, reactive_field
+>>> errors: list[BaseException] = []
+>>> Reactive.unhandled_exception = errors.append
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> class Calculator:
+...     divisor = reactive_field(2)
+...     @reactive
+...     def show(self) -> None:
+...         print("10 /", self.divisor, "=", 10 // self.divisor)
+...
+>>> calculator = Calculator()
+>>> reactions = reactor.add_reactive_methods(calculator)
 10 / 2 = 5
+>>> calculator.divisor = 0        # the reaction raises ZeroDivisionError
+>>> print("reported:", [type(e).__name__ for e in errors])
 reported: ['ZeroDivisionError']
+>>> calculator.divisor = 5        # the scheduler keeps running
 10 / 5 = 2
+>>> scheduler.shutdown()
 ```
 
 - When `Reactive.unhandled_exception` is `None` (the default), Fluorine logs a warning with `logging.getLogger("fluorine")`.

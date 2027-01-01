@@ -28,49 +28,32 @@ For testing without a worker thread, see [Errors and testing with FakeClock](err
 Reactions of a reactor run on its scheduler's worker thread,
 never on the thread that writes a register.
 
-```python
-import threading
-
-from fluorine import Reactor, Scheduler, reactive, reactive_field
-
-scheduler = Scheduler("worker")
-
-class Thermostat:
-    temperature = reactive_field(20.0)
-
-    @reactive
-    def show(self) -> None:
-        print(
-            "reaction on", threading.current_thread().name,
-            ":", self.temperature,
-        )
-
-thermostat = Thermostat()
-reactor = Reactor(scheduler)
-reactor.add_reactive_methods(thermostat)
-
-# run() waits until the worker thread has executed the function.
-scheduler.run(lambda: None)          # wait for the initial run
-thermostat.temperature = 21.5        # from the main thread
-scheduler.run(lambda: None)          # wait for the queued run
-
-total = scheduler.run(lambda: sum(range(5)))
-print("run returned", total)
-
-scheduler.queue(lambda: print("queued action"))
-scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> import threading
+>>> from fluorine import Reactor, Scheduler, reactive, reactive_field
+>>> scheduler = Scheduler("worker")
+>>> class Thermostat:
+...     temperature = reactive_field(20.0)
+...     @reactive
+...     def show(self) -> None:
+...         print(
+...             "reaction on", threading.current_thread().name,
+...             ":", self.temperature,
+...         )
+...
+>>> thermostat = Thermostat()
+>>> reactor = Reactor(scheduler)
+>>> reactions = reactor.add_reactive_methods(thermostat)
 reaction on fluorine-worker : 20.0
+>>> # run() waits until the worker thread has executed the function.
+>>> thermostat.temperature = 21.5        # from the main thread
 reaction on fluorine-worker : 21.5
+>>> total = scheduler.run(lambda: sum(range(5)))
+>>> print("run returned", total)
 run returned 10
+>>> scheduler.queue(lambda: print("queued action"))
 queued action
+>>> scheduler.shutdown()
 ```
 
 ### `queue`
@@ -298,36 +281,25 @@ See [Errors and testing](errors-and-testing.md) for coroutines.
 
 ## Shutdown
 
-```python
-from fluorine import Reactive, Reactor, Register, Scheduler, unwrap
-
-scheduler = Scheduler("main")
-Scheduler.default = scheduler
-
-class Server:
-    def __init__(self) -> None:
-        self.status = Register("starting")
-
-server = unwrap(Server())
-
-with Reactor() as reactor:
-    reactor.add(lambda: print("status:", server.status))
-    scheduler.run(lambda: None)
-    server.status = "ready"
-    scheduler.run(lambda: None)
-
-Reactive.shutdown()
-print("finished:", scheduler.is_finished)
-server.status = "stopped"         # no reaction is left to run
-print("status is now", server.status)
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactive, Reactor, Register, Scheduler, unwrap
+>>> scheduler = Scheduler("main")
+>>> Scheduler.default = scheduler
+>>> class Server:
+...     def __init__(self) -> None:
+...         self.status = Register("starting")
+...
+>>> server = unwrap(Server())
+>>> reactor = Reactor()
+>>> reaction = reactor.add(lambda: print("status:", server.status))
 status: starting
+>>> server.status = "ready"
 status: ready
+>>> Reactive.shutdown()
+>>> print("finished:", scheduler.is_finished)
 finished: True
+>>> server.status = "stopped"         # no reaction is left to run
+>>> print("status is now", server.status)
 status is now stopped
 ```
 

@@ -33,49 +33,32 @@ leaving a `with Reactor(...) as reactor:` block disposes the reactor.
 
 ## Adding reactions
 
-```python
-from fluorine import Reactor, Scheduler, reactive_field
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-class Thermometer:
-    use_celsius = reactive_field(True)
-    celsius = reactive_field(20)
-    fahrenheit = reactive_field(68)
-
-thermometer = Thermometer()
-
-def show():
-    if thermometer.use_celsius:
-        print(f"{thermometer.celsius} C")
-    else:
-        print(f"{thermometer.fahrenheit} F")
-
-display = reactor.add("display", show)
-scheduler.run(lambda: None)
-
-thermometer.fahrenheit = 70      # not read on the last run: no new run
-scheduler.run(lambda: None)
-
-thermometer.use_celsius = False  # switches the dependency to fahrenheit
-scheduler.run(lambda: None)
-
-thermometer.fahrenheit = 72
-scheduler.run(lambda: None)
-print(display.name)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactor, Scheduler, reactive_field
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> class Thermometer:
+...     use_celsius = reactive_field(True)
+...     celsius = reactive_field(20)
+...     fahrenheit = reactive_field(68)
+...
+>>> thermometer = Thermometer()
+>>> def show():
+...     if thermometer.use_celsius:
+...         print(f"{thermometer.celsius} C")
+...     else:
+...         print(f"{thermometer.fahrenheit} F")
+...
+>>> display = reactor.add("display", show)
 20 C
+>>> thermometer.fahrenheit = 70      # not read on the last run: no new run
+>>> thermometer.use_celsius = False  # switches the dependency to fahrenheit
 70 F
+>>> thermometer.fahrenheit = 72
 72 F
+>>> print(display.name)
 display
+>>> scheduler.shutdown()
 ```
 
 - `add` accepts `add(fn)`, `add(fn, name="...")`, or `add("...", fn)`, and returns the new `Reaction`.
@@ -90,44 +73,29 @@ display
 `reactor.computed(register, fn, dispose_old=False)`
 adds a reaction that keeps `register` equal to the value `fn()` returns:
 
-```python
-from fluorine import Reactor, Scheduler, reactive_field
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-class Person:
-    first = reactive_field("Ada")
-    last = reactive_field("Lovelace")
-    full = reactive_field("")
-
-person = Person()
-
-# computed() needs the Register behind the full field.
-reactor.computed(
-    Person.full.get_register(person),
-    lambda: f"{person.first} {person.last}",
-)
-reactor.add(lambda: print("full name:", person.full))
-scheduler.run(lambda: None)
-scheduler.run(lambda: None)
-
-person.last = "Byron"
-scheduler.run(lambda: None)
-scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactor, Scheduler, reactive_field
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> class Person:
+...     first = reactive_field("Ada")
+...     last = reactive_field("Lovelace")
+...     full = reactive_field("")
+...
+>>> person = Person()
+>>> # computed() needs the Register behind the full field.
+>>> reaction = reactor.computed(
+...     Person.full.get_register(person),
+...     lambda: f"{person.first} {person.last}",
+... )
+>>> reaction_2 = reactor.add(lambda: print("full name:", person.full))
 full name: Ada Lovelace
+>>> person.last = "Byron"
 full name: Ada Byron
+>>> scheduler.shutdown()
 ```
 
-- `computed` takes a `Register`. `Person.full.get_register(person)` returns the `Register` behind that instance's `full` field. A plain `Register` works as the target as well. The example calls `scheduler.run` twice: once for the computed reaction, and once for the reader that it wakes.
+- `computed` takes a `Register`. `Person.full.get_register(person)` returns the `Register` behind that instance's `full` field. A plain `Register` works as the target as well. During the pause after each write, the worker runs the computed reaction and then the reader that it wakes.
 - Readers of `person.full` run only when `fn()` returns a value that differs from the stored value under the `full` field's equality function.
 - When `dispose_old=True`, a replaced value that has a `dispose()` method is disposed after the new value is stored.
 - Passing something other than a `Register` raises `ReactiveException`.
@@ -138,40 +106,25 @@ full name: Ada Byron
 `reactor.when(condition, action)` waits until `condition()`
 returns a truthy value, then runs `action()` once:
 
-```python
-from fluorine import ReactiveObject, Reactor, Register, Scheduler
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-class Playlist(ReactiveObject):
-    def __init__(self) -> None:
-        self.loaded = Register(False)
-        self.items = Register(0)
-
-playlist = Playlist()
-
-reactor.when(
-    lambda: playlist.loaded and playlist.items > 0,
-    lambda: print("ready"),
-)
-scheduler.run(lambda: None)
-
-playlist.loaded = True        # still waiting
-scheduler.run(lambda: None)
-playlist.items = 3            # "ready" is printed once
-scheduler.run(lambda: None)
-playlist.items = 4            # nothing: the wait is over
-scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import ReactiveObject, Reactor, Register, Scheduler
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> class Playlist(ReactiveObject):
+...     def __init__(self) -> None:
+...         self.loaded = Register(False)
+...         self.items = Register(0)
+...
+>>> playlist = Playlist()
+>>> reactor.when(
+...     lambda: playlist.loaded and playlist.items > 0,
+...     lambda: print("ready"),
+... )
+>>> playlist.loaded = True        # still waiting
+>>> playlist.items = 3            # "ready" is printed once
 ready
+>>> playlist.items = 4            # nothing: the wait is over
+>>> scheduler.shutdown()
 ```
 
 - `when` adds one reaction that checks the condition. Its first check is queued, like `add`, so even a condition that already holds runs `action` on a later turn.
@@ -186,60 +139,41 @@ ready
 Use `Reaction.pause` when a reaction needs to read a register
 without subscribing to it.
 
-```python
-from fluorine import Reaction, Reactor, Scheduler, reactive, reactive_field
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-class Shop:
-    price = reactive_field(10)
-    currency = reactive_field("EUR")
-
-    @reactive
-    def show_price(self) -> None:
-        amount = self.price                           # subscribed
-        unit = Reaction.pause(lambda: self.currency)  # not subscribed
-        print(f"{amount} {unit}")
-
-shop = Shop()
-reactor.add_reactive_methods(shop)
-scheduler.run(lambda: None)
-
-shop.currency = "CHF"      # no run
-scheduler.run(lambda: None)
-shop.price = 12            # runs, and shows the current currency
-scheduler.run(lambda: None)
-
-class Logger:
-    message = reactive_field("saved")
-    prefix = reactive_field("[info]")
-
-    @reactive
-    def show_log(self) -> None:
-        with Reaction.pause():
-            tag = self.prefix                     # not subscribed
-        print(tag, self.message)                  # subscribed
-
-logger = Logger()
-reactor.add_reactive_methods(logger)
-scheduler.run(lambda: None)
-logger.prefix = "[warn]"
-scheduler.run(lambda: None)
-logger.message = "done"
-scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reaction, Reactor, Scheduler, reactive, reactive_field
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> class Shop:
+...     price = reactive_field(10)
+...     currency = reactive_field("EUR")
+...     @reactive
+...     def show_price(self) -> None:
+...         amount = self.price                           # subscribed
+...         unit = Reaction.pause(lambda: self.currency)  # not subscribed
+...         print(f"{amount} {unit}")
+...
+>>> shop = Shop()
+>>> reactions = reactor.add_reactive_methods(shop)
 10 EUR
+>>> shop.currency = "CHF"      # no run
+>>> shop.price = 12            # runs, and shows the current currency
 12 CHF
+>>> class Logger:
+...     message = reactive_field("saved")
+...     prefix = reactive_field("[info]")
+...     @reactive
+...     def show_log(self) -> None:
+...         with Reaction.pause():
+...             tag = self.prefix                     # not subscribed
+...         print(tag, self.message)                  # subscribed
+...
+>>> logger = Logger()
+>>> reactions_2 = reactor.add_reactive_methods(logger)
 [info] saved
+>>> logger.prefix = "[warn]"
+>>> logger.message = "done"
 [warn] done
+>>> scheduler.shutdown()
 ```
 
 - `Reaction.pause(fn)` pauses recording, calls `fn()`, returns its result, and resumes recording even when `fn` raises. Outside a reaction it simply calls `fn()`.
@@ -250,46 +184,29 @@ Output:
 
 ## Disposing reactions and reactors
 
-```python
-from fluorine import Reactor, Scheduler, reactive_field
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-class Counter:
-    count = reactive_field(0)
-
-counter = Counter()
-
-logger = reactor.add("logger", lambda: print("logger", counter.count))
-reactor.add("doubler", lambda: print("doubler", counter.count * 2))
-scheduler.run(lambda: None)
-
-logger.dispose()           # stops the logger only
-counter.count = 1
-scheduler.run(lambda: None)
-
-reactor.clear()            # stops every reaction; reactor stays usable
-counter.count = 2
-scheduler.run(lambda: None)
-
-reactor.add(lambda: print("new", counter.count))
-scheduler.run(lambda: None)
-reactor.dispose()
-print("disposed:", reactor.is_disposed)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactor, Scheduler, reactive_field
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> class Counter:
+...     count = reactive_field(0)
+...
+>>> counter = Counter()
+>>> logger = reactor.add("logger", lambda: print("logger", counter.count))
 logger 0
+>>> reaction = reactor.add("doubler", lambda: print("doubler", counter.count * 2))
 doubler 0
+>>> logger.dispose()           # stops the logger only
+>>> counter.count = 1
 doubler 2
+>>> reactor.clear()            # stops every reaction; reactor stays usable
+>>> counter.count = 2
+>>> reaction_2 = reactor.add(lambda: print("new", counter.count))
 new 2
+>>> reactor.dispose()
+>>> print("disposed:", reactor.is_disposed)
 disposed: True
+>>> scheduler.shutdown()
 ```
 
 - `reaction.dispose()` drops the reaction's subscriptions immediately, skips any queued run, and removes it from its reactor.
@@ -315,50 +232,34 @@ and through it the reactor, alive.
 Once the owner and those registers drop their references,
 the reactor can be garbage-collected.
 
-```python
-import gc
-import weakref
-
-from fluorine import Reactor, Scheduler, reactive_field
-
-scheduler = Scheduler("main")
-
-class Counter:
-    count = reactive_field(0)
-
-counter = Counter()
-
-def open_panel(source: Counter):
-    panel = Reactor(scheduler, keep_alive=False)
-    panel.add(lambda: print("panel sees", source.count))
-    return panel
-
-panel = open_panel(counter)
-panel_ref = weakref.ref(panel)
-scheduler.run(lambda: None)
-
-del panel                  # the owner drops the panel
-gc.collect()
-print("collected while subscribed:", panel_ref() is None)
-
-counter.count = 1          # the panel still reacts
-scheduler.run(lambda: None)
-
-del counter                # nothing refers to the panel any more
-gc.collect()
-print("collected after dropping counter:", panel_ref() is None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output on CPython:
-
-```
+```pycon
+>>> import gc
+>>> import weakref
+>>> from fluorine import Reactor, Scheduler, reactive_field
+>>> scheduler = Scheduler("main")
+>>> class Counter:
+...     count = reactive_field(0)
+...
+>>> counter = Counter()
+>>> def open_panel(source: Counter):
+...     panel = Reactor(scheduler, keep_alive=False)
+...     panel.add(lambda: print("panel sees", source.count))
+...     return panel
+...
+>>> panel = open_panel(counter)
 panel sees 0
+>>> panel_ref = weakref.ref(panel)
+>>> del panel                  # the owner drops the panel
+>>> _ = gc.collect()
+>>> print("collected while subscribed:", panel_ref() is None)
 collected while subscribed: False
+>>> counter.count = 1          # the panel still reacts
 panel sees 1
+>>> del counter                # nothing refers to the panel any more
+>>> _ = gc.collect()
+>>> print("collected after dropping counter:", panel_ref() is None)
 collected after dropping counter: True
+>>> scheduler.shutdown()
 ```
 
 CPython collects unreachable cycles on `gc.collect()`.

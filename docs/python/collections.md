@@ -50,9 +50,9 @@ a picture from a different collection instance raises `ReactiveException`.
 The `.value` of a collection is read-only;
 change a collection through its methods.
 
-The examples below use `Scheduler("main")`,
-and `scheduler.run(lambda: None)` waits for the queued reactions.
-See the [overview](index.md).
+The examples below use `Scheduler("main")`.
+In the interactive sessions, each prompt gives the worker thread
+time to run the queued reactions. See the [overview](index.md).
 
 ## Sequences
 
@@ -60,51 +60,36 @@ See the [overview](index.md).
 
 A variable-length sequence with per-index and per-element subscriptions.
 
-```python
-from fluorine import ReactiveList, Reactor, Scheduler
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-names = ReactiveList(["Ada", "Grace"])
-before = names.value                  # keep a picture
-
-reactor.add(lambda: print("names:", list(names.value)))
-reactor.add(lambda: print("second name:", names[1]))
-reactor.add(lambda: print("has Grace:", names.contains("Grace")))
-scheduler.run(lambda: None)
-
-names.append("Margaret")
-scheduler.run(lambda: None)
-names.insert(1, "Katherine")
-scheduler.run(lambda: None)
-names[0] = "Augusta"                  # index 1 unchanged: second-name reaction stays quiet
-scheduler.run(lambda: None)
-names.remove("Grace")
-scheduler.run(lambda: None)
-
-for change in names.value.diff(before):
-    print(change.kind.value, change.index, change.value, change.old_value)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import ReactiveList, Reactor, Scheduler
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> names = ReactiveList(["Ada", "Grace"])
+>>> before = names.value                  # keep a picture
+>>> reaction = reactor.add(lambda: print("names:", list(names.value)))
 names: ['Ada', 'Grace']
+>>> reaction_2 = reactor.add(lambda: print("second name:", names[1]))
 second name: Grace
+>>> reaction_3 = reactor.add(lambda: print("has Grace:", names.contains("Grace")))
 has Grace: True
+>>> names.append("Margaret")
 names: ['Ada', 'Grace', 'Margaret']
+>>> names.insert(1, "Katherine")
 second name: Katherine
 names: ['Ada', 'Katherine', 'Grace', 'Margaret']
+>>> names[0] = "Augusta"                  # index 1 unchanged: second-name reaction stays quiet
 names: ['Augusta', 'Katherine', 'Grace', 'Margaret']
+>>> names.remove("Grace")
+True
 has Grace: False
 names: ['Augusta', 'Katherine', 'Margaret']
+>>> for change in names.value.diff(before):
+...     print(change.kind.value, change.index, change.value, change.old_value)
+...
 updated 0 Augusta Ada
 updated 1 Katherine Grace
 added 2 Margaret None
+>>> scheduler.shutdown()
 ```
 
 - **Whole-list reads:** `names.value`, `len(names)`, `names.count`, `names.index_of(item)`, and `for` loops subscribe to the whole list.
@@ -119,35 +104,23 @@ raises `IndexError` and records nothing.
 An index past the end records that index and then raises `IndexError`,
 so a later append that fills the slot wakes the reaction:
 
-```python
-from fluorine import ReactiveList, Reactor, Scheduler
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-items = ReactiveList(["a"])
-
-def show_third():
-    try:
-        print("third:", items[2])
-    except IndexError:
-        print("third: missing")
-
-reactor.add(show_third)
-scheduler.run(lambda: None)
-items.append("b")          # index 2 still missing, but the value there is still absent
-scheduler.run(lambda: None)
-items.append("c")          # fills index 2
-scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import ReactiveList, Reactor, Scheduler
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> items = ReactiveList(["a"])
+>>> def show_third():
+...     try:
+...         print("third:", items[2])
+...     except IndexError:
+...         print("third: missing")
+...
+>>> reaction = reactor.add(show_third)
 third: missing
+>>> items.append("b")          # index 2 still missing, but the value there is still absent
+>>> items.append("c")          # fills index 2
 third: c
+>>> scheduler.shutdown()
 ```
 
 ### ReactiveArray (`ArrayVersion`)
@@ -179,29 +152,17 @@ updated 1 X .
 and `ReactiveArray(["a", "b", "c"])` creates 3 slots.
 `board[index]` subscribes to that slot only:
 
-```python
-from fluorine import ReactiveArray, Reactor, Scheduler
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-board = ReactiveArray([".", ".", "."])
-reactor.add(lambda: print("slot 1:", board[1]))
-scheduler.run(lambda: None)
-board[0] = "X"             # another slot: no run
-scheduler.run(lambda: None)
-board[1] = "O"             # this slot: runs
-scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import ReactiveArray, Reactor, Scheduler
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> board = ReactiveArray([".", ".", "."])
+>>> reaction = reactor.add(lambda: print("slot 1:", board[1]))
 slot 1: .
+>>> board[0] = "X"             # another slot: no run
+>>> board[1] = "O"             # this slot: runs
 slot 1: O
+>>> scheduler.shutdown()
 ```
 
 `board.value` and `for` loops subscribe to the whole array.
@@ -212,48 +173,33 @@ slot 1: O
 A reactive double-ended queue.
 Its picture is a tuple, and it has no `diff`.
 
-```python
-from fluorine import ReactiveQueue, Reactor, Scheduler
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-jobs = ReactiveQueue(["build"])
-
-def show_next():
-    try:
-        print("next job:", jobs.peek_front())   # subscribes to the head
-    except IndexError:
-        print("no jobs")
-
-reactor.add(show_next)
-reactor.add(lambda: print("jobs waiting:", jobs.count))
-scheduler.run(lambda: None)
-
-jobs.push_back("test")        # head unchanged: only the count changes
-scheduler.run(lambda: None)
-jobs.push_front("deploy")     # new head
-scheduler.run(lambda: None)
-print("done:", jobs.pop_front())
-scheduler.run(lambda: None)
-print("contents:", jobs.value)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import ReactiveQueue, Reactor, Scheduler
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> jobs = ReactiveQueue(["build"])
+>>> def show_next():
+...     try:
+...         print("next job:", jobs.peek_front())   # subscribes to the head
+...     except IndexError:
+...         print("no jobs")
+...
+>>> reaction = reactor.add(show_next)
 next job: build
+>>> reaction_2 = reactor.add(lambda: print("jobs waiting:", jobs.count))
 jobs waiting: 1
+>>> jobs.push_back("test")        # head unchanged: only the count changes
 jobs waiting: 2
+>>> jobs.push_front("deploy")     # new head
 jobs waiting: 3
 next job: deploy
+>>> print("done:", jobs.pop_front())
 done: deploy
 jobs waiting: 2
 next job: build
+>>> print("contents:", jobs.value)
 contents: ('build', 'test')
+>>> scheduler.shutdown()
 ```
 
 - **Head and tail subscriptions:** `peek_front`, `pop_front`, and `try_pop_front` subscribe to the head, also when the queue is empty. `peek_back`, `pop_back`, and `try_pop_back` subscribe to the tail.
@@ -273,59 +219,48 @@ Each supports `count`, `contains(item)` (a membership subscription for that elem
 | `ReactiveSortedSet` | `SortedSetVersion` | sorted by `compare` | `name`, `compare` |
 | `ReactiveHashedSet` | `HashedSetVersion` | hash order | `name`, `equals`, `hash_fn` |
 
-```python
-from fluorine import ReactiveHashedSet, ReactiveSet, ReactiveSortedSet, Reactor, Scheduler
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-online = ReactiveSet(["ada", "grace"])
-reactor.add(lambda: print("online:", sorted(online.value)))
-reactor.add(lambda: print("is grace online:", online.contains("grace")))
-scheduler.run(lambda: None)
-
-before = online.value
-online.add("margaret")
-scheduler.run(lambda: None)
-online.remove("grace")
-scheduler.run(lambda: None)
-online.add("ada")             # already present: nothing changes
-scheduler.run(lambda: None)
-
-for change in online.value.diff(before):
-    print(change.kind.value, change.item)
-
-scores = ReactiveSortedSet([30, 10, 20])
-print("sorted:", list(scores.value))
-print("lowest:", scores[0])
-picture = scores.value
-scores.add(25)
-print(picture.count, "->", scores.value.count)
-for change in scores.value.diff(picture):
-    print(change.kind.value, change.item)
-
-seen = ReactiveHashedSet(["/home", "/about"])
-print("seen /about:", seen.contains("/about"), "size:", seen.count)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import ReactiveHashedSet, ReactiveSet, ReactiveSortedSet, Reactor, Scheduler
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> online = ReactiveSet(["ada", "grace"])
+>>> reaction = reactor.add(lambda: print("online:", sorted(online.value)))
 online: ['ada', 'grace']
+>>> reaction_2 = reactor.add(lambda: print("is grace online:", online.contains("grace")))
 is grace online: True
+>>> before = online.value
+>>> online.add("margaret")
+True
 online: ['ada', 'grace', 'margaret']
+>>> online.remove("grace")
+True
 is grace online: False
 online: ['ada', 'margaret']
+>>> online.add("ada")             # already present: nothing changes
+False
+>>> for change in online.value.diff(before):
+...     print(change.kind.value, change.item)
+...
 added margaret
 removed grace
+>>> scores = ReactiveSortedSet([30, 10, 20])
+>>> print("sorted:", list(scores.value))
 sorted: [10, 20, 30]
+>>> print("lowest:", scores[0])
 lowest: 10
+>>> picture = scores.value
+>>> scores.add(25)
+True
+>>> print(picture.count, "->", scores.value.count)
 3 -> 4
+>>> for change in scores.value.diff(picture):
+...     print(change.kind.value, change.item)
+...
 added 25
+>>> seen = ReactiveHashedSet(["/home", "/about"])
+>>> print("seen /about:", seen.contains("/about"), "size:", seen.count)
 seen /about: True size: 2
+>>> scheduler.shutdown()
 ```
 
 - `add` and `remove` return `True` when the set changed.
@@ -344,59 +279,43 @@ All three dictionary classes publish their picture on `.value`.
 | `ReactiveSortedDictionary` | `SortedDictionaryVersion` | sorted by `compare` | `name`, `compare`, `value_equals` |
 | `ReactiveHashedDictionary` | `HashedDictionaryVersion` | hash order | `name`, `hash_fn`, `key_equals`, `value_equals` |
 
-```python
-from fluorine import (
-    ReactiveDictionary,
-    ReactiveHashedDictionary,
-    ReactiveSortedDictionary,
-    Reactor,
-    Scheduler,
-)
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-prices = ReactiveDictionary({"apple": 3, "pear": 2})
-reactor.add(lambda: print("apple costs", prices.get("apple")))
-reactor.add(lambda: print("has pear:", prices.contains_key("pear")))
-scheduler.run(lambda: None)
-
-before = prices.value
-prices["apple"] = 4           # value change: presence of pear unaffected
-scheduler.run(lambda: None)
-prices["plum"] = 5
-scheduler.run(lambda: None)
-del prices["pear"]
-scheduler.run(lambda: None)
-
-for change in prices.value.diff(before):
-    print(change.kind.value, change.key, change.value, change.old_value)
-print(prices.items())
-
-by_name = ReactiveSortedDictionary({"pear": 2, "apple": 3, "plum": 5})
-print("sorted keys:", by_name.value.keys)
-
-cache = ReactiveHashedDictionary([("user:1", "Ada"), ("user:2", "Grace")])
-found, name = cache.try_get_value("user:2")
-print("found:", found, name)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import (
+...     ReactiveDictionary,
+...     ReactiveHashedDictionary,
+...     ReactiveSortedDictionary,
+...     Reactor,
+...     Scheduler,
+... )
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> prices = ReactiveDictionary({"apple": 3, "pear": 2})
+>>> reaction = reactor.add(lambda: print("apple costs", prices.get("apple")))
 apple costs 3
+>>> reaction_2 = reactor.add(lambda: print("has pear:", prices.contains_key("pear")))
 has pear: True
+>>> before = prices.value
+>>> prices["apple"] = 4           # value change: presence of pear unaffected
 apple costs 4
+>>> prices["plum"] = 5
+>>> del prices["pear"]
 has pear: False
+>>> for change in prices.value.diff(before):
+...     print(change.kind.value, change.key, change.value, change.old_value)
+...
 updated apple 4 3
 added plum 5 None
 removed pear None 2
+>>> print(prices.items())
 (('apple', 4), ('plum', 5))
+>>> by_name = ReactiveSortedDictionary({"pear": 2, "apple": 3, "plum": 5})
+>>> print("sorted keys:", by_name.value.keys)
 sorted keys: ('apple', 'pear', 'plum')
+>>> cache = ReactiveHashedDictionary([("user:1", "Ada"), ("user:2", "Grace")])
+>>> found, name = cache.try_get_value("user:2")
+>>> print("found:", found, name)
 found: True Grace
+>>> scheduler.shutdown()
 ```
 
 - **Construction:** a `dict` or an iterable of `(key, value)` pairs.

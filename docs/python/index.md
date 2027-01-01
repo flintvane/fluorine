@@ -20,40 +20,24 @@ pip install -e ./python
 
 ## Your first reaction
 
-```python
-from fluorine import Reactor, Scheduler, reactive, reactive_field
-
-scheduler = Scheduler("main")
-Scheduler.default = scheduler
-
-class Person:
-    first = reactive_field("Ada")
-    last = reactive_field("Lovelace")
-
-    @reactive(name="full name")
-    def show(self) -> None:
-        print(f"{self.first} {self.last}")
-
-person = Person()
-with Reactor() as reactor:
-    reactor.add_reactive_methods(person)
-    scheduler.run(lambda: None)   # wait for the initial run
-    def rename() -> None:
-        person.first = "Augusta"
-        person.last = "Byron"
-
-    scheduler.run(rename)         # make both writes before any reaction runs
-    scheduler.run(lambda: None)   # wait for the queued run
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactor, Scheduler, reactive, reactive_field
+>>> scheduler = Scheduler("main")
+>>> Scheduler.default = scheduler
+>>> class Person:
+...     first = reactive_field("Ada")
+...     last = reactive_field("Lovelace")
+...     @reactive(name="full name")
+...     def show(self) -> None:
+...         print(f"{self.first} {self.last}")
+...
+>>> person = Person()
+>>> reactor = Reactor()
+>>> reactions = reactor.add_reactive_methods(person)
 Ada Lovelace
+>>> person.first = "Augusta"; person.last = "Byron"
 Augusta Byron
+>>> scheduler.shutdown()
 ```
 
 `person.first` and `person.last` read and write the reactive fields.
@@ -61,50 +45,40 @@ Augusta Byron
 turns it into a reaction.
 
 The scheduler runs reactions on its own worker thread.
-`scheduler.run(lambda: None)` queues an empty function
-and blocks until the scheduler has run everything queued before it.
-This makes the printed lines appear in a fixed order.
-When a reaction writes a field that another reaction reads,
-that second reaction is queued later;
-calling `scheduler.run(lambda: None)` once more waits for it.
-Delayed runs are not covered by this wait.
-The end of each example calls `scheduler.shutdown()`
-and `scheduler.wait_finished()` to stop the worker thread.
-Leaving the `with` block disposes the reactor.
+In these interactive sessions, each prompt is a pause long enough
+for the worker to run the queued reactions,
+so their output appears under the line that triggered them.
+In a script, `scheduler.run(lambda: None)` waits for the reactions already queued;
+call it again for each chained reaction that queues another one.
+This wait does not include delayed runs.
+Each session ends with `scheduler.shutdown()`,
+which disposes the scheduler's reactors and stops its worker thread.
 
 Both writes land before the queued run starts,
 so the reaction runs once more and sees both new values.
 When the writes happen before the initial run,
-the reaction runs only once:
+the reaction runs only once.
+Here `scheduler.run(start)` adds the reaction and makes both changes
+together on the worker thread:
 
-```python
-from fluorine import Reactor, Scheduler, reactive_field
-
-scheduler = Scheduler("main")
-
-class Person:
-    first = reactive_field("Ada")
-    last = reactive_field("Lovelace")
-
-person = Person()
-reactor = Reactor(scheduler)
-
-def start() -> None:
-    reactor.add(lambda: print(f"{person.first} {person.last}"))
-    person.first = "Augusta"
-    person.last = "Byron"
-
-scheduler.run(start)              # all writes happen before the first run
-scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactor, Scheduler, reactive_field
+>>> scheduler = Scheduler("main")
+>>> class Person:
+...     first = reactive_field("Ada")
+...     last = reactive_field("Lovelace")
+...
+>>> person = Person()
+>>> reactor = Reactor(scheduler)
+>>> # Add the reaction and change both names together on the worker thread.
+>>> def start() -> None:
+...     reactor.add(lambda: print(f"{person.first} {person.last}"))
+...     person.first = "Augusta"
+...     person.last = "Byron"
+...
+>>> scheduler.run(start)
 Augusta Byron
+>>> scheduler.shutdown()
 ```
 
 ## How the Python port works

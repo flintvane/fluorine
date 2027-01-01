@@ -12,41 +12,31 @@ Requires Python 3.12 or newer. No runtime dependencies; `pytest` is used for tes
 
 ## Quick start
 
-```python
-from fluorine import Reactor, Scheduler, reactive, reactive_field
-
-scheduler = Scheduler("main")
-Scheduler.default = scheduler
-
-class Person:
-    first = reactive_field("Ada")
-    last = reactive_field("Lovelace")
-
-    @reactive(name="full name")
-    def show(self) -> None:
-        print(f"{self.first} {self.last}")
-
-person = Person()
-with Reactor() as reactor:
-    reactor.add_reactive_methods(person)
-    scheduler.run(lambda: None)   # wait for the initial run
-    person.first = "Augusta"
-    person.last = "Byron"
-    scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactor, Scheduler, reactive, reactive_field
+>>> scheduler = Scheduler("main")
+>>> Scheduler.default = scheduler
+>>> class Person:
+...     first = reactive_field("Ada")
+...     last = reactive_field("Lovelace")
+...     @reactive(name="full name")
+...     def show(self) -> None:
+...         print(f"{self.first} {self.last}")
+...
+>>> person = Person()
+>>> reactor = Reactor()
+>>> reactions = reactor.add_reactive_methods(person)
 Ada Lovelace
+>>> person.first = "Augusta"; person.last = "Byron"
 Augusta Byron
+>>> scheduler.shutdown()
 ```
 
-`scheduler.run(lambda: None)` waits until the reactions queued before it
-have run on the scheduler's worker thread.
+The scheduler runs reactions on its own worker thread.
+In these interactive sessions, each prompt is a pause long enough
+for the worker to run the queued reactions.
+In a script, `scheduler.run(lambda: None)` waits for the reactions already queued;
+call it again for each chained reaction that queues another one.
 
 ## Pause, timed runs, and disposal
 
@@ -59,71 +49,45 @@ have run on the scheduler's worker thread.
 
 ## Derived values
 
-```python
-from fluorine import Reactor, Scheduler, reactive_field
-
-class Person:
-    first = reactive_field("Ada")
-    last = reactive_field("Lovelace")
-    full = reactive_field("")
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-person = Person()
-
-reactor.computed(
-    Person.full.get_register(person),   # computed() needs a Register
-    lambda: f"{person.first} {person.last}",
-)
-reactor.add(lambda: print(person.full))
-scheduler.run(lambda: None)
-scheduler.run(lambda: None)
-
-person.last = "Byron"
-scheduler.run(lambda: None)
-scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactor, Scheduler, reactive_field
+>>> class Person:
+...     first = reactive_field("Ada")
+...     last = reactive_field("Lovelace")
+...     full = reactive_field("")
+...
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> person = Person()
+>>> reaction = reactor.computed(
+...     Person.full.get_register(person),   # computed() needs a Register
+...     lambda: f"{person.first} {person.last}",
+... )
+>>> reaction_2 = reactor.add(lambda: print(person.full))
 Ada Lovelace
+>>> person.last = "Byron"
 Ada Byron
+>>> scheduler.shutdown()
 ```
 
 Pass `dispose_old=True` to call `old_value.dispose()` whenever a replaced value has a `dispose` method.
 
 ## Waiting for a condition (`when`)
 
-```python
-from fluorine import Reactor, Scheduler, reactive_field
-
-class Download:
-    ready = reactive_field(False)
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-download = Download()
-
-reactor.when(lambda: download.ready, lambda: print("ready!"))
-scheduler.run(lambda: None)
-download.ready = True
-scheduler.run(lambda: None)
-download.ready = False
-download.ready = True     # the wait is already over
-scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactor, Scheduler, reactive_field
+>>> class Download:
+...     ready = reactive_field(False)
+...
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> download = Download()
+>>> reactor.when(lambda: download.ready, lambda: print("ready!"))
+>>> download.ready = True
 ready!
+>>> download.ready = False
+>>> download.ready = True     # the wait is already over
+>>> scheduler.shutdown()
 ```
 
 The first check is always queued (never inline). Once the condition is truthy, the waiting reaction is disposed before the action runs, and the action runs with recording paused.
@@ -133,37 +97,25 @@ The first check is always queued (never inline). Once the condition is truthy, t
 Three options, all leaving reactive collections (which subclass `Register`) intact:
 
 1. **Descriptors (`reactive_field`):** works on any Python class without inheritance.
-   ```python
-   from fluorine import ReactiveField, Reactor, Scheduler, reactive, reactive_field
-
-   class Counter:
-       count: ReactiveField[int] = reactive_field(0)
-
-       def __init__(self) -> None:
-           self.doubled = 0
-
-       @reactive
-       def sync(self) -> None:
-           self.doubled = self.count * 2
-           print("doubled =", self.doubled)
-
-   scheduler = Scheduler("main")
-   reactor = Reactor(scheduler)
-   c = Counter()
-   reactor.add_reactive_methods(c)   # wire after __init__
-   scheduler.run(lambda: None)
-   c.count = 21
-   scheduler.run(lambda: None)
-
-   scheduler.shutdown()
-   scheduler.wait_finished()
-   ```
-
-   Output:
-
-   ```
+   ```pycon
+   >>> from fluorine import ReactiveField, Reactor, Scheduler, reactive, reactive_field
+   >>> class Counter:
+   ...     count: ReactiveField[int] = reactive_field(0)
+   ...     def __init__(self) -> None:
+   ...         self.doubled = 0
+   ...     @reactive
+   ...     def sync(self) -> None:
+   ...         self.doubled = self.count * 2
+   ...         print("doubled =", self.doubled)
+   ...
+   >>> scheduler = Scheduler("main")
+   >>> reactor = Reactor(scheduler)
+   >>> c = Counter()
+   >>> reactions = reactor.add_reactive_methods(c)   # wire after __init__
    doubled = 0
+   >>> c.count = 21
    doubled = 42
+   >>> scheduler.shutdown()
    ```
 
 2. **Base class (`ReactiveObject`):** any plain `Register` attribute assigned on `self` reads and writes without `.value`.

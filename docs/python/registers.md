@@ -84,43 +84,30 @@ Use a `Signal` to notify readers of an external change,
 such as a window resize or a file change,
 without storing a value inside Fluorine:
 
-```python
-from fluorine import Reactor, Scheduler, Signal
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-resized = Signal("resized")
-width = 800
-
-def layout():
-    resized.record_read()        # subscribe to the signal
-    print("layout for width", width)
-
-reactor.add(layout)
-scheduler.run(lambda: None)
-
-width = 1024
-resized.trigger_reactions()      # queue the readers; nothing runs inline
-scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactor, Scheduler, Signal
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> resized = Signal("resized")
+>>> width = 800
+>>> def layout():
+...     resized.record_read()        # subscribe to the signal
+...     print("layout for width", width)
+...
+>>> reaction = reactor.add(layout)
 layout for width 800
+>>> width = 1024
+>>> resized.trigger_reactions()      # queue the readers; nothing runs inline
 layout for width 1024
+>>> scheduler.shutdown()
 ```
 
 - `record_read()` subscribes the running, recording reaction. Outside a reaction, or while recording is paused, it does nothing.
 - `trigger_reactions()` queues every subscribed reaction on its scheduler.
 
 The examples on this page use `Scheduler("main")`.
-`scheduler.run(lambda: None)` waits until the reactions
-queued before that call have run, as described in the [overview](index.md).
+In the interactive sessions, each prompt gives the worker thread
+time to run the queued reactions, as described in the [overview](index.md).
 
 ## Accessing registers without `.value`
 
@@ -131,37 +118,25 @@ backed by one `Register` per instance.
 Reading or assigning the attribute reads or writes that register,
 so it works on any Python class without a base class:
 
-```python
-from fluorine import Reactor, Scheduler, reactive_field
-
-scheduler = Scheduler("main")
-reactor = Reactor(scheduler)
-
-class Point:
-    x = reactive_field(0)
-    y = reactive_field(0)
-
-point = Point()
-reactor.add(lambda: print(f"({point.x}, {point.y})"))
-scheduler.run(lambda: None)
-
-point.x = 3
-point.y = 4
-scheduler.run(lambda: None)
-
-# The Register behind a field is available when you need it:
-print(type(Point.x.get_register(point)).__name__)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactor, Scheduler, reactive_field
+>>> scheduler = Scheduler("main")
+>>> reactor = Reactor(scheduler)
+>>> class Point:
+...     x = reactive_field(0)
+...     y = reactive_field(0)
+...
+>>> point = Point()
+>>> reaction = reactor.add(lambda: print(f"({point.x}, {point.y})"))
 (0, 0)
+>>> point.x = 3
+(3, 0)
+>>> point.y = 4
 (3, 4)
+>>> # The Register behind a field is available when you need it:
+>>> print(type(Point.x.get_register(point)).__name__)
 Register
+>>> scheduler.shutdown()
 ```
 
 - `reactive_field(factory=list)` calls `factory()` for each instance, so instances never share a mutable initial value.
@@ -174,39 +149,25 @@ Register
 `reactor.add_reactive_methods(obj)` adds every marked method
 on `obj` and its base classes to the reactor:
 
-```python
-from fluorine import Reactor, Scheduler, reactive, reactive_field
-
-scheduler = Scheduler("main")
-
-class Counter:
-    count = reactive_field(0)
-
-    def __init__(self) -> None:
-        self.doubled = 0
-
-    @reactive
-    def sync(self) -> None:
-        self.doubled = self.count * 2
-        print("doubled =", self.doubled)
-
-counter = Counter()
-reactor = Reactor(scheduler)
-reactor.add_reactive_methods(counter)   # call after __init__
-scheduler.run(lambda: None)
-
-counter.count = 21
-scheduler.run(lambda: None)
-
-scheduler.shutdown()
-scheduler.wait_finished()
-```
-
-Output:
-
-```
+```pycon
+>>> from fluorine import Reactor, Scheduler, reactive, reactive_field
+>>> scheduler = Scheduler("main")
+>>> class Counter:
+...     count = reactive_field(0)
+...     def __init__(self) -> None:
+...         self.doubled = 0
+...     @reactive
+...     def sync(self) -> None:
+...         self.doubled = self.count * 2
+...         print("doubled =", self.doubled)
+...
+>>> counter = Counter()
+>>> reactor = Reactor(scheduler)
+>>> reactions = reactor.add_reactive_methods(counter)   # call after __init__
 doubled = 0
+>>> counter.count = 21
 doubled = 42
+>>> scheduler.shutdown()
 ```
 
 The reaction is named after the method.
